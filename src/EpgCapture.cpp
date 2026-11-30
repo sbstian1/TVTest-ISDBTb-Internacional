@@ -138,7 +138,7 @@ bool CEpgCaptureManager::BeginCapture(
 	m_fCapturing = true;
 	m_CurChannel = -1;
 
-	App.AddLog(TEXT("番組表の取得を開始します。"));
+	App.AddLog(TEXT("Iniciando la adquisición de la guía EPG."));
 
 	if (m_pEventHandler != nullptr)
 		m_pEventHandler->OnBeginCapture(Flags, Status);
@@ -156,7 +156,7 @@ void CEpgCaptureManager::EndCapture(EndFlag Flags)
 
 	CAppMain &App = GetAppClass();
 
-	App.AddLog(TEXT("番組表の取得を終了します。"));
+	App.AddLog(TEXT("Finalizada la adquisición de la guía EPG."));
 
 	m_fCapturing = false;
 	m_CurChannel = -1;

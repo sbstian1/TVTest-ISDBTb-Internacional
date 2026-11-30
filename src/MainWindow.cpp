@@ -1266,7 +1266,7 @@ LRESULT CMainWindow::OnMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 
 	case WM_POWERBROADCAST:
 		if (wParam == PBT_APMSUSPEND) {
-			m_App.AddLog(TEXT("サスペンドへの移行通知を受けました。"));
+			m_App.AddLog(TEXT("Notificación de suspensión del sistema recibida."));
 			if (m_App.EpgCaptureManager.IsCapturing()) {
 				m_App.EpgCaptureManager.EndCapture(CEpgCaptureManager::EndFlag::None);
 			} else if (!m_pCore->GetStandby()) {
@@ -1276,7 +1276,7 @@ LRESULT CMainWindow::OnMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 			m_App.Core.CloseTuner();
 			FinalizeViewer();
 		} else if (wParam == PBT_APMRESUMESUSPEND) {
-			m_App.AddLog(TEXT("サスペンドからの復帰通知を受けました。"));
+			m_App.AddLog(TEXT("Notificación de reanudación del sistema recibida."));
 			if (!m_pCore->GetStandby()) {
 				// 遅延させた方がいいかも?
 				ResumeTuner();
@@ -1368,7 +1368,7 @@ LRESULT CMainWindow::OnMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 
 	case WM_APP_SERVICECHANGED:
 		TRACE(TEXT("WM_APP_SERVICECHANGED\n"));
-		m_App.AddLog(TEXT("サービスを変更しました。(SID {})"), static_cast<int>(wParam));
+		m_App.AddLog(TEXT("Servicio cambiado. (SID {})"), static_cast<int>(wParam));
 		m_pCore->UpdateTitle();
 		m_App.StatusView.UpdateItem(STATUS_ITEM_CHANNEL);
 		m_App.Panel.InfoPanel.UpdateItem(CInformationPanel::ITEM_SERVICE);
@@ -3552,7 +3552,7 @@ bool CMainWindow::OnClose(HWND hwnd)
 
 	::SetCursor(::LoadCursor(nullptr, IDC_WAIT));
 
-	m_App.AddLog(TEXT("ウィンドウを閉じています..."));
+	m_App.AddLog(TEXT("Cerrando ventana..."));
 
 	m_Timer.EndTimer(TIMER_ID_UPDATE);
 
@@ -5101,7 +5101,7 @@ bool CMainWindow::SetStandby(bool fStandby)
 	if (fStandby) {
 		if (m_fStandbyInit)
 			return true;
-		m_App.AddLog(TEXT("待機状態に移行します。"));
+		m_App.AddLog(TEXT("Entrando en modo de espera."));
 		SuspendViewer(ResumeInfo::ViewerSuspendFlag::Standby);
 		//FinalizeViewer();
 		m_Resume.fFullscreen = m_pCore->GetFullscreen();
@@ -5128,7 +5128,7 @@ bool CMainWindow::SetStandby(bool fStandby)
 				m_App.Core.CloseTuner();
 		}
 	} else {
-		m_App.AddLog(TEXT("待機状態から復帰します。"));
+		m_App.AddLog(TEXT("Saliendo del modo de espera."));
 		SetWindowVisible();
 		Util::CWaitCursor WaitCursor;
 		if (m_fStandbyInit) {

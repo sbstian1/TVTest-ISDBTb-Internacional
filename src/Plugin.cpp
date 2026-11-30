@@ -863,21 +863,21 @@ void CPlugin::Free()
 	if (m_hLib != nullptr) {
 		const LPCTSTR pszFileName = ::PathFindFileName(m_FileName.c_str());
 
-		App.AddLog(TEXT("{} の終了処理を行っています..."), pszFileName);
+		App.AddLog(TEXT("Finalizando {}..."), pszFileName);
 
 		const FinalizeFunc pFinalize =
 			reinterpret_cast<FinalizeFunc>(::GetProcAddress(m_hLib, "TVTFinalize"));
 		if (pFinalize == nullptr) {
 			App.AddLog(
 				CLogItem::LogType::Error,
-				TEXT("{} のTVTFinalize()関数のアドレスを取得できません。"),
+				TEXT("No se pudo obtener la dirección de TVTFinalize() en {}."),
 				pszFileName);
 		} else {
 			pFinalize();
 		}
 		::FreeLibrary(m_hLib);
 		m_hLib = nullptr;
-		App.AddLog(TEXT("{} を解放しました。"), pszFileName);
+		App.AddLog(TEXT("{} liberado."), pszFileName);
 	}
 
 	for (auto &Item : m_StatusItemList) {
@@ -1238,7 +1238,7 @@ LRESULT CPlugin::SendPluginMessage(
 		return Result;
 	GetAppClass().AddLog(
 		CLogItem::LogType::Error,
-		TEXT("応答が無いためプラグインからのメッセージを処理できません。({} : {})"),
+		TEXT("No se pudo procesar el mensaje del plugin por falta de respuesta. ({} : {})"),
 		::PathFindFileName(MessageParam.pPlugin->m_FileName.c_str()), static_cast<UINT>(Message));
 	return FailedResult;
 }
@@ -4935,7 +4935,7 @@ bool CPluginManager::LoadPlugins(LPCTSTR pszDirectory, const std::vector<LPCTSTR
 				}
 				if (fExclude) {
 					App.AddLog(
-						TEXT("{} は除外指定されているため読み込まれません。"),
+						TEXT("{} omitido por estar en la lista de exclusión."),
 						wfd.cFileName);
 					continue;
 				}
@@ -4948,7 +4948,7 @@ bool CPluginManager::LoadPlugins(LPCTSTR pszDirectory, const std::vector<LPCTSTR
 
 			::PathCombine(szFileName, pszDirectory, wfd.cFileName);
 			if (pPlugin->Load(szFileName)) {
-				App.AddLog(TEXT("{} を読み込みました。"), wfd.cFileName);
+				App.AddLog(TEXT("{} cargado."), wfd.cFileName);
 				m_PluginList.emplace_back(pPlugin);
 			} else {
 				App.AddLog(

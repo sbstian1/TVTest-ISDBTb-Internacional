@@ -155,7 +155,7 @@ DWORD WINAPI CAppTerminator::WatchThread(LPVOID lpParameter)
 		if (Result == WAIT_TIMEOUT) {
 			pThis->m_App.AddLog(
 				CLogItem::LogType::Warning,
-				TEXT("終了処理がタイムアウトしました({}ms)。プロセスを強制的に終了させます。"),
+				TEXT("Tiempo de espera agotado al cerrar ({} ms). Forzando cierre del proceso."),
 				pThis->m_Timeout);
 
 			if (pThis->m_hMainThread != nullptr) {
@@ -396,7 +396,7 @@ bool CAppMain::LoadSettings()
 	CSettings &Settings = m_Settings;
 
 	if (!Settings.Open(m_IniFileName.c_str(), CSettings::OpenFlag::Read | CSettings::OpenFlag::WriteVolatile)) {
-		AddLog(CLogItem::LogType::Error, TEXT("設定ファイル \"{}\" を開けません。"), m_IniFileName);
+		AddLog(CLogItem::LogType::Error, TEXT("No se pudo abrir el archivo de configuración \"{}\"."), m_IniFileName);
 		return false;
 	}
 
@@ -553,7 +553,7 @@ bool CAppMain::SaveSettings(SaveSettingsFlag Flags)
 		TCHAR szMessage[64 + MAX_PATH];
 		StringFormat(
 			szMessage,
-			TEXT("設定ファイル \"{}\" を開けません。"),
+			TEXT("No se pudo abrir el archivo de configuración \"{}\"."),
 			m_IniFileName);
 		AddLogRaw(CLogItem::LogType::Error, szMessage);
 		if (!Core.IsSilent())
@@ -703,7 +703,7 @@ int CAppMain::Main(HINSTANCE hInstance, LPCTSTR pszCmdLine, int nCmdShow)
 
 	// コマンドラインの解析
 	if (pszCmdLine[0] != _T('\0')) {
-		AddLog(TEXT("コマンドラインオプション : {}"), pszCmdLine);
+		AddLog(TEXT("Opciones de línea de comandos: {}"), pszCmdLine);
 
 		CmdLineOptions.Parse(pszCmdLine);
 
@@ -788,7 +788,7 @@ int CAppMain::Main(HINSTANCE hInstance, LPCTSTR pszCmdLine, int nCmdShow)
 		::GetModuleFileName(nullptr, szTunerSpecFileName, lengthof(szTunerSpecFileName));
 		::PathRenameExtension(szTunerSpecFileName, TEXT(".tuner.ini"));
 		if (::PathFileExists(szTunerSpecFileName)) {
-			AddLog(TEXT("チューナー仕様定義を \"{}\" から読み込みます..."), szTunerSpecFileName);
+			AddLog(TEXT("Cargando definición de sintonizadores desde \"{}\"..."), szTunerSpecFileName);
 			DriverManager.LoadTunerSpec(szTunerSpecFileName);
 		}
 	}
@@ -804,7 +804,7 @@ int CAppMain::Main(HINSTANCE hInstance, LPCTSTR pszCmdLine, int nCmdShow)
 			::PathRenameExtension(szStyleFileName, TEXT(".style.ini"));
 		}
 		if (::PathFileExists(szStyleFileName)) {
-			AddLog(TEXT("スタイル設定を \"{}\" から読み込みます..."), szStyleFileName);
+			AddLog(TEXT("Cargando configuración de estilo desde \"{}\"..."), szStyleFileName);
 			StyleManager.Load(szStyleFileName);
 		}
 	}
@@ -921,7 +921,7 @@ int CAppMain::Main(HINSTANCE hInstance, LPCTSTR pszCmdLine, int nCmdShow)
 
 	// ウィンドウの作成
 	if (!MainWindow.Create(nullptr, WindowStyle, WindowExStyle)) {
-		AddLog(CLogItem::LogType::Error, TEXT("ウィンドウが作成できません。"));
+		AddLog(CLogItem::LogType::Error, TEXT("No se pudo crear la ventana."));
 		if (!Core.IsSilent())
 			MessageBox(nullptr, TEXT("No se pudo crear la ventana principal."), nullptr, MB_OK | MB_ICONSTOP);
 		return 0;
@@ -988,7 +988,7 @@ int CAppMain::Main(HINSTANCE hInstance, LPCTSTR pszCmdLine, int nCmdShow)
 			GetAppDirectory(szPluginDir);
 			::PathAppend(szPluginDir, TEXT("Plugins"));
 		}
-		AddLog(TEXT("プラグインを \"{}\" から読み込みます..."), szPluginDir);
+		AddLog(TEXT("Cargando plugins desde \"{}\"..."), szPluginDir);
 		if (CmdLineOptions.m_NoLoadPlugins.size() > 0) {
 			for (const String &Plugin : CmdLineOptions.m_NoLoadPlugins)
 				ExcludePlugins.push_back(Plugin.c_str());
@@ -1032,7 +1032,7 @@ int CAppMain::Main(HINSTANCE hInstance, LPCTSTR pszCmdLine, int nCmdShow)
 				Core.OnError(&CoreEngine, TEXT("No se pudo inicializar BonDriver."));
 			}
 		} else {
-			AddLog(TEXT("デフォルトのBonDriverはありません。"));
+			AddLog(TEXT("No hay un BonDriver predeterminado."));
 		}
 	}
 
@@ -1351,7 +1351,7 @@ CAppMain::CreateDirectoryResult CAppMain::CreateDirectory(
 			return CreateDirectoryResult::Error;
 		}
 
-		AddLog(CLogItem::LogType::Information, TEXT("フォルダ \"{}\" を作成しました。"), szPath);
+		AddLog(CLogItem::LogType::Information, TEXT("Carpeta \"{}\" creada."), szPath);
 	}
 
 	return CreateDirectoryResult::Success;
@@ -1389,7 +1389,7 @@ LRESULT CAppMain::ReceiveInterprocessMessage(HWND hwnd, WPARAM wParam, LPARAM lP
 		break;
 
 	default:
-		AddLog(CLogItem::LogType::Warning, TEXT("未知のメッセージ {} を受信しました。"), pcds->dwData);
+		AddLog(CLogItem::LogType::Warning, TEXT("Mensaje desconocido {} recibido."), pcds->dwData);
 		break;
 	}
 
@@ -1460,8 +1460,8 @@ bool CAppMain::GetAbsolutePath(LPCTSTR pszPath, LPTSTR pszAbsolutePath) const
 
 bool CAppMain::ProcessCommandLine(LPCTSTR pszCmdLine)
 {
-	AddLog(TEXT("新しいコマンドラインオプションを受信しました。"));
-	AddLog(TEXT("コマンドラインオプション : {}"), pszCmdLine);
+	AddLog(TEXT("Nuevas opciones de línea de comandos recibidas."));
+	AddLog(TEXT("Opciones de línea de comandos: {}"), pszCmdLine);
 
 	CCommandLineOptions CmdLine;
 
@@ -1530,7 +1530,7 @@ bool CAppMain::ProcessCommandLine(LPCTSTR pszCmdLine)
 		} else {
 			AddLog(
 				CLogItem::LogType::Error,
-				TEXT("指定されたコマンド \"{}\" は無効です。"),
+				TEXT("El comando especificado \"{}\" no es válido."),
 				CmdLine.m_Command);
 		}
 	}

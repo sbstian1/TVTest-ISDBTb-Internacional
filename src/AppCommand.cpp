@@ -1223,7 +1223,7 @@ bool CAppCommand::UpdateChannelList(CCommandManager::InvokeParameters &Params)
 
 		TRACE(TEXT("チャンネルリスト自動更新開始\n"));
 		if (m_App.ChannelScan.AutoUpdateChannelList(&TuningSpaceList, &MessageList)) {
-			m_App.AddLog(TEXT("チャンネルリストの自動更新を行いました。"));
+			m_App.AddLog(TEXT("Se actualizó automáticamente la lista de canales."));
 			for (const String &e : MessageList)
 				m_App.AddLog(TEXT("{}"), e);
 
@@ -1238,9 +1238,9 @@ bool CAppCommand::UpdateChannelList(CCommandManager::InvokeParameters &Params)
 				::PathRenameExtension(szFileName, CHANNEL_FILE_EXTENSION);
 			}
 			if (TuningSpaceList.SaveToFile(szFileName))
-				m_App.AddLog(TEXT("チャンネルファイルを \"{}\" に保存しました。"), szFileName);
+				m_App.AddLog(TEXT("Archivo de canales guardado en \"{}\"."), szFileName);
 			else
-				m_App.AddLog(CLogItem::LogType::Error, TEXT("チャンネルファイル \"{}\" を保存できません。"), szFileName);
+				m_App.AddLog(CLogItem::LogType::Error, TEXT("No se pudo guardar el archivo de canales \"{}\"."), szFileName);
 		}
 	}
 

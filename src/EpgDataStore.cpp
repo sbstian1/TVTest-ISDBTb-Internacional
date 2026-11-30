@@ -69,10 +69,10 @@ void CEpgDataStore::Close()
 {
 	if (m_hThread != nullptr) {
 		if (::WaitForSingleObject(m_hThread, 0) == WAIT_TIMEOUT) {
-			GetAppClass().AddLog(TEXT("EPGデータ読み込みスレッドの終了を待っています..."));
+			GetAppClass().AddLog(TEXT("Esperando que finalice el hilo de carga de EPG..."));
 			::CancelSynchronousIo(m_hThread);
 			if (::WaitForSingleObject(m_hThread, 10000) == WAIT_TIMEOUT) {
-				GetAppClass().AddLog(CLogItem::LogType::Warning, TEXT("EPGデータ読み込みスレッドを強制終了します。"));
+				GetAppClass().AddLog(CLogItem::LogType::Warning, TEXT("Finalizando forzosamente el hilo de carga de EPG."));
 				::TerminateThread(m_hThread, -1);
 			}
 		}
@@ -147,7 +147,7 @@ bool CEpgDataStore::Save()
 	bool fLocked = false;
 	if (CreateLock(&Lock)) {
 		if (!Lock.LockWrite(m_LockTimeout)) {
-			App.AddLog(CLogItem::LogType::Error, TEXT("EPGファイルがロックされているため保存できません。"));
+			App.AddLog(CLogItem::LogType::Error, TEXT("No se pudo guardar el archivo EPG porque está bloqueado."));
 			return false;
 		}
 		fLocked = true;
@@ -187,7 +187,7 @@ bool CEpgDataStore::LoadMain()
 	bool fLocked = false;
 	if (CreateLock(&Lock)) {
 		if (!Lock.LockRead(m_LockTimeout)) {
-			GetAppClass().AddLog(CLogItem::LogType::Error, TEXT("EPGファイルがロックされているため読み込めません。"));
+			GetAppClass().AddLog(CLogItem::LogType::Error, TEXT("No se pudo leer el archivo EPG porque está bloqueado."));
 			return false;
 		}
 		fLocked = true;

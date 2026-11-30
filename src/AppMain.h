@@ -239,23 +239,28 @@ namespace TVTest
 
 		template<typename... TArgs> void AddLog(CLogItem::LogType Type, StringView Format, TArgs&&... Args)
 		{
-			Logger.AddLog(Type, Format, Args...);
+			const String Key(Format);
+			Logger.AddLog(Type, LanguageManager.Translate(Key.c_str()), Args...);
 		}
 		template<typename... TArgs> void AddLog(StringView Format, TArgs&&... Args)
 		{
-			Logger.AddLog(CLogItem::LogType::Information, Format, Args...);
+			const String Key(Format);
+			Logger.AddLog(CLogItem::LogType::Information, LanguageManager.Translate(Key.c_str()), Args...);
 		}
 		void AddLogV(CLogItem::LogType Type, StringView Format, FormatArgs Args)
 		{
-			Logger.AddLogV(Type, Format, Args);
+			const String Key(Format);
+			Logger.AddLogV(Type, LanguageManager.Translate(Key.c_str()), Args);
 		}
 		void AddLogV(StringView Format, FormatArgs Args)
 		{
-			Logger.AddLogV(CLogItem::LogType::Information, Format, Args);
+			const String Key(Format);
+			Logger.AddLogV(CLogItem::LogType::Information, LanguageManager.Translate(Key.c_str()), Args);
 		}
 		void AddLogRaw(CLogItem::LogType Type, StringView Text)
 		{
-			Logger.AddLogRaw(Type, Text);
+			const String Key(Text);
+			Logger.AddLogRaw(Type, LanguageManager.Translate(Key.c_str()));
 		}
 		void AddLogRaw(StringView Text)
 		{

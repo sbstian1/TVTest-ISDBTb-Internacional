@@ -72,7 +72,7 @@ bool CTaskbarManager::Initialize(HWND hwnd)
 				m_fAppIDInvalid = true;
 				App.AddLog(
 					CLogItem::LogType::Error,
-					TEXT("AppID \"{}\" を設定できません。({:08x})"),
+					TEXT("No se pudo establecer el AppID \"{}\". ({:08x})"),
 					m_AppID, hr);
 			}
 		}
@@ -556,13 +556,13 @@ HRESULT CTaskbarManager::AddRecentChannelsCategory(ICustomDestinationList *pcdl)
 				if (Result != ERROR_SUCCESS && Result != ERROR_ALREADY_EXISTS) {
 					App.AddLog(
 						CLogItem::LogType::Error,
-						TEXT("ジャンプリストアイコンフォルダ \"{}\" が作成できません。"),
+						TEXT("No se pudo crear la carpeta de iconos de Jump List \"{}\"."),
 						szIconDir);
 					fShowIcon = false;
 				} else if (Result == ERROR_SUCCESS) {
 					App.AddLog(
 						CLogItem::LogType::Information,
-						TEXT("ジャンプリストアイコンフォルダ \"{}\" を作成しました。"),
+						TEXT("Carpeta de iconos de Jump List \"{}\" creada."),
 						szIconDir);
 				}
 			}

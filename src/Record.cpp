@@ -191,7 +191,7 @@ bool CRecordTask::Start(LPCTSTR pszFileName, const CRecordingSettings &Settings)
 				} else {
 					GetAppClass().AddLog(
 						CLogItem::LogType::Warning,
-						TEXT("出力プラグイン \"{}\" がロードできないため、TS出力を行います。"),
+						TEXT("No se pudo cargar el plugin de escritura \"{}\"; se usará salida TS estándar."),
 						WritePlugin);
 					delete pPluginWriter;
 				}

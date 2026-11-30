@@ -224,7 +224,7 @@ bool CEpgOptions::SaveEpgFile(LibISDB::EPGDatabase *pEPGDatabase)
 		if (pEPGDatabase->GetServiceCount() > 0) {
 			WaitEpgFileLoad();
 
-			GetAppClass().AddLog(TEXT("EPG データを \"{}\" に保存します..."), FilePath);
+			GetAppClass().AddLog(TEXT("Guardando datos EPG en \"{}\"..."), FilePath);
 
 			if (m_EpgDataStore.Open(pEPGDatabase, FilePath.c_str())) {
 				if (!m_EpgDataStore.Save()) {
@@ -256,9 +256,9 @@ bool CEpgOptions::LoadLogoFile()
 		if (!GetAbsolutePath(m_LogoFileName, &FilePath))
 			return false;
 		if (FilePath.IsFileExists()) {
-			App.AddLog(TEXT("ロゴデータを \"{}\" から読み込みます..."), FilePath);
+			App.AddLog(TEXT("Cargando datos de logos desde \"{}\"..."), FilePath);
 			if (!LogoManager.LoadLogoFile(FilePath.c_str())) {
-				App.AddLog(CLogItem::LogType::Error, TEXT("ロゴファイルの読み込みでエラーが発生しました。"));
+				App.AddLog(CLogItem::LogType::Error, TEXT("Error al cargar el archivo de logos."));
 				return false;
 			}
 		}
@@ -271,7 +271,7 @@ bool CEpgOptions::LoadLogoFile()
 			if (!FilePath.IsFileExists())
 				return false;
 		}
-		App.AddLog(TEXT("ロゴ設定を \"{}\" から読み込みます..."), FilePath);
+		App.AddLog(TEXT("Cargando configuración de logos desde \"{}\"..."), FilePath);
 		LogoManager.LoadLogoIDMap(FilePath.c_str());
 	}
 
@@ -289,16 +289,16 @@ bool CEpgOptions::SaveLogoFile()
 		if (!GetAbsolutePath(m_LogoFileName, &FilePath))
 			return false;
 		if (!FilePath.IsFileExists() || LogoManager.IsLogoDataUpdated()) {
-			App.AddLog(TEXT("ロゴデータを \"{}\" に保存します..."), FilePath);
+			App.AddLog(TEXT("Guardando datos de logos en \"{}\"..."), FilePath);
 			if (!LogoManager.SaveLogoFile(FilePath.c_str())) {
-				App.AddLog(CLogItem::LogType::Error, TEXT("ロゴファイルの保存でエラーが発生しました。"));
+				App.AddLog(CLogItem::LogType::Error, TEXT("Error al guardar el archivo de logos."));
 				return false;
 			}
 		}
 
 		FilePath += TEXT(".ini");
 		if (!FilePath.IsFileExists() || LogoManager.IsLogoIDMapUpdated()) {
-			App.AddLog(TEXT("ロゴ設定を \"{}\" に保存します..."), FilePath);
+			App.AddLog(TEXT("Guardando configuración de logos en \"{}\"..."), FilePath);
 			LogoManager.SaveLogoIDMap(FilePath.c_str());
 		}
 	}
@@ -649,7 +649,7 @@ void CEpgOptions::CEpgFileLoader::OnEnd(bool fSuccess, LibISDB::EPGDatabase *pEP
 void CEpgOptions::CEpgFileLoader::LoadMain()
 {
 	if (m_pEpgDataStore != nullptr) {
-		GetAppClass().AddLog(TEXT("EPG データを \"{}\" から読み込みます..."), m_EpgDataPath);
+		GetAppClass().AddLog(TEXT("Cargando datos EPG desde \"{}\"..."), m_EpgDataPath);
 
 		if (m_pEpgDataStore->Open(m_pEPGDatabase, m_EpgDataPath.c_str(), CEpgDataStore::OpenFlag::LoadBackground)) {
 			m_pEpgDataStore->SetEventHandler(this);
@@ -661,7 +661,7 @@ void CEpgOptions::CEpgFileLoader::LoadMain()
 		return;
 
 	if (m_pEdcbDataLoader != nullptr) {
-		GetAppClass().AddLog(TEXT("EDCB の EPG データを \"{}\" から読み込みます..."), m_EdcbDataFolder);
+		GetAppClass().AddLog(TEXT("Cargando datos EPG de EDCB desde \"{}\"..."), m_EdcbDataFolder);
 
 		m_pEdcbDataLoader->Load(m_EdcbDataFolder.c_str(), m_hAbortEvent, this);
 	}

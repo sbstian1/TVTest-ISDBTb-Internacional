@@ -577,14 +577,14 @@ void CTSProcessorManager::OpenFilter(
 					|| !IsEqualFileName(pTSProcessor->GetModuleName().c_str(), Filter.Module.c_str())) {
 				if (!pTSProcessor->LoadModule(Filter.Module.c_str())) {
 					pSettings->m_fLastOpenFailed = true;
-					App.AddLog(CLogItem::LogType::Error, TEXT("\"{}\" を読み込めません。"), Filter.Module);
+					App.AddLog(CLogItem::LogType::Error, TEXT("No se pudo cargar \"{}\"."), Filter.Module);
 					return;
 				}
 
 				CTSProcessor::FilterModuleInfo ModuleInfo;
 				pTSProcessor->GetModuleInfo(&ModuleInfo);
 				App.AddLog(
-					TEXT("モジュール \"{}\" ({} {}) を読み込みました。"),
+					TEXT("Módulo \"{}\" ({} {}) cargado."),
 					Filter.Module, ModuleInfo.Name, ModuleInfo.Version);
 			}
 		} else {
@@ -598,7 +598,7 @@ void CTSProcessorManager::OpenFilter(
 	if (DeviceName.empty()) {
 		const int DeviceNo = pTSProcessor->GetDefaultDevice();
 		if (DeviceNo < 0) {
-			App.AddLog(CLogItem::LogType::Error, TEXT("TSフィルターのデフォルトデバイスがありません。"));
+			App.AddLog(CLogItem::LogType::Error, TEXT("No hay un dispositivo predeterminado para el filtro TS."));
 			return;
 		}
 		pTSProcessor->GetDeviceName(DeviceNo, &DeviceName);
@@ -608,9 +608,9 @@ void CTSProcessorManager::OpenFilter(
 	pSettings->m_fLastOpenFailed = !fResult;
 	if (!fResult) {
 		if (!Filter.Filter.empty())
-			App.AddLog(CLogItem::LogType::Error, TEXT("TSフィルター \"{}\" : \"{}\" をオープンできません。"), DeviceName, Filter.Filter);
+			App.AddLog(CLogItem::LogType::Error, TEXT("No se pudo abrir el filtro TS \"{}\" : \"{}\"."), DeviceName, Filter.Filter);
 		else
-			App.AddLog(CLogItem::LogType::Error, TEXT("TSフィルター \"{}\" をオープンできません。"), DeviceName);
+			App.AddLog(CLogItem::LogType::Error, TEXT("No se pudo abrir el filtro TS \"{}\"."), DeviceName);
 
 		if (!!(FilterOpenFlags & FilterOpenFlag::RetryDialog)) {
 			String Message;
@@ -664,7 +664,7 @@ void CTSProcessorManager::CloseFilter(CTSProcessor *pTSProcessor)
 	if (pTSProcessor->IsModuleLoaded()) {
 		String ModuleName = pTSProcessor->GetModuleName();
 		pTSProcessor->UnloadModule();
-		GetAppClass().AddLog(TEXT("モジュール \"{}\" を開放しました。"), ModuleName);
+		GetAppClass().AddLog(TEXT("Módulo \"{}\" liberado."), ModuleName);
 	}
 #endif
 }

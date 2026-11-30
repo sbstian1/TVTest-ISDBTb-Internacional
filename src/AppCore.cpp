@@ -97,7 +97,7 @@ bool CAppCore::InitializeChannel()
 	if (!ChannelFilePath.empty()) {
 		if (m_App.ChannelManager.LoadChannelList(ChannelFilePath.c_str())) {
 			m_App.AddLog(
-				TEXT("チャンネル設定を \"{}\" から読み込みました。"),
+				TEXT("Configuración de canales cargada desde \"{}\"."),
 				ChannelFilePath);
 			if (!m_App.ChannelManager.ChannelFileHasStreamIDs())
 				m_App.AddLog(CLogItem::LogType::Warning, TEXT("El archivo de canales es antiguo, se recomienda realizar un reescaneo."));
@@ -373,7 +373,7 @@ bool CAppCore::SetChannel(int Space, int Channel, int ServiceID/* = -1*/, bool f
 
 		LPCTSTR pszTuningSpace = m_App.ChannelManager.GetDriverTuningSpaceList()->GetTuningSpaceName(pChInfo->GetSpace());
 		m_App.AddLog(
-			TEXT("BonDriverにチャンネル変更を要求します。(チューニング空間 {}[{}] / Ch {}[{}] / Sv {})"),
+			TEXT("Solicitando cambio de canal al BonDriver. (Espacio {}[{}] / Canal {}[{}] / Serv. {})"),
 			pChInfo->GetSpace(), pszTuningSpace != nullptr ? pszTuningSpace : TEXT("\?\?\?"),
 			pChInfo->GetChannelIndex(), pChInfo->GetName(), ServiceID);
 
@@ -658,7 +658,7 @@ bool CAppCore::SetCommandLineChannel(const CCommandLineOptions *pCmdLine)
 		}
 	}
 
-	m_App.AddLog(CLogItem::LogType::Error, TEXT("コマンドラインで指定されたチャンネルが見付かりません。"));
+	m_App.AddLog(CLogItem::LogType::Error, TEXT("No se encontró el canal especificado en la línea de comandos."));
 
 	return false;
 }
@@ -751,20 +751,20 @@ bool CAppCore::SetServiceByID(WORD ServiceID, SetServiceFlag Flags)
 	bool fResult;
 
 	if (ServiceSel.ServiceID == LibISDB::SERVICE_ID_INVALID) {
-		m_App.AddLog(TEXT("デフォルトのサービスを選択します..."));
+		m_App.AddLog(TEXT("Seleccionando el servicio predeterminado..."));
 		fResult = m_App.CoreEngine.SetService(ServiceSel);
 		if (fResult) {
 			ServiceID = m_App.CoreEngine.GetServiceID();
 		}
 	} else {
 		if (ServiceSel.OneSegSelect == LibISDB::TSEngine::OneSegSelectType::HighPriority)
-			m_App.AddLog(TEXT("サービスを選択します..."));
+			m_App.AddLog(TEXT("Seleccionando servicio..."));
 		else
-			m_App.AddLog(TEXT("サービスを選択します(SID {})..."), ServiceSel.ServiceID);
+			m_App.AddLog(TEXT("Seleccionando servicio (SID {})..."), ServiceSel.ServiceID);
 		fResult = m_App.CoreEngine.SetService(ServiceSel);
 	}
 	if (!fResult) {
-		m_App.AddLog(CLogItem::LogType::Error, TEXT("サービスを選択できません。"));
+		m_App.AddLog(CLogItem::LogType::Error, TEXT("No se pudo seleccionar el servicio."));
 		return false;
 	}
 
@@ -774,7 +774,7 @@ bool CAppCore::SetServiceByID(WORD ServiceID, SetServiceFlag Flags)
 	if (ServiceID != LibISDB::SERVICE_ID_INVALID) {
 		const int ServiceIndex = pAnalyzer->GetServiceIndexByID(ServiceID);
 		if (ServiceIndex >= 0) {
-			//m_App.AddLog(TEXT("サービスを変更しました。(SID {})"), ServiceID);
+			//m_App.AddLog(TEXT("Servicio cambiado. (SID {})"), ServiceID);
 
 			if (fStrict && m_f1SegMode
 					&& !pAnalyzer->Is1SegService(ServiceIndex)) {
@@ -999,7 +999,7 @@ bool CAppCore::OpenAndInitializeTuner(OpenTunerFlag OpenFlags)
 	if (!m_App.CoreEngine.OpenTuner())
 		return false;
 
-	m_App.AddLog(TEXT("{} を読み込みました。"), m_App.CoreEngine.GetDriverFileName());
+	m_App.AddLog(TEXT("{} cargado."), m_App.CoreEngine.GetDriverFileName());
 
 	ApplyBonDriverOptions();
 
@@ -1411,15 +1411,15 @@ bool CAppCore::CommandLineRecord(LPCTSTR pszFileName, const SYSTEMTIME *pStartTi
 		SYSTEMTIME st;
 		::SystemTimeToTzSpecificLocalTime(nullptr, &StartTime.Time.DateTime, &st);
 		m_App.AddLog(
-			TEXT("コマンドラインから録画指定されました。({}/{}/{} {}:{:02}:{:02} 開始)"),
+			TEXT("Grabación programada por línea de comandos. (Inicio: {}/{}/{} {}:{:02}:{:02})"),
 			st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
 	} else if (Delay > 0) {
 		StartTime.Type = CRecordManager::TimeSpecType::Duration;
 		StartTime.Time.Duration = Delay * 1000;
-		m_App.AddLog(TEXT("コマンドラインから録画指定されました。({} 秒後開始)"), Delay);
+		m_App.AddLog(TEXT("Grabación programada por línea de comandos. (Inicio en {} s)"), Delay);
 	} else {
 		StartTime.Type = CRecordManager::TimeSpecType::NotSpecified;
-		m_App.AddLog(TEXT("コマンドラインから録画指定されました。"));
+		m_App.AddLog(TEXT("Grabación solicitada desde la línea de comandos."));
 	}
 	if (Duration > 0) {
 		StopTime.Type = CRecordManager::TimeSpecType::Duration;

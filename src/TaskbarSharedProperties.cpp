@@ -45,7 +45,7 @@ bool CTaskbarSharedProperties::Open(LPCTSTR pszName, const CRecentChannelList *p
 				&fExists)) {
 		GetAppClass().AddLog(
 			CLogItem::LogType::Error,
-			TEXT("共有メモリ({})を作成できません。"),
+			TEXT("No se pudo crear la memoria compartida ({})."),
 			pszName);
 		return false;
 	}

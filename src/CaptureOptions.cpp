@@ -330,7 +330,7 @@ bool CCaptureOptions::GenerateFileName(
 		if (Result != ERROR_SUCCESS && Result != ERROR_ALREADY_EXISTS) {
 			GetAppClass().AddLog(
 				CLogItem::LogType::Error,
-				TEXT("キャプチャの保存先フォルダ \"{}\" を作成できません。"),
+				TEXT("No se pudo crear la carpeta de capturas \"{}\"."),
 				SaveFolder);
 			return false;
 		}

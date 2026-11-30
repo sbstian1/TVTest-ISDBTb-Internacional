@@ -1,4 +1,4 @@
-﻿/*
+/*
   TVTest
   Copyright(c) 2008-2020 DBCTRADO
 
@@ -1172,12 +1172,12 @@ INT_PTR CChannelScan::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam
 					}
 					const bool fOK = m_TuningSpaceList.SaveToFile(szFileName);
 					if (fOK) {
-						App.AddLog(TEXT("チャンネルファイルを \"{}\" に保存しました。"), szFileName);
+						App.AddLog(TEXT("Archivo de canales guardado en \"{}\"."), szFileName);
 					} else {
 						TCHAR szText[32 + MAX_PATH];
 						StringFormat(
 							szText,
-							TEXT("チャンネルファイル \"{}\" を保存できません。"), szFileName);
+							TEXT("No se pudo guardar el archivo de canales \"{}\"."), szFileName);
 						App.AddLogRaw(CLogItem::LogType::Error, szText);
 						::MessageBox(hDlg, szText, nullptr, MB_OK | MB_ICONEXCLAMATION);
 					}
@@ -1220,13 +1220,13 @@ INT_PTR CChannelScan::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam
 											::PathRenameExtension(szSequenceFileName, CHANNEL_FILE_EXTENSION);
 											*pSequence = _T('0') + i;
 											if (m_TuningSpaceList.SaveToFile(szSequenceFileName)) {
-												App.AddLog(TEXT("チャンネルファイルを \"{}\" に保存しました。"), szSequenceFileName);
+												App.AddLog(TEXT("Archivo de canales guardado en \"{}\"."), szSequenceFileName);
 												::PathRenameExtension(szSequenceFileName, TEXT(".dll"));
 												App.Core.UpdateChannelList(szSequenceFileName, &m_TuningSpaceList);
 											} else {
 												StringFormat(
 													szText,
-													TEXT("チャンネルファイル \"{}\" を保存できません。"), szSequenceFileName);
+													TEXT("No se pudo guardar el archivo de canales \"{}\"."), szSequenceFileName);
 												App.AddLogRaw(CLogItem::LogType::Error, szText);
 												if (::MessageBox(hDlg, szText, nullptr, MB_OKCANCEL | MB_ICONEXCLAMATION) != IDOK)
 													break;
@@ -1479,7 +1479,7 @@ INT_PTR CChannelScan::ScanDlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lP
 			if (m_hScanThread != nullptr) {
 				::SetEvent(m_hCancelEvent);
 				if (::WaitForSingleObject(m_hScanThread, 30000) == WAIT_TIMEOUT) {
-					GetAppClass().AddLog(CLogItem::LogType::Warning, TEXT("チャンネルスキャンスレッドを強制終了します。"));
+					GetAppClass().AddLog(CLogItem::LogType::Warning, TEXT("Finalizando forzosamente el hilo de escaneo de canales."));
 					::TerminateThread(m_hScanThread, -1);
 				}
 				::CloseHandle(m_hScanThread);
