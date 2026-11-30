@@ -103,7 +103,7 @@ namespace TVTest
 
 		LOGFONT m_EventInfoOSDFont;
 		LOGFONT m_EventInfoOSDFontCur;
-		unsigned int m_EventInfoOSDDuration = 10;
+		unsigned int m_EventInfoOSDDuration = 3;
 		bool m_fEventInfoOSDAutoShowChannelChange = true;
 		bool m_fEventInfoOSDAutoShowEventChange = false;
 		bool m_fEventInfoOSDManualShowNoAutoHide = true;
