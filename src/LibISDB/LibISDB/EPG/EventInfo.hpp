@@ -182,9 +182,6 @@ namespace LibISDB
 	bool UTCTimeToEPGTime(const DateTime &UTCTime, ReturnArg<DateTime> EPGTime);
 	bool EPGTimeToLocalTime(const DateTime &EPGTime, ReturnArg<DateTime> LocalTime);
 	bool GetCurrentEPGTime(ReturnArg<DateTime> Time);
-	void SetBroadcastTimeOffsetMinutes(int OffsetMinutes) noexcept;
-	void ClearBroadcastTimeOffset() noexcept;
-	bool GetBroadcastTimeOffsetMinutes(ReturnArg<int> OffsetMinutes) noexcept;
 
 	struct EventExtendedTextItem {
 		ARIBString Description;

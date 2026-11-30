@@ -2445,23 +2445,6 @@ void AnalyzerFilter::OnCATSection(const PSITableBase *pTable, const PSISection *
 void AnalyzerFilter::OnTOTSection(const PSITableBase *pTable, const PSISection *pSection)
 {
 	// TOTが更新された
-	const TOTTable *pTOTTable = dynamic_cast<const TOTTable *>(pTable);
-	if (pTOTTable != nullptr) {
-		const DescriptorBlock *pDescBlock = pTOTTable->GetTOTDescriptorBlock();
-		if (pDescBlock != nullptr) {
-			const LocalTimeOffsetDescriptor *pOffsetDesc =
-				pDescBlock->GetDescriptor<LocalTimeOffsetDescriptor>();
-			if (pOffsetDesc != nullptr && pOffsetDesc->GetTimeOffsetInfoCount() > 0) {
-				LocalTimeOffsetDescriptor::TimeOffsetInfo Info;
-				if (pOffsetDesc->GetTimeOffsetInfo(0, &Info)) {
-					const int SignedOffset = Info.LocalTimeOffsetPolarity
-						? -static_cast<int>(Info.LocalTimeOffset)
-						: static_cast<int>(Info.LocalTimeOffset);
-					SetBroadcastTimeOffsetMinutes(SignedOffset);
-				}
-			}
-		}
-	}
 
 	// 現在のPCRを記憶
 	uint16_t PCRPID = PID_INVALID;

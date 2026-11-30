@@ -207,7 +207,6 @@ void CEventInfoPopup::UpdateEventInfo()
 		const uint8_t AgeCode = m_EventInfo.ParentalRating & 0x0F;
 		const uint8_t ContentFlags = m_EventInfo.ParentalRating >> 4;
 		LPCTSTR pszAge = nullptr;
-		TCHAR szAgeBuf[16];
 		switch (AgeCode) {
 		case 0x01: pszAge = GetAppClass().LanguageManager.Translate(TEXT("Libre (ATP)")); break;
 		case 0x02: pszAge = TEXT("+10"); break;
@@ -216,10 +215,6 @@ void CEventInfoPopup::UpdateEventInfo()
 		case 0x05: pszAge = TEXT("+16"); break;
 		case 0x06: pszAge = TEXT("+18"); break;
 		default:
-			if (AgeCode >= 0x07 && AgeCode <= 0x0F) {
-				StringFormat(szAgeBuf, TEXT("+{}"), static_cast<int>(AgeCode) + 3);
-				pszAge = szAgeBuf;
-			}
 			break;
 		}
 		if (pszAge != nullptr) {
@@ -233,11 +228,11 @@ void CEventInfoPopup::UpdateEventInfo()
 			}
 			if (ContentFlags & 0x02) {
 				if (!ContentDesc.empty()) ContentDesc += TEXT(", ");
-				ContentDesc += GetAppClass().LanguageManager.Translate(TEXT("Violencia"));
+				ContentDesc += GetAppClass().LanguageManager.Translate(TEXT("Sexo"));
 			}
 			if (ContentFlags & 0x04) {
 				if (!ContentDesc.empty()) ContentDesc += TEXT(", ");
-				ContentDesc += GetAppClass().LanguageManager.Translate(TEXT("Sexo"));
+				ContentDesc += GetAppClass().LanguageManager.Translate(TEXT("Violencia"));
 			}
 			if (!ContentDesc.empty())
 				Formatter.AppendFormat(TEXT(" ({})"), ContentDesc);
