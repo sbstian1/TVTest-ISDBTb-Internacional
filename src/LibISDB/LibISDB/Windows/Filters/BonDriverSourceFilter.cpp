@@ -1,4 +1,4 @@
-﻿/*
+/*
   LibISDB
   Copyright(c) 2017-2020 DBCTRADO
 
@@ -67,7 +67,7 @@ void BonDriverSourceFilter::Reset()
 		return;
 
 	if (HasPendingRequest()) {
-		Log(Logger::LogType::Error, LIBISDB_STR("前回の要求が完了しないため新しい要求を行えません。"));
+		Log(Logger::LogType::Error, LIBISDB_STR("No se puede procesar una nueva solicitud porque la anterior no ha finalizado."));
 		return;
 	}
 
@@ -77,7 +77,7 @@ void BonDriverSourceFilter::Reset()
 	AddRequest(Request);
 
 	if (!WaitAllRequests(m_RequestTimeout)) {
-		Log(Logger::LogType::Error, LIBISDB_STR("ストリーム受信スレッドが応答しません。"));
+		Log(Logger::LogType::Error, LIBISDB_STR("El hilo de recepción del stream no responde."));
 	}
 }
 
@@ -91,7 +91,7 @@ void BonDriverSourceFilter::ResetGraph()
 		m_EventListenerList.CallEventListener(&SourceFilter::EventListener::OnGraphReset, this);
 	} else {
 		if (HasPendingRequest()) {
-			Log(Logger::LogType::Error, LIBISDB_STR("前回の要求が完了しないため新しい要求を行えません。"));
+			Log(Logger::LogType::Error, LIBISDB_STR("No se puede procesar una nueva solicitud porque la anterior no ha finalizado."));
 			return;
 		}
 
@@ -101,7 +101,7 @@ void BonDriverSourceFilter::ResetGraph()
 		AddRequests(Request, 2);
 
 		if (!WaitAllRequests(m_RequestTimeout)) {
-			Log(Logger::LogType::Error, LIBISDB_STR("ストリーム受信スレッドが応答しません。"));
+			Log(Logger::LogType::Error, LIBISDB_STR("El hilo de recepción del stream no responde."));
 		}
 	}
 }
@@ -126,7 +126,7 @@ bool BonDriverSourceFilter::StartStreaming()
 
 	if (HasPendingRequest()) {
 		if (!WaitAllRequests(m_RequestTimeout)) {
-			SetError(ErrorCode::Pending, LIBISDB_STR("前回の要求が完了しないため新しい要求を行えません。"));
+			SetError(ErrorCode::Pending, LIBISDB_STR("No se puede procesar una nueva solicitud porque la anterior no ha finalizado."));
 			return false;
 		}
 	}
@@ -208,12 +208,12 @@ bool BonDriverSourceFilter::IsSourceOpen() const
 bool BonDriverSourceFilter::LoadBonDriver(const String &FileName)
 {
 	if (m_BonDriver.IsLoaded()) {
-		SetError(ErrorCode::AlreadyLoaded, LIBISDB_STR("既に読み込まれています。"));
+		SetError(ErrorCode::AlreadyLoaded, LIBISDB_STR("Ya está cargado."));
 		return false;
 	}
 
 	if (FileName.empty()) {
-		SetError(std::errc::invalid_argument, LIBISDB_STR("ファイルが指定されていません。"));
+		SetError(std::errc::invalid_argument, LIBISDB_STR("No se ha especificado ningún archivo."));
 		return false;
 	}
 
@@ -228,7 +228,7 @@ bool BonDriverSourceFilter::LoadBonDriver(const String &FileName)
 
 		switch (ErrorCode) {
 		case ERROR_MOD_NOT_FOUND:
-			SetErrorAdvise(LIBISDB_STR("ファイルが見つかりません。"));
+			SetErrorAdvise(LIBISDB_STR("No se encontró el archivo."));
 			break;
 
 		case ERROR_BAD_EXE_FORMAT:
@@ -242,7 +242,7 @@ bool BonDriverSourceFilter::LoadBonDriver(const String &FileName)
 			break;
 
 		case ERROR_SXS_CANT_GEN_ACTCTX:
-			SetErrorAdvise(LIBISDB_STR("この BonDriver に必要なランタイムがインストールされていない可能性があります。"));
+			SetErrorAdvise(LIBISDB_STR("Es posible que no esté instalado el runtime necesario para este BonDriver."));
 			break;
 
 		default:
@@ -286,20 +286,20 @@ bool BonDriverSourceFilter::IsBonDriverLoaded() const
 bool BonDriverSourceFilter::OpenTuner()
 {
 	if (!m_BonDriver.IsLoaded()) {
-		SetError(ErrorCode::NotLoaded, LIBISDB_STR("BonDriverが読み込まれていません。"));
+		SetError(ErrorCode::NotLoaded, LIBISDB_STR("El BonDriver no está cargado."));
 		return false;
 	}
 
 	// オープンチェック
 	if (m_BonDriver.IsIBonDriverCreated()) {
-		SetError(ErrorCode::TunerAlreadyOpened, LIBISDB_STR("チューナは既に開かれています。"));
+		SetError(ErrorCode::TunerAlreadyOpened, LIBISDB_STR("El sintonizador ya está abierto."));
 		return false;
 	}
 
 	Log(Logger::LogType::Information, LIBISDB_STR("Abriendo sintonizador..."));
 
 	if (!m_BonDriver.CreateIBonDriver()) {
-		SetError(ErrorCode::CreateBonDriverFailed, LIBISDB_STR("IBonDriver を作成できません。"));
+		SetError(ErrorCode::CreateBonDriverFailed, LIBISDB_STR("No se pudo crear IBonDriver."));
 		return false;
 	}
 
@@ -328,7 +328,7 @@ bool BonDriverSourceFilter::OpenTuner()
 		// ストリーム受信スレッド起動
 		m_IsStreaming.store(false, std::memory_order_release);
 		if (!Start()) {
-			SetError(std::errc::resource_unavailable_try_again, LIBISDB_STR("ストリーム受信スレッドを作成できません。"));
+			SetError(std::errc::resource_unavailable_try_again, LIBISDB_STR("No se pudo crear el hilo de recepción del stream."));
 			throw std::errc::resource_unavailable_try_again;
 		}
 	} catch (...) {
@@ -359,7 +359,7 @@ bool BonDriverSourceFilter::CloseTuner()
 		AddRequest(Request);
 		if (!Wait(std::chrono::milliseconds(5 * 1000))) {
 			// スレッド強制終了
-			Log(Logger::LogType::Warning, LIBISDB_STR("ストリーム受信スレッドが応答しないため強制終了します。"));
+			Log(Logger::LogType::Warning, LIBISDB_STR("Finalizando forzosamente el hilo de recepción del stream por falta de respuesta."));
 			Terminate();
 		} else {
 			Stop();
@@ -407,7 +407,7 @@ bool BonDriverSourceFilter::SetChannel(uint8_t Channel)
 
 	if (HasPendingRequest()) {
 		if (!WaitAllRequests(m_RequestTimeout)) {
-			SetError(ErrorCode::Pending, LIBISDB_STR("前回の要求が完了しないため新しい要求を行えません。"));
+			SetError(ErrorCode::Pending, LIBISDB_STR("No se puede procesar una nueva solicitud porque la anterior no ha finalizado."));
 			return false;
 		}
 	}
@@ -465,7 +465,7 @@ bool BonDriverSourceFilter::SetChannel(uint32_t Space, uint32_t Channel)
 
 	if (HasPendingRequest()) {
 		if (!WaitAllRequests(m_RequestTimeout)) {
-			SetError(ErrorCode::Pending, LIBISDB_STR("前回の要求が完了しないため新しい要求を行えません。"));
+			SetError(ErrorCode::Pending, LIBISDB_STR("No se puede procesar una nueva solicitud porque la anterior no ha finalizado."));
 			return false;
 		}
 	}
@@ -605,7 +605,7 @@ bool BonDriverSourceFilter::PurgeStream()
 
 	if (HasPendingRequest()) {
 		if (!WaitAllRequests(m_RequestTimeout)) {
-			SetError(ErrorCode::Pending, LIBISDB_STR("前回の要求が完了しないため新しい要求を行えません。"));
+			SetError(ErrorCode::Pending, LIBISDB_STR("No se puede procesar una nueva solicitud porque la anterior no ha finalizado."));
 			return false;
 		}
 	}
@@ -705,7 +705,7 @@ void BonDriverSourceFilter::ThreadMain()
 	try {
 		StreamingMain();
 	} catch (...) {
-		Log(Logger::LogType::Error, LIBISDB_STR("ストリーム処理で例外が発生しました。"));
+		Log(Logger::LogType::Error, LIBISDB_STR("Ocurrió una excepción durante el procesamiento del stream."));
 	}
 
 	::CoUninitialize();
@@ -906,7 +906,7 @@ void BonDriverSourceFilter::SetRequestTimeoutError()
 
 		SetError(std::errc::timed_out, pText);
 	} else {
-		SetError(std::errc::timed_out, LIBISDB_STR("ストリーム受信スレッドが応答しません。"));
+		SetError(std::errc::timed_out, LIBISDB_STR("El hilo de recepción del stream no responde."));
 	}
 }
 

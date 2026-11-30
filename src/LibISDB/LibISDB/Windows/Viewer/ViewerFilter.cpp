@@ -375,18 +375,18 @@ bool ViewerFilter::OpenViewer(const OpenSettings &Settings)
 	case STREAM_TYPE_H265:
 		break;
 	default:
-		SetError(HRESULTErrorCode(E_FAIL), LIBISDB_STR("対応していない映像形式です。"));
+		SetError(HRESULTErrorCode(E_FAIL), LIBISDB_STR("Formato de video no compatible."));
 		return false;
 	}
 
 	TryBlockLock Lock(m_FilterLock);
 	if (!Lock.TryLock(LOCK_TIMEOUT)) {
-		SetError(HRESULTErrorCode(E_FAIL), LIBISDB_STR("タイムアウトエラーです。"));
+		SetError(HRESULTErrorCode(E_FAIL), LIBISDB_STR("Error de tiempo de espera agotado."));
 		return false;
 	}
 
 	if (m_IsOpen) {
-		SetError(HRESULTErrorCode(E_UNEXPECTED), LIBISDB_STR("既にフィルタグラフが構築されています。"));
+		SetError(HRESULTErrorCode(E_UNEXPECTED), LIBISDB_STR("El grafo de filtros ya está construido."));
 		return false;
 	}
 

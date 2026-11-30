@@ -52,7 +52,7 @@ bool VideoRenderer_VMR9::Initialize(
 		CLSID_VideoMixingRenderer9, nullptr, CLSCTX_INPROC_SERVER,
 		IID_PPV_ARGS(m_Renderer.GetPP()));
 	if (FAILED(hr)) {
-		SetHRESULTError(hr, LIBISDB_STR("VMR-9 のインスタンスを作成できません。"));
+		SetHRESULTError(hr, LIBISDB_STR("No se pudo crear la instancia de VMR-9."));
 		return false;
 	}
 
@@ -60,7 +60,7 @@ bool VideoRenderer_VMR9::Initialize(
 	hr = m_Renderer.QueryInterface(&pFilterConfig);
 	if (FAILED(hr)) {
 		m_Renderer.Release();
-		SetHRESULTError(hr, LIBISDB_STR("IVMRFilterConfig9 を取得できません。"));
+		SetHRESULTError(hr, LIBISDB_STR("No se pudo obtener IVMRFilterConfig9."));
 		return false;
 	}
 	pFilterConfig->SetRenderingMode(VMR9Mode_Windowless);
@@ -80,7 +80,7 @@ bool VideoRenderer_VMR9::Initialize(
 	hr = m_Renderer.QueryInterface(&pWindowlessControl);
 	if (FAILED(hr)) {
 		m_Renderer.Release();
-		SetHRESULTError(hr, LIBISDB_STR("IVMRWindowlessControl9 を取得できません。"));
+		SetHRESULTError(hr, LIBISDB_STR("No se pudo obtener IVMRWindowlessControl9."));
 		return false;
 	}
 	pWindowlessControl->SetVideoClippingWindow(hwndRender);
@@ -94,7 +94,7 @@ bool VideoRenderer_VMR9::Initialize(
 	hr = pGraphBuilder->AddFilter(m_Renderer.Get(), L"VMR9");
 	if (FAILED(hr)) {
 		m_Renderer.Release();
-		SetHRESULTError(hr, LIBISDB_STR("VMR-9 をフィルタグラフに追加できません。"));
+		SetHRESULTError(hr, LIBISDB_STR("No se pudo agregar VMR-9 al grafo de filtros."));
 		return false;
 	}
 
@@ -102,14 +102,14 @@ bool VideoRenderer_VMR9::Initialize(
 	hr = pGraphBuilder->QueryInterface(IID_PPV_ARGS(&pFilterGraph2));
 	if (FAILED(hr)) {
 		m_Renderer.Release();
-		SetHRESULTError(hr, LIBISDB_STR("IFilterGraph2 を取得できません。"));
+		SetHRESULTError(hr, LIBISDB_STR("No se pudo obtener IFilterGraph2."));
 		return false;
 	}
 	hr = pFilterGraph2->RenderEx(pInputPin, AM_RENDEREX_RENDERTOEXISTINGRENDERERS, nullptr);
 	pFilterGraph2->Release();
 	if (FAILED(hr)) {
 		m_Renderer.Release();
-		SetHRESULTError(hr, LIBISDB_STR("映像レンダラを構築できません。"));
+		SetHRESULTError(hr, LIBISDB_STR("No se pudo construir el renderizador de video."));
 		return false;
 	}
 

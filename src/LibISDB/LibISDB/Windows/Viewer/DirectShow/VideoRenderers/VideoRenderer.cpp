@@ -59,7 +59,7 @@ bool VideoRenderer_Default::InitializeBasicVideo(
 
 	hr = pGraphBuilder->QueryInterface(IID_PPV_ARGS(m_VideoWindow.GetPP()));
 	if (FAILED(hr)) {
-		SetHRESULTError(hr, LIBISDB_STR("IVideoWindow を取得できません。"));
+		SetHRESULTError(hr, LIBISDB_STR("No se pudo obtener IVideoWindow."));
 		return false;
 	}
 
@@ -79,7 +79,7 @@ bool VideoRenderer_Default::InitializeBasicVideo(
 	hr = pGraphBuilder->QueryInterface(IID_PPV_ARGS(m_BasicVideo.GetPP()));
 	if (FAILED(hr)) {
 		m_VideoWindow.Release();
-		SetHRESULTError(hr, LIBISDB_STR("IBasicVideo を取得できません。"));
+		SetHRESULTError(hr, LIBISDB_STR("No se pudo obtener IBasicVideo."));
 		return false;
 	}
 
@@ -149,7 +149,7 @@ bool VideoRenderer_Default::Initialize(
 
 	const HRESULT hr = pGraphBuilder->Render(pInputPin);
 	if (FAILED(hr)) {
-		SetHRESULTError(hr, LIBISDB_STR("映像レンダラを構築できません。"));
+		SetHRESULTError(hr, LIBISDB_STR("No se pudo construir el renderizador de video."));
 		return false;
 	}
 
@@ -285,7 +285,7 @@ bool VideoRenderer_Basic::Initialize(
 			Message,
 			LIBISDB_STR("{} のインスタンスを作成できません。"),
 			m_RendererName);
-		SetError(HRESULTErrorCode(hr), Message, LIBISDB_STR("指定したレンダラがインストールされているか確認してください。"));
+		SetError(HRESULTErrorCode(hr), Message, LIBISDB_STR("Compruebe que el renderizador seleccionado esté instalado."));
 		return false;
 	}
 
@@ -309,14 +309,14 @@ bool VideoRenderer_Basic::Initialize(
 	hr = pGraphBuilder->QueryInterface(IID_PPV_ARGS(&pFilterGraph2));
 	if (FAILED(hr)) {
 		m_Renderer.Release();
-		SetHRESULTError(hr, LIBISDB_STR("IFilterGraph2を取得できません。"));
+		SetHRESULTError(hr, LIBISDB_STR("No se pudo obtener IFilterGraph2."));
 		return false;
 	}
 	hr = pFilterGraph2->RenderEx(pInputPin, AM_RENDEREX_RENDERTOEXISTINGRENDERERS, nullptr);
 	pFilterGraph2->Release();
 	if (FAILED(hr)) {
 		m_Renderer.Release();
-		SetHRESULTError(hr, LIBISDB_STR("映像レンダラを構築できません。"));
+		SetHRESULTError(hr, LIBISDB_STR("No se pudo construir el renderizador de video."));
 		return false;
 	}
 

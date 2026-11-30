@@ -4957,7 +4957,7 @@ bool CPluginManager::LoadPlugins(LPCTSTR pszDirectory, const std::vector<LPCTSTR
 					wfd.cFileName,
 					!IsStringEmpty(pPlugin->GetLastErrorText()) ?
 					pPlugin->GetLastErrorText() :
-					TEXT("プラグインを読み込めません。"));
+					TEXT("No se pudo cargar el plugin."));
 				if (!IsStringEmpty(pPlugin->GetLastErrorAdvise()))
 					App.AddLog(CLogItem::LogType::Error, TEXT("({})"), pPlugin->GetLastErrorAdvise());
 				delete pPlugin;

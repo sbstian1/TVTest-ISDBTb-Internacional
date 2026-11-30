@@ -1401,7 +1401,7 @@ bool CAppCommand::DriverBrowse(CCommandManager::InvokeParameters &Params)
 	ofn.hwndOwner = m_App.UICore.GetDialogOwner();
 	ofn.lpstrFilter =
 		TEXT("BonDriver(BonDriver*.dll)\0BonDriver*.dll\0")
-		TEXT("すべてのファイル\0*.*\0");
+		TEXT("Todos los archivos\0*.*\0");
 	ofn.lpstrFile = szFileName;
 	ofn.nMaxFile = lengthof(szFileName);
 	ofn.lpstrInitialDir = InitDir.c_str();

@@ -627,7 +627,7 @@ INT_PTR CCaptureOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lPa
 					GetAppClass().CreateDirectory(
 						hDlg, SaveFolder.c_str(),
 						TEXT("キャプチャ画像の保存先フォルダ \"{}\" がありません。\n")
-						TEXT("作成しますか?"));
+						TEXT("¿Desea crearla?"));
 				if (CreateDirResult == CAppMain::CreateDirectoryResult::Error) {
 					SettingError();
 					SetDlgItemFocus(hDlg, IDC_CAPTUREOPTIONS_SAVEFOLDER);

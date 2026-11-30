@@ -184,7 +184,7 @@ bool DataStreamer::FlushBuffer(const std::chrono::milliseconds &Timeout)
 
 	while (m_StreamReader.IsDataAvailable()) {
 		if ((Timeout.count() > 0) && (TickClock::DurationType(Clock.Get() - StartTime) >= Timeout)) {
-			Log(Logger::LogType::Warning, LIBISDB_STR("書き出し待ちデータを全て書き出すのに時間が掛かり過ぎているため中止します。"));
+			Log(Logger::LogType::Warning, LIBISDB_STR("Se canceló la escritura porque el vaciado de datos pendientes tardó demasiado."));
 			return false;
 		}
 

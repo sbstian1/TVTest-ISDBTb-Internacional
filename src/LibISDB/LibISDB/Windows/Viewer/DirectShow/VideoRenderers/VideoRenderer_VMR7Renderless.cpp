@@ -340,20 +340,20 @@ bool VideoRenderer_VMR7Renderless::Initialize(
 		CLSID_VideoMixingRenderer, nullptr, CLSCTX_INPROC,
 		IID_PPV_ARGS(m_Renderer.GetPP()));
 	if (FAILED(hr)) {
-		SetHRESULTError(hr, LIBISDB_STR("VMRのインスタンスを作成できません。"));
+		SetHRESULTError(hr, LIBISDB_STR("No se pudo crear la instancia de VMR."));
 		return false;
 	}
 
 	hr = pGraphBuilder->AddFilter(m_Renderer.Get(), L"VMR");
 	if (FAILED(hr)) {
-		SetHRESULTError(hr, LIBISDB_STR("VMRをフィルタグラフに追加できません。"));
+		SetHRESULTError(hr, LIBISDB_STR("No se pudo agregar VMR al grafo de filtros."));
 		return false;
 	}
 
 	IVMRFilterConfig *pFilterConfig;
 	hr = m_Renderer.QueryInterface(&pFilterConfig);
 	if (FAILED(hr)) {
-		SetHRESULTError(hr, LIBISDB_STR("IVMRFilterConfigを取得できません。"));
+		SetHRESULTError(hr, LIBISDB_STR("No se pudo obtener IVMRFilterConfig."));
 		return false;
 	}
 	pFilterConfig->SetRenderingMode(VMRMode_Renderless);
@@ -365,13 +365,13 @@ bool VideoRenderer_VMR7Renderless::Initialize(
 	IFilterGraph2 *pFilterGraph2;
 	hr = pGraphBuilder->QueryInterface(IID_PPV_ARGS(&pFilterGraph2));
 	if (FAILED(hr)) {
-		SetHRESULTError(hr, LIBISDB_STR("IFilterGraph2を取得できません。"));
+		SetHRESULTError(hr, LIBISDB_STR("No se pudo obtener IFilterGraph2."));
 		return false;
 	}
 	hr = pFilterGraph2->RenderEx(pInputPin, AM_RENDEREX_RENDERTOEXISTINGRENDERERS, nullptr);
 	pFilterGraph2->Release();
 	if (FAILED(hr)) {
-		SetHRESULTError(hr, LIBISDB_STR("映像レンダラを構築できません。"));
+		SetHRESULTError(hr, LIBISDB_STR("No se pudo construir el renderizador de video."));
 		return false;
 	}
 

@@ -60,7 +60,7 @@ bool EDCBPluginWriter::Load(const String &FileName)
 
 	HMODULE hLib = ::LoadLibrary(FileName.c_str());
 	if (hLib == nullptr) {
-		SetWin32Error(::GetLastError(), LIBISDB_STR("DLLをロードできません。"));
+		SetWin32Error(::GetLastError(), LIBISDB_STR("No se pudo cargar la DLL."));
 		return false;
 	}
 
@@ -80,14 +80,14 @@ bool EDCBPluginWriter::Load(const String &FileName)
 	if (!pCreateCtrl || !m_pDeleteCtrl || !m_pStartSave || !m_pStopSave
 			|| !m_pGetSaveFilePath || !m_pAddTSBuff) {
 		::FreeLibrary(hLib);
-		SetError(ErrorCode::GetPluginFunction, LIBISDB_STR("プラグインから必要な関数を取得できません。"));
+		SetError(ErrorCode::GetPluginFunction, LIBISDB_STR("No se pudieron obtener las funciones requeridas del plugin."));
 		return false;
 	}
 
 	DWORD ID;
 	if (!pCreateCtrl(&ID)) {
 		::FreeLibrary(hLib);
-		SetError(ErrorCode::CreateCtrl, LIBISDB_STR("保存用インスタンスを作成できません。"));
+		SetError(ErrorCode::CreateCtrl, LIBISDB_STR("No se pudo crear la instancia de escritura."));
 		return false;
 	}
 
@@ -119,7 +119,7 @@ bool EDCBPluginWriter::Open(const String &FileName, OpenFlag Flags)
 	}
 
 	if (!m_pStartSave(m_ID, FileName.c_str(), !!(Flags & OpenFlag::Overwrite), m_PreallocationUnit)) {
-		SetError(ErrorCode::StartSave, LIBISDB_STR("プラグインでの保存を開始できません。"));
+		SetError(ErrorCode::StartSave, LIBISDB_STR("No se pudo iniciar la escritura en el plugin."));
 		return false;
 	}
 

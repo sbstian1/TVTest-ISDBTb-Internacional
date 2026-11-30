@@ -24,6 +24,7 @@
 
 #include <vector>
 #include <unordered_map>
+#include <shared_mutex>
 
 
 namespace TVTest
@@ -50,10 +51,12 @@ namespace TVTest
 		const LanguageInfo *GetLanguageInfoByCode(LPCTSTR pszCode) const;
 
 		LPCTSTR Translate(LPCTSTR pszText) const;
+		String TranslateString(StringView Text) const;
 		void TranslateDialog(HWND hDlg) const;
 		void TranslateMenu(HMENU hMenu) const;
 
 	private:
+		mutable std::shared_mutex m_Lock;
 		String m_LanguagesDirectory;
 		String m_CurrentLanguage;
 		std::vector<LanguageInfo> m_LanguageList;

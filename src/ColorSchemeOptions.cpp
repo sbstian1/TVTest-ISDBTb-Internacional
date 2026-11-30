@@ -224,7 +224,7 @@ INT_PTR CColorSchemeOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM
 			m_PresetList.Load(Directory.c_str());
 			//m_PresetList.SortByName();
 			CColorScheme *pDefaultColorScheme = new CColorScheme;
-			pDefaultColorScheme->SetName(TEXT("デフォルトのテーマ"));
+			pDefaultColorScheme->SetName(TEXT("Tema predeterminado"));
 			pDefaultColorScheme->SetLoaded();
 			m_PresetList.Insert(0, pDefaultColorScheme);
 			int CurPreset = -1;
@@ -236,7 +236,7 @@ INT_PTR CColorSchemeOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM
 			}
 			if (CurPreset < 0) {
 				CColorScheme *pColorScheme = new CColorScheme(*m_ColorScheme.get());
-				pColorScheme->SetName(TEXT("現在のテーマ"));
+				pColorScheme->SetName(TEXT("Tema actual"));
 				pColorScheme->SetLoaded();
 				m_PresetList.Insert(0, pColorScheme);
 			}
@@ -556,7 +556,7 @@ INT_PTR CColorSchemeOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM
 				if (!pColorScheme->Save(pColorScheme->GetFileName())) {
 					if (fNewColorScheme)
 						delete pColorScheme;
-					::MessageBox(hDlg, TEXT("保存ができません。"), nullptr, MB_OK | MB_ICONEXCLAMATION);
+					::MessageBox(hDlg, TEXT("No se pudo guardar."), nullptr, MB_OK | MB_ICONEXCLAMATION);
 					break;
 				}
 
@@ -575,7 +575,7 @@ INT_PTR CColorSchemeOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM
 				}
 				DlgComboBox_SetCurSel(hDlg, IDC_COLORSCHEME_PRESET, Index);
 
-				::MessageBox(hDlg, TEXT("テーマを保存しました。"), TEXT("保存"), MB_OK | MB_ICONINFORMATION);
+				::MessageBox(hDlg, TEXT("Tema guardado."), TEXT("Guardar"), MB_OK | MB_ICONINFORMATION);
 			}
 			return TRUE;
 
@@ -587,11 +587,11 @@ INT_PTR CColorSchemeOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM
 				if (pColorScheme == nullptr || !pColorScheme->IsLoadedFromFile())
 					break;
 				if (::MessageBox(
-							hDlg, TEXT("選択されたテーマを削除しますか?"), TEXT("削除の確認"),
+							hDlg, TEXT("¿Desea eliminar el tema seleccionado?"), TEXT("Confirmar eliminación"),
 							MB_OKCANCEL | MB_ICONEXCLAMATION) != IDOK)
 					break;
 				if (!::DeleteFile(pColorScheme->GetFileName())) {
-					::MessageBox(hDlg, TEXT("ファイルを削除できません。"), nullptr, MB_OK | MB_ICONEXCLAMATION);
+					::MessageBox(hDlg, TEXT("No se pudo eliminar el archivo."), nullptr, MB_OK | MB_ICONEXCLAMATION);
 					break;
 				}
 				DlgComboBox_DeleteItem(hDlg, IDC_COLORSCHEME_PRESET, Sel);
@@ -820,8 +820,8 @@ INT_PTR CColorSchemeOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM
 			CPopupMenu Menu;
 
 			Menu.Create();
-			Menu.Append(1, TEXT("配色コードをコピー(&C)"));
-			Menu.Append(2, TEXT("ボーダー設定をコピー(&B)"));
+			Menu.Append(1, TEXT("Copiar código de colores (&C)"));
+			Menu.Append(2, TEXT("Copiar configuración de borde (&B)"));
 
 			POINT pt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
 			::ClientToScreen(hDlg, &pt);

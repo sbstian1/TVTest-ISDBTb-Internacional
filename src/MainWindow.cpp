@@ -2365,8 +2365,8 @@ bool CMainWindow::OnKeyDown(WPARAM KeyCode)
 			&& (::GetKeyState(VK_SHIFT) < 0 || ::GetKeyState(VK_CONTROL) < 0)
 			&& !m_App.ControllerManager.IsControllerEnabled(TEXT("HDUS Remocon"))) {
 		ShowMessage(
-			TEXT("リモコンを使用するためには、メニューの [プラグイン] -> [HDUSリモコン] でリモコンを有効にしてください。"),
-			TEXT("お知らせ"), MB_OK | MB_ICONINFORMATION);
+			TEXT("Para usar el control remoto, actívelo en el menú [Plugins] -> [HDUS Remocon]."),
+			TEXT("Aviso"), MB_OK | MB_ICONINFORMATION);
 	}
 
 	return false;

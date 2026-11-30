@@ -161,7 +161,7 @@ int CKeywordSearch::InitializeMenu(HMENU hmenu, int Command, int MaxItems) const
 		TCHAR szText[256], szMenu[256];
 
 		StringFormat(
-			szText, TEXT("{} で検索"),
+			szText, TEXT("Buscar en {}"),
 			m_SearchEngineList[i].Name);
 		CopyToMenuText(szText, szMenu, lengthof(szMenu));
 		::AppendMenu(hmenu, MF_STRING | MF_ENABLED, Command + i, szMenu);

@@ -595,7 +595,7 @@ bool CPanelFrame::Create(HWND hwndParent, DWORD Style, DWORD ExStyle, int ID)
 {
 	if (!CreateBasicWindow(
 				hwndParent, Style, ExStyle, ID,
-				PANEL_FRAME_WINDOW_CLASS, TEXT("パネル"), m_hinst))
+				PANEL_FRAME_WINDOW_CLASS, TEXT("Panel"), m_hinst))
 		return false;
 	if (m_Opacity < 255)
 		SetOpacity(m_Opacity);

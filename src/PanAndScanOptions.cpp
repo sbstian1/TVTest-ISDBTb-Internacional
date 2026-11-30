@@ -489,7 +489,7 @@ INT_PTR CPanAndScanOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM 
 				ofn.hwndOwner = hDlg;
 				ofn.lpstrFilter =
 					TEXT("Archivo de conf. (*.ini)\0*.ini\0")
-					TEXT("すべてのファイル\0*.*\0");
+					TEXT("Todos los archivos\0*.*\0");
 				ofn.lpstrFile = szFileName;
 				ofn.nMaxFile = lengthof(szFileName);
 				ofn.lpstrTitle = TEXT("Cargar configuración de Pan & Scan");
@@ -510,7 +510,7 @@ INT_PTR CPanAndScanOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM 
 				ofn.hwndOwner = hDlg;
 				ofn.lpstrFilter =
 					TEXT("Archivo de conf. (*.ini)\0*.ini\0")
-					TEXT("すべてのファイル\0*.*\0");
+					TEXT("Todos los archivos\0*.*\0");
 				ofn.lpstrFile = szFileName;
 				ofn.nMaxFile = lengthof(szFileName);
 				ofn.lpstrTitle = TEXT("Guardar configuración de Pan & Scan");

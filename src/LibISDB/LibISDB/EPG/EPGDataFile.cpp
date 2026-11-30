@@ -446,22 +446,22 @@ bool EPGDataFile::Load()
 		FileOpenFlags |= FileStream::OpenFlag::PriorityIdle;
 
 	if (!File.Open(m_FileName, FileOpenFlags)) {
-		Log(Logger::LogType::Error, LIBISDB_STR("EPGファイルを開けません。"));
+		Log(Logger::LogType::Error, LIBISDB_STR("No se pudo abrir el archivo EPG."));
 		return false;
 	}
 
 	EPGData::FileHeader FileHeader;
 
 	if (File.Read(&FileHeader, sizeof(EPGData::FileHeader)) != sizeof(EPGData::FileHeader)) {
-		Log(Logger::LogType::Error, LIBISDB_STR("EPGファイルのヘッダを読み込めません。"));
+		Log(Logger::LogType::Error, LIBISDB_STR("No se pudo leer el encabezado del archivo EPG."));
 		return false;
 	}
 	if (std::memcmp(FileHeader.Type, EPGData::FileHeader_Type, sizeof(FileHeader.Type)) != 0) {
-		Log(Logger::LogType::Error, LIBISDB_STR("EPGファイルが未知の形式のため読み込めません。"));
+		Log(Logger::LogType::Error, LIBISDB_STR("No se pudo cargar el archivo EPG porque el formato es desconocido."));
 		return false;
 	}
 	if (FileHeader.Version > EPGData::FileHeader_Version) {
-		Log(Logger::LogType::Error, LIBISDB_STR("EPGファイルが非対応のバージョンのため読み込めません。"));
+		Log(Logger::LogType::Error, LIBISDB_STR("No se pudo cargar el archivo EPG porque la versión no es compatible."));
 		return false;
 	}
 

@@ -42,7 +42,7 @@ bool CEpgCaptureManager::BeginCapture(
 		if (!fNoUI) {
 			App.UICore.GetSkin()->ShowMessage(
 				TEXT("No se puede obtener la guía porque se deshabilitó la descarga de EPG por línea de comandos."),
-				TEXT("お知らせ"), MB_OK | MB_ICONINFORMATION);
+				TEXT("Aviso"), MB_OK | MB_ICONINFORMATION);
 		}
 		return false;
 	}
@@ -50,7 +50,7 @@ bool CEpgCaptureManager::BeginCapture(
 		if (!fNoUI) {
 			App.UICore.GetSkin()->ShowMessage(
 				TEXT("No se puede obtener la guía de programas durante una grabación."),
-				TEXT("お知らせ"), MB_OK | MB_ICONINFORMATION);
+				TEXT("Aviso"), MB_OK | MB_ICONINFORMATION);
 		}
 		return false;
 	}
@@ -63,7 +63,7 @@ bool CEpgCaptureManager::BeginCapture(
 			if (!fNoUI) {
 				App.UICore.GetSkin()->ShowMessage(
 					TEXT("No se puede obtener la guía durante la reproducción en red o desde archivo."),
-					TEXT("お知らせ"), MB_OK | MB_ICONINFORMATION);
+					TEXT("Aviso"), MB_OK | MB_ICONINFORMATION);
 			}
 			return false;
 		}

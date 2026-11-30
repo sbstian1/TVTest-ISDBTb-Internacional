@@ -62,7 +62,7 @@ void StreamSourceFilter::ResetGraph()
 	if (IsStarted()) {
 		AddRequest(RequestType::Reset);
 		if (!WaitAllRequests(m_RequestTimeout)) {
-			Log(Logger::LogType::Error, LIBISDB_STR("ストリーム読み込みスレッドが応答しません。"));
+			Log(Logger::LogType::Error, LIBISDB_STR("El hilo de lectura del stream no responde."));
 		}
 	} else {
 		ResetDownstreamFilters();
@@ -204,11 +204,11 @@ bool StreamSourceFilter::CloseSource()
 
 	if (IsStarted()) {
 		// ストリーム読み込みスレッド停止
-		Log(Logger::LogType::Information, LIBISDB_STR("ストリーム読み込みスレッドを停止しています..."));
+		Log(Logger::LogType::Information, LIBISDB_STR("Deteniendo hilo de lectura del stream..."));
 		AddRequest(RequestType::End);
 		if (!Wait(std::chrono::milliseconds(5 * 1000))) {
 			// スレッド強制終了
-			Log(Logger::LogType::Warning, LIBISDB_STR("ストリーム読み込みスレッドが応答しないため強制終了します。"));
+			Log(Logger::LogType::Warning, LIBISDB_STR("Finalizando forzosamente el hilo de lectura del stream por falta de respuesta."));
 			Terminate();
 		} else {
 			Stop();
@@ -277,7 +277,7 @@ void StreamSourceFilter::ThreadMain()
 	try {
 		StreamingMain();
 	} catch (...) {
-		Log(Logger::LogType::Error, LIBISDB_STR("ストリーム処理で例外が発生しました。"));
+		Log(Logger::LogType::Error, LIBISDB_STR("Ocurrió una excepción durante el procesamiento del stream."));
 	}
 
 	LIBISDB_TRACE(LIBISDB_STR("StreamSourceFilter::ThreadMain() end\n"));

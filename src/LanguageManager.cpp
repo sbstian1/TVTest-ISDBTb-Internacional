@@ -346,6 +346,7 @@ namespace TVTest
 
 	bool CLanguageManager::LoadLanguage(LPCTSTR pszLanguageCode)
 	{
+		std::unique_lock Lock(m_Lock);
 		m_TranslationMap.clear();
 
 		if (IsStringEmpty(pszLanguageCode))
@@ -363,7 +364,11 @@ namespace TVTest
 
 	LPCTSTR CLanguageManager::Translate(LPCTSTR pszText) const
 	{
-		if (IsStringEmpty(pszText) || m_TranslationMap.empty())
+		if (IsStringEmpty(pszText))
+			return pszText;
+
+		std::shared_lock Lock(m_Lock);
+		if (m_TranslationMap.empty())
 			return pszText;
 
 		auto it = m_TranslationMap.find(pszText);
@@ -373,8 +378,26 @@ namespace TVTest
 		return pszText;
 	}
 
+	String CLanguageManager::TranslateString(StringView Text) const
+	{
+		String Result(Text);
+		if (Result.empty())
+			return Result;
+
+		std::shared_lock Lock(m_Lock);
+		if (m_TranslationMap.empty())
+			return Result;
+
+		auto it = m_TranslationMap.find(Result);
+		if (it != m_TranslationMap.end() && !it->second.empty())
+			return it->second;
+
+		return Result;
+	}
+
 	void CLanguageManager::TranslateDialog(HWND hDlg) const
 	{
+		std::shared_lock Lock(m_Lock);
 		if (hDlg == nullptr || m_TranslationMap.empty())
 			return;
 
@@ -514,6 +537,7 @@ namespace TVTest
 
 	void CLanguageManager::TranslateMenu(HMENU hMenu) const
 	{
+		std::shared_lock Lock(m_Lock);
 		if (hMenu == nullptr || m_TranslationMap.empty())
 			return;
 

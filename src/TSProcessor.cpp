@@ -347,7 +347,7 @@ bool CTSProcessor::GetModuleList(std::vector<String> *pList) const
 bool CTSProcessor::LoadModule(LPCWSTR pszName)
 {
 	if (m_pFilterModule == nullptr) {
-		SetHRESULTError(E_NOTIMPL, TEXT("モジュールは利用できません。"));
+		SetHRESULTError(E_NOTIMPL, TEXT("El módulo no está disponible."));
 		return false;
 	}
 
@@ -704,7 +704,7 @@ bool CTSProcessor::OpenFilter(int Device, LPCWSTR pszName)
 	}
 
 	if (m_pFilterModule == nullptr) {
-		SetHRESULTError(E_NOTIMPL, TEXT("フィルターは利用できません。"));
+		SetHRESULTError(E_NOTIMPL, TEXT("El filtro no está disponible."));
 		return false;
 	}
 

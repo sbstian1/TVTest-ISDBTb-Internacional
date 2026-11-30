@@ -1337,7 +1337,7 @@ CAppMain::CreateDirectoryResult CAppMain::CreateDirectory(
 	if (!::PathIsDirectory(szPath)) {
 		StringVFormat(szMessage, pszMessage, szPath);
 		if (::MessageBox(
-					hwnd, szMessage, TEXT("フォルダ作成の確認"),
+					hwnd, szMessage, TEXT("Confirmar creación de carpeta"),
 					MB_YESNO | MB_ICONINFORMATION) != IDYES)
 			return CreateDirectoryResult::Cancelled;
 

@@ -348,13 +348,13 @@ bool CCoreEngine::OpenTuner()
 	TRACE(TEXT("CCoreEngine::OpenTuner()\n"));
 
 	if (IsTunerOpen()) {
-		SetError(std::errc::operation_in_progress, TEXT("チューナが既に開かれています。"));
+		SetError(std::errc::operation_in_progress, TEXT("El sintonizador ya está abierto."));
 		return false;
 	}
 
 	String DriverPath;
 	if (!GetDriverPath(&DriverPath)) {
-		SetError(std::errc::operation_not_permitted, TEXT("BonDriverのパスを取得できません。"));
+		SetError(std::errc::operation_not_permitted, TEXT("No se pudo obtener la ruta del BonDriver."));
 		return false;
 	}
 

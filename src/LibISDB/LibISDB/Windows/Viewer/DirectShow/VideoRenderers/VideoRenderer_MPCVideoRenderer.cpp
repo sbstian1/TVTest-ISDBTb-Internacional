@@ -85,7 +85,7 @@ bool VideoRenderer_MPCVideoRenderer::Initialize(
 		wc.lpszMenuName = nullptr;
 		wc.lpszClassName = MPCVR_VIDEO_WINDOW_CLASS;
 		if (::RegisterClass(&wc) == 0) {
-			SetWin32Error(::GetLastError(), LIBISDB_STR("MPCVRウィンドウクラスを登録できません。"));
+			SetWin32Error(::GetLastError(), LIBISDB_STR("No se pudo registrar la clase de ventana de MPCVR."));
 			return false;
 		}
 		Registered = true;
@@ -96,7 +96,7 @@ bool VideoRenderer_MPCVideoRenderer::Initialize(
 		WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS, 0, 0, 0, 0,
 		hwndRender, nullptr, hinst, this);
 	if (m_hwndVideo == nullptr) {
-		SetWin32Error(::GetLastError(), LIBISDB_STR("MPCVRウィンドウを作成できません。"));
+		SetWin32Error(::GetLastError(), LIBISDB_STR("No se pudo crear la ventana de MPCVR."));
 		return false;
 	}
 

@@ -348,7 +348,7 @@ static BOOL ServiceListViewGetInfoTip(
 
 	StringFormat(
 		pGetInfoTip->pszText, pGetInfoTip->cchTextMax,
-		TEXT("{0}\r\nサービス: {1} ({1:#04x})\r\nネットワークID: {2} ({2:#04x})\r\nTSID: {3} ({3:#04x})"),
+		TEXT("{0}\r\nServicio: {1} ({1:#04x})\r\nNetwork ID: {2} ({2:#04x})\r\nTSID: {3} ({3:#04x})"),
 		pChannelInfo->GetName(),
 		pChannelInfo->GetServiceID(),
 		pChannelInfo->GetNetworkID(),
