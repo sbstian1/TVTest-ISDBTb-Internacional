@@ -94,6 +94,7 @@ namespace TVTest
 		bool SaveEpgFile(LibISDB::EPGDatabase *pEPGDatabase);
 
 		EpgTimeMode GetEpgTimeMode() const { return m_EpgTimeMode; }
+		void SetEpgTimeMode(EpgTimeMode Mode) { m_EpgTimeMode = Mode; }
 
 		bool LoadLogoFile();
 		bool SaveLogoFile();

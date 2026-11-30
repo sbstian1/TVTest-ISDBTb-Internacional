@@ -267,7 +267,7 @@ CAudioChannelStatusItem::CAudioChannelStatusItem()
 void CAudioChannelStatusItem::Draw(HDC hdc, const RECT &ItemRect, const RECT &DrawRect, DrawFlag Flags)
 {
 	if (!!(Flags & DrawFlag::Preview)) {
-		DrawText(hdc, DrawRect, TEXT("Stereo"));
+		DrawText(hdc, DrawRect, GetAppClass().LanguageManager.Translate(TEXT("Estéreo")));
 		return;
 	}
 

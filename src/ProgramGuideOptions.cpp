@@ -611,6 +611,22 @@ INT_PTR CProgramGuideOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARA
 			if (Sel >= 0)
 				DlgComboBox_SetCurSel(hDlg, IDC_PROGRAMGUIDEOPTIONS_PROGRAMLDOUBLECLICK, Sel);
 
+			{
+				const auto &LangMgr = GetAppClass().LanguageManager;
+				static const LPCTSTR TimeModeList[] = {
+					TEXT("Sin conversión (Raw)"),
+					TEXT("Hora de Japón (JST)"),
+					TEXT("Hora local"),
+					TEXT("UTC"),
+				};
+				for (LPCTSTR pszText : TimeModeList) {
+					DlgComboBox_AddString(hDlg, IDC_PROGRAMGUIDEOPTIONS_TIMEMODE, LangMgr.Translate(pszText));
+				}
+				DlgComboBox_SetCurSel(
+					hDlg, IDC_PROGRAMGUIDEOPTIONS_TIMEMODE,
+					static_cast<int>(GetAppClass().EpgOptions.GetEpgTimeMode()));
+			}
+
 			CProgramGuideToolList *pToolList = m_pProgramGuide->GetToolList();
 			const HWND hwndList = GetDlgItem(hDlg, IDC_PROGRAMGUIDETOOL_LIST);
 			const HIMAGELIST himl = ::ImageList_Create(
@@ -1022,6 +1038,17 @@ INT_PTR CProgramGuideOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARA
 						m_ProgramLDoubleClickCommand = IEPG_ASSOCIATE_COMMAND;
 					} else if (static_cast<size_t>(Sel - 2) < m_CommandList.size()) {
 						m_ProgramLDoubleClickCommand = m_CommandList[Sel - 2];
+					}
+				}
+
+				const LRESULT TimeModeSel = DlgComboBox_GetCurSel(hDlg, IDC_PROGRAMGUIDEOPTIONS_TIMEMODE);
+				if (TimeModeSel >= 0 && TimeModeSel <= static_cast<LRESULT>(CEpgOptions::EpgTimeMode::Last_)) {
+					const auto NewMode = static_cast<CEpgOptions::EpgTimeMode>(TimeModeSel);
+					auto &App = GetAppClass();
+					if (App.EpgOptions.GetEpgTimeMode() != NewMode) {
+						App.EpgOptions.SetEpgTimeMode(NewMode);
+						m_pProgramGuide->UpdateProgramGuide();
+						App.UICore.UpdateTitle();
 					}
 				}
 

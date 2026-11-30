@@ -632,11 +632,12 @@ int CUICore::FormatCurrentAudioText(LPTSTR pszText, int MaxLength) const
 			}
 		} else {
 			Formatter.Append(
-				DualMonoMode == LibISDB::DirectShow::AudioDecoderFilter::DualMonoMode::Main ?
-					TEXT("Principal") :
-				DualMonoMode == LibISDB::DirectShow::AudioDecoderFilter::DualMonoMode::Sub ?
-					TEXT("Secundario") :
-					TEXT("Princ.+Sec."));
+				m_App.LanguageManager.Translate(
+					DualMonoMode == LibISDB::DirectShow::AudioDecoderFilter::DualMonoMode::Main ?
+						TEXT("Principal") :
+					DualMonoMode == LibISDB::DirectShow::AudioDecoderFilter::DualMonoMode::Sub ?
+						TEXT("Secundario") :
+						TEXT("Princ.+Sec.")));
 		}
 	} else if (NumAudio > 1
 			&& pAnalyzer->GetEventAudioInfo(m_App.CoreEngine.GetServiceIndex(), GetAudioStream(), &AudioInfo)) {
@@ -707,11 +708,11 @@ int CUICore::FormatCurrentAudioText(LPTSTR pszText, int MaxLength) const
 	} else {
 		switch (NumChannels) {
 		case 1:
-			Formatter.Append(TEXT("Mono"));
+			Formatter.Append(m_App.LanguageManager.Translate(TEXT("Mono")));
 			break;
 
 		case 2:
-			Formatter.Append(TEXT("Stereo"));
+			Formatter.Append(m_App.LanguageManager.Translate(TEXT("Estéreo")));
 			break;
 
 		case 6:
