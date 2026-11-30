@@ -290,6 +290,41 @@ void CEventInfoOSD::Draw(Graphics::CCanvas &Canvas, const RECT &Rect) const
 		}
 	}
 
+	// ISDB-Tb Parental Rating badge (ABNT NBR 15603-2)
+	if (m_EventInfo.ParentalRating != 0) {
+		const uint8_t AgeCode = m_EventInfo.ParentalRating & 0x0F;
+		LPCTSTR pszRatingText = nullptr;
+		Graphics::CColor BackColor(0, 0, 0, 0);
+		Graphics::CColor TextColor(255, 255, 255, 255);
+		switch (AgeCode) {
+		case 0x01: pszRatingText = TEXT("L");  BackColor = Graphics::CColor(0, 166, 81, 240);   break;
+		case 0x02: pszRatingText = TEXT("10"); BackColor = Graphics::CColor(0, 174, 239, 240);  break;
+		case 0x03: pszRatingText = TEXT("12"); BackColor = Graphics::CColor(255, 210, 0, 240);  TextColor = Graphics::CColor(20, 20, 20, 255); break;
+		case 0x04: pszRatingText = TEXT("14"); BackColor = Graphics::CColor(247, 148, 29, 240); break;
+		case 0x05: pszRatingText = TEXT("16"); BackColor = Graphics::CColor(237, 28, 36, 240);  break;
+		case 0x06: pszRatingText = TEXT("18"); BackColor = Graphics::CColor(20, 20, 20, 240);   break;
+		}
+		if (pszRatingText != nullptr) {
+			const int BadgeSize = std::max(FontSize, 16);
+			const int BadgeY = TitleRect.top + std::max((static_cast<int>(Canvas.GetLineSpacing(Font)) - BadgeSize) / 2, 0);
+			const RECT BadgeRect = {TitleRect.left, BadgeY, TitleRect.left + BadgeSize, BadgeY + BadgeSize};
+			Graphics::CBrush BadgeBrush(BackColor);
+			Canvas.FillRect(&BadgeBrush, BadgeRect);
+
+			LOGFONT lfBadge = m_TitleFont;
+			lfBadge.lfHeight = -std::max(BadgeSize * 68 / 100, 10);
+			lfBadge.lfWidth = 0;
+			lfBadge.lfWeight = FW_BOLD;
+			Graphics::CFont BadgeFont(lfBadge);
+			Graphics::CBrush BadgeTextBrush(TextColor);
+			Canvas.DrawText(
+				pszRatingText, BadgeFont, BadgeRect, &BadgeTextBrush,
+				Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Format_HorzCenter | Graphics::TextFlag::Format_VertCenter);
+
+			TitleRect.left += BadgeSize + FontSize / 3;
+		}
+	}
+
 	SIZE TitleSize = {TitleRect.right - TitleRect.left, TitleRect.bottom - TitleRect.top};
 	if (OutlineWidth > 0.0f)
 		Canvas.GetOutlineTextSize(Text.c_str(), Font, OutlineWidth, TextFlags, &TitleSize);
@@ -309,6 +344,105 @@ void CEventInfoOSD::Draw(Graphics::CCanvas &Canvas, const RECT &Rect) const
 	}
 	TitleRect.bottom = TitleRect.top + TitleSize.cy;
 
+	// Signal / Metadata badges row (HD/SD, Audio, ISDB-Tb Genre)
+	if (ContentRect.bottom > TitleRect.bottom + FontSize) {
+		struct BadgeItem {
+			String Label;
+			Graphics::CColor Color;
+		};
+		std::vector<BadgeItem> Badges;
+
+		if (!m_EventInfo.VideoList.empty()) {
+			const EpgUtil::VideoType Video = EpgUtil::GetVideoType(m_EventInfo.VideoList[0].ComponentType);
+			if (Video == EpgUtil::VideoType::HD)
+				Badges.push_back({TEXT("HD"), Graphics::CColor(0, 120, 215, 220)});
+			else if (Video == EpgUtil::VideoType::SD)
+				Badges.push_back({TEXT("SD"), Graphics::CColor(95, 95, 95, 220)});
+		}
+
+		const auto &LangMgr = GetAppClass().LanguageManager;
+		if (!m_EventInfo.AudioList.empty()) {
+			const uint8_t AudioType = m_EventInfo.AudioList[0].ComponentType;
+			if (AudioType == 0x09)
+				Badges.push_back({TEXT("5.1ch"), Graphics::CColor(136, 70, 200, 220)});
+			else if (AudioType == 0x03)
+				Badges.push_back({LangMgr.Translate(TEXT("Estéreo")), Graphics::CColor(65, 85, 110, 220)});
+			else if (AudioType == 0x01)
+				Badges.push_back({LangMgr.Translate(TEXT("Mono")), Graphics::CColor(65, 85, 110, 220)});
+			else if (AudioType == 0x02)
+				Badges.push_back({TEXT("Dual"), Graphics::CColor(65, 85, 110, 220)});
+		}
+
+		int Genre1 = -1;
+		if (EpgUtil::GetEventGenre(m_EventInfo, &Genre1)) {
+			CEpgGenre EpgGenre;
+			LPCTSTR pszGenre = EpgGenre.GetText(Genre1, -1);
+			if (pszGenre != nullptr)
+				Badges.push_back({pszGenre, Graphics::CColor(55, 70, 90, 210)});
+		}
+
+		if (!Badges.empty()) {
+			const int MetaFontSize = std::max(FontSize * 65 / 100, 10);
+			LOGFONT lfMeta = m_Font;
+			lfMeta.lfHeight = -MetaFontSize;
+			lfMeta.lfWidth = 0;
+			lfMeta.lfWeight = FW_SEMIBOLD;
+			Graphics::CFont MetaFont(lfMeta);
+			Graphics::CBrush MetaTextBrush(Graphics::CColor(255, 255, 255, 255));
+
+			const int BadgeH = MetaFontSize + 6;
+			const int PadX = std::max(MetaFontSize / 2, 6);
+			const int GapX = std::max(MetaFontSize / 3, 4);
+			int CurX = ContentRect.left;
+			const int CurY = TitleRect.bottom + std::max(FontSize / 6, 3);
+
+			for (const auto &Badge : Badges) {
+				SIZE sz = {ContentRect.right - CurX, BadgeH};
+				if (sz.cx <= PadX * 2)
+					break;
+				Canvas.GetTextSize(Badge.Label.c_str(), MetaFont, Graphics::TextFlag::Draw_Antialias, &sz);
+				const int BadgeW = std::min<int>(sz.cx + PadX * 2, ContentRect.right - CurX);
+				if (BadgeW <= PadX)
+					break;
+				const RECT brc = {CurX, CurY, CurX + BadgeW, CurY + BadgeH};
+				Graphics::CBrush bBrush(Badge.Color);
+				Canvas.FillRect(&bBrush, brc);
+				Canvas.DrawText(
+					Badge.Label.c_str(), MetaFont, brc, &MetaTextBrush,
+					Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Format_HorzCenter | Graphics::TextFlag::Format_VertCenter | Graphics::TextFlag::Format_EndEllipsis);
+				CurX += BadgeW + GapX;
+			}
+
+			TitleRect.bottom = CurY + BadgeH + std::max(FontSize / 6, 3);
+		}
+	}
+
+	// Program progress bar
+	if (m_EventInfo.StartTime.IsValid() && m_EventInfo.Duration > 0
+			&& ContentRect.bottom > TitleRect.bottom + 8) {
+		LibISDB::DateTime CurTime;
+		if (LibISDB::GetCurrentEPGTime(&CurTime)) {
+			const long long Elapsed = CurTime.DiffSeconds(m_EventInfo.StartTime);
+			if (Elapsed >= 0 && Elapsed <= static_cast<long long>(m_EventInfo.Duration)) {
+				const int BarH = std::clamp(FontSize / 5, 4, 8);
+				const int BarY = TitleRect.bottom + 2;
+				const RECT TrackRect = {ContentRect.left, BarY, ContentRect.right, BarY + BarH};
+				Graphics::CBrush TrackBrush(Graphics::CColor(255, 255, 255, 64));
+				Canvas.FillRect(&TrackBrush, TrackRect);
+
+				const int FillW = static_cast<int>(
+					(static_cast<long long>(TrackRect.right - TrackRect.left) * Elapsed) / m_EventInfo.Duration);
+				if (FillW > 0) {
+					const RECT FillRect = {TrackRect.left, BarY, TrackRect.left + FillW, BarY + BarH};
+					Graphics::CBrush FillBrush(Graphics::CColor(0, 180, 255, 235));
+					Canvas.FillRect(&FillBrush, FillRect);
+				}
+
+				TitleRect.bottom = BarY + BarH + std::max(FontSize / 4, 4);
+			}
+		}
+	}
+
 	if (ContentRect.bottom > TitleRect.bottom) {
 		Text = m_EventInfo.EventText;
 		StringUtility::Trim(Text, TEXT(" \t\r\n"));
@@ -317,10 +451,16 @@ void CEventInfoOSD::Draw(Graphics::CCanvas &Canvas, const RECT &Rect) const
 			LibISDB::EventInfo::ExtendedTextInfoList TextList = m_EventInfo.ExtendedText;
 			String ExtendedText;
 
-			// 「番組内容」などを優先して表示する
+			// 「番組内容」 / Sinopsis / Descripción / Sinopse を優先して表示する
 			for (auto it = TextList.begin(); it != TextList.end();) {
 				if (it->Description.find(TEXT("内容")) != String::npos
-						|| it->Description.find(TEXT("概要")) != String::npos) {
+						|| it->Description.find(TEXT("概要")) != String::npos
+						|| it->Description.find(TEXT("Sinopsis")) != String::npos
+						|| it->Description.find(TEXT("Sinopse")) != String::npos
+						|| it->Description.find(TEXT("Descripción")) != String::npos
+						|| it->Description.find(TEXT("Descrição")) != String::npos
+						|| it->Description.find(TEXT("Resumen")) != String::npos
+						|| it->Description.find(TEXT("Resumo")) != String::npos) {
 					StringUtility::Trim(it->Text, TEXT(" \t\r\n"));
 					if (!it->Text.empty()) {
 						ExtendedText += it->Text;

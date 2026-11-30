@@ -5336,15 +5336,19 @@ void CMainWindow::EndChannelNoInput(bool fDetermine)
 		TRACE(TEXT("チャンネル番号入力終了\n"));
 
 		int Number = 0;
-		if (fDetermine)
+		int SubChannel = 0;
+		if (fDetermine) {
 			Number = m_ChannelInput.GetNumber();
+			if (m_ChannelInput.HasSubChannel())
+				SubChannel = m_ChannelInput.GetSubChannel();
+		}
 
 		m_ChannelInput.EndInput();
 		m_Timer.EndTimer(TIMER_ID_CHANNELNO);
 		m_App.OSDManager.ClearOSD();
 
 		if (Number > 0)
-			m_App.Core.SwitchChannelByNo(Number, true);
+			m_App.Core.SwitchChannelByNo(Number, true, SubChannel);
 	}
 }
 
@@ -5355,7 +5359,12 @@ void CMainWindow::OnChannelNoInput()
 		TCHAR szText[16];
 		const int MaxDigits = m_ChannelInput.GetMaxDigits();
 		int Number = m_ChannelInput.GetNumber();
-		if (MaxDigits > 0) {
+		if (m_ChannelInput.HasSubChannel()) {
+			if (m_ChannelInput.GetSubDigits() > 0)
+				StringFormat(szText, TEXT("{}.{}"), Number, m_ChannelInput.GetSubChannel());
+			else
+				StringFormat(szText, TEXT("{}-"), Number);
+		} else if (MaxDigits > 0) {
 			for (int i = MaxDigits - 1; i >= 0; i--) {
 				if (i < m_ChannelInput.GetCurDigits()) {
 					szText[i] = Number % 10 + _T('0');

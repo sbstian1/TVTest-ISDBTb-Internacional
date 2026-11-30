@@ -100,7 +100,7 @@ namespace TVTest
 			LPCTSTR pszTunerName, const CChannelInfo &ChannelInfo,
 			SelectChannelFlag Flags = SelectChannelFlag::None);
 		bool SwitchChannel(int Channel);
-		bool SwitchChannelByNo(int ChannelNo, bool fSwitchService);
+		bool SwitchChannelByNo(int ChannelNo, bool fSwitchService, int SubChannelNo = 0);
 		bool SetCommandLineChannel(const CCommandLineOptions *pCmdLine);
 		bool FollowChannelChange(WORD TransportStreamID, WORD ServiceID);
 		bool SetServiceByID(WORD ServiceID, SetServiceFlag Flags = SetServiceFlag::None);

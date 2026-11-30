@@ -71,6 +71,9 @@ namespace TVTest
 		int GetMaxDigits() const { return m_MaxDigits; }
 		int GetCurDigits() const { return m_CurDigits; }
 		int GetNumber() const { return m_Number; }
+		bool HasSubChannel() const { return m_fHasSubChannel; }
+		int GetSubChannel() const { return m_SubChannel; }
+		int GetSubDigits() const { return m_SubDigits; }
 		KeyDownResult OnKeyDown(WPARAM wParam);
 		bool IsKeyNeeded(WPARAM wParam) const;
 
@@ -80,6 +83,9 @@ namespace TVTest
 		int m_MaxDigits = 0;
 		int m_CurDigits = 0;
 		int m_Number = 0;
+		bool m_fHasSubChannel = false;
+		int m_SubChannel = 0;
+		int m_SubDigits = 0;
 	};
 
 	class CChannelInputOptionsDialog

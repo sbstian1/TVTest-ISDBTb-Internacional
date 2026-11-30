@@ -563,7 +563,7 @@ bool CAppCore::SwitchChannel(int Channel)
 }
 
 
-bool CAppCore::SwitchChannelByNo(int ChannelNo, bool fSwitchService)
+bool CAppCore::SwitchChannelByNo(int ChannelNo, bool fSwitchService, int SubChannelNo)
 {
 	if (ChannelNo < 1)
 		return false;
@@ -573,6 +573,23 @@ bool CAppCore::SwitchChannelByNo(int ChannelNo, bool fSwitchService)
 		return false;
 
 	int Index;
+
+	if (SubChannelNo > 0) {
+		Index = -1;
+		const int NumChannels = pList->NumChannels();
+		for (int i = 0; i < NumChannels; i++) {
+			const CChannelInfo *pChInfo = pList->GetChannelInfo(i);
+			if (pChInfo->IsEnabled()
+					&& pChInfo->GetChannelNo() == ChannelNo
+					&& pChInfo->GetSubChannelNo() == SubChannelNo) {
+				Index = i;
+				break;
+			}
+		}
+		if (Index < 0)
+			return false;
+		return SwitchChannel(Index);
+	}
 
 	if (pList->HasRemoteControlKeyID()) {
 		Index = pList->FindChannelNo(ChannelNo);

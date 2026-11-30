@@ -225,6 +225,7 @@ const CAccelerator::KeyInfo CAccelerator::m_DefaultAccelList[] = {
 	{CM_PROGRAMGUIDE,   'E',       0,       false},
 	{CM_HOMEDISPLAY,    VK_HOME,   MOD_ALT, false},
 	{CM_CHANNELDISPLAY, 'Z',       0,       false},
+	{CM_EVENTINFOOSD,   'I',       0,       false},
 };
 
 const CAccelerator::AppCommandInfo CAccelerator::m_DefaultAppCommandList[] = {

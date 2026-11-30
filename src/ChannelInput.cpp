@@ -34,8 +34,9 @@ namespace TVTest
 
 CChannelInputOptions::CChannelInputOptions()
 {
-	for (auto &e : KeyInputMode)
-		e = KeyInputModeType::SingleKey;
+	KeyInputMode[static_cast<size_t>(KeyType::Digit)] = KeyInputModeType::MultipleKeys;
+	KeyInputMode[static_cast<size_t>(KeyType::NumPad)] = KeyInputModeType::MultipleKeys;
+	KeyInputMode[static_cast<size_t>(KeyType::Function)] = KeyInputModeType::SingleKey;
 }
 
 
@@ -53,6 +54,9 @@ bool CChannelInput::BeginInput(int MaxDigits)
 	m_MaxDigits = MaxDigits;
 	m_CurDigits = 0;
 	m_Number = 0;
+	m_fHasSubChannel = false;
+	m_SubChannel = 0;
+	m_SubDigits = 0;
 	return true;
 }
 
@@ -60,6 +64,9 @@ bool CChannelInput::BeginInput(int MaxDigits)
 void CChannelInput::EndInput()
 {
 	m_fInputting = false;
+	m_fHasSubChannel = false;
+	m_SubChannel = 0;
+	m_SubDigits = 0;
 }
 
 
@@ -102,6 +109,14 @@ CChannelInput::KeyDownResult CChannelInput::OnKeyDown(WPARAM wParam)
 			return KeyDownResult::Begin;
 		}
 
+		if (m_fHasSubChannel) {
+			if (m_SubDigits >= 2)
+				return KeyDownResult::Continue;
+			m_SubChannel = m_SubChannel * 10 + Number;
+			m_SubDigits++;
+			return KeyDownResult::Continue;
+		}
+
 		m_Number = m_Number * 10 + Number;
 		m_CurDigits++;
 		if (m_MaxDigits > 0 && m_CurDigits >= m_MaxDigits)
@@ -109,6 +124,18 @@ CChannelInput::KeyDownResult CChannelInput::OnKeyDown(WPARAM wParam)
 		return KeyDownResult::Continue;
 	} else if (m_fInputting) {
 		switch (wParam) {
+		case VK_OEM_PERIOD:
+		case VK_DECIMAL:
+		case VK_OEM_MINUS:
+		case VK_SUBTRACT:
+			if (!m_fHasSubChannel && m_CurDigits > 0) {
+				m_fHasSubChannel = true;
+				m_SubChannel = 0;
+				m_SubDigits = 0;
+				return KeyDownResult::Continue;
+			}
+			break;
+
 		case VK_ESCAPE:
 			return KeyDownResult::Cancelled;
 
@@ -118,6 +145,15 @@ CChannelInput::KeyDownResult CChannelInput::OnKeyDown(WPARAM wParam)
 			return KeyDownResult::Completed;
 
 		case VK_BACK:
+			if (m_fHasSubChannel) {
+				if (m_SubDigits > 0) {
+					m_SubDigits--;
+					m_SubChannel /= 10;
+				} else {
+					m_fHasSubChannel = false;
+				}
+				return KeyDownResult::Continue;
+			}
 			if (m_CurDigits < 2)
 				return KeyDownResult::Cancelled;
 			m_CurDigits--;
@@ -137,6 +173,10 @@ bool CChannelInput::IsKeyNeeded(WPARAM wParam) const
 		case VK_RETURN:
 		case VK_ESCAPE:
 		case VK_BACK:
+		case VK_OEM_PERIOD:
+		case VK_DECIMAL:
+		case VK_OEM_MINUS:
+		case VK_SUBTRACT:
 			return true;
 		}
 	}
