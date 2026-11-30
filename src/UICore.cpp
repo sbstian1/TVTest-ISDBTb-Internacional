@@ -567,6 +567,83 @@ bool CUICore::SwitchDualMonoMode()
 }
 
 
+namespace
+{
+	bool GetLocalizedAudioLanguageText(
+		const CLanguageManager &LangMgr,
+		uint32_t LanguageCode, LPTSTR pszText, size_t MaxText,
+		LibISDB::LanguageTextType Type = LibISDB::LanguageTextType::Long)
+	{
+		if (pszText == nullptr || MaxText < 1)
+			return false;
+
+		if (::lstrcmpi(LangMgr.GetCurrentLanguage(), TEXT("ja-JP")) == 0) {
+			return LibISDB::GetLanguageText_ja(LanguageCode, pszText, MaxText, Type);
+		}
+
+		LPCTSTR pszName = nullptr;
+		switch (LanguageCode) {
+		case 0x737061: // spa
+		case 0x65736C: // esl
+			pszName = (Type == LibISDB::LanguageTextType::Short) ? TEXT("ESP") : TEXT("Español");
+			break;
+		case 0x706F72: // por
+			pszName = (Type == LibISDB::LanguageTextType::Short) ? TEXT("POR") : TEXT("Portugués");
+			break;
+		case 0x656E67: // eng
+			pszName = (Type == LibISDB::LanguageTextType::Short) ? TEXT("ENG") : TEXT("Inglés");
+			break;
+		case 0x6A706E: // jpn
+			pszName = (Type == LibISDB::LanguageTextType::Short) ? TEXT("JPN") : TEXT("Japonés");
+			break;
+		case 0x667261: // fra
+		case 0x667265: // fre
+			pszName = (Type == LibISDB::LanguageTextType::Short) ? TEXT("FRA") : TEXT("Francés");
+			break;
+		case 0x646575: // deu
+		case 0x676572: // ger
+			pszName = (Type == LibISDB::LanguageTextType::Short) ? TEXT("DEU") : TEXT("Alemán");
+			break;
+		case 0x697461: // ita
+			pszName = (Type == LibISDB::LanguageTextType::Short) ? TEXT("ITA") : TEXT("Italiano");
+			break;
+		case 0x6B6F72: // kor
+			pszName = (Type == LibISDB::LanguageTextType::Short) ? TEXT("KOR") : TEXT("Coreano");
+			break;
+		case 0x7A686F: // zho
+		case 0x636869: // chi
+			pszName = (Type == LibISDB::LanguageTextType::Short) ? TEXT("ZHO") : TEXT("Chino");
+			break;
+		case 0x727573: // rus
+			pszName = (Type == LibISDB::LanguageTextType::Short) ? TEXT("RUS") : TEXT("Ruso");
+			break;
+		case 0x716164: // qad (Audio description)
+			pszName = (Type == LibISDB::LanguageTextType::Short) ? TEXT("AD") : TEXT("Audiodescripción");
+			break;
+		}
+
+		if (pszName != nullptr) {
+			StringCopy(pszText, LangMgr.Translate(pszName), MaxText);
+			return true;
+		}
+
+		const char c0 = static_cast<char>((LanguageCode >> 16) & 0xFF);
+		const char c1 = static_cast<char>((LanguageCode >> 8) & 0xFF);
+		const char c2 = static_cast<char>(LanguageCode & 0xFF);
+		if (c0 >= 0x20 && c0 < 0x7F && c1 >= 0x20 && c1 < 0x7F && c2 >= 0x20 && c2 < 0x7F) {
+			StringFormat(
+				pszText, MaxText, TEXT("{}{}{}"),
+				static_cast<TCHAR>(::toupper(static_cast<unsigned char>(c0))),
+				static_cast<TCHAR>(::toupper(static_cast<unsigned char>(c1))),
+				static_cast<TCHAR>(::toupper(static_cast<unsigned char>(c2))));
+			return true;
+		}
+
+		pszText[0] = _T('\0');
+		return false;
+	}
+}
+
 int CUICore::FormatCurrentAudioText(LPTSTR pszText, int MaxLength) const
 {
 	if (pszText == nullptr || MaxLength < 1)
@@ -605,25 +682,25 @@ int CUICore::FormatCurrentAudioText(LPTSTR pszText, int MaxLength) const
 
 			switch (DualMonoMode) {
 			case LibISDB::DirectShow::AudioDecoderFilter::DualMonoMode::Main:
-				LibISDB::GetLanguageText_ja(
+				GetLocalizedAudioLanguageText(m_App.LanguageManager, 
 					AudioInfo.LanguageCode,
 					szLang1, lengthof(szLang1),
 					LibISDB::LanguageTextType::Simple);
 				Formatter.Append(szLang1);
 				break;
 			case LibISDB::DirectShow::AudioDecoderFilter::DualMonoMode::Sub:
-				LibISDB::GetLanguageText_ja(
+				GetLocalizedAudioLanguageText(m_App.LanguageManager, 
 					AudioInfo.LanguageCode2,
 					szLang2, lengthof(szLang2),
 					LibISDB::LanguageTextType::Simple);
 				Formatter.Append(szLang2);
 				break;
 			case LibISDB::DirectShow::AudioDecoderFilter::DualMonoMode::Both:
-				LibISDB::GetLanguageText_ja(
+				GetLocalizedAudioLanguageText(m_App.LanguageManager, 
 					AudioInfo.LanguageCode,
 					szLang1, lengthof(szLang1),
 					LibISDB::LanguageTextType::Short);
-				LibISDB::GetLanguageText_ja(
+				GetLocalizedAudioLanguageText(m_App.LanguageManager, 
 					AudioInfo.LanguageCode2,
 					szLang2, lengthof(szLang2),
 					LibISDB::LanguageTextType::Short);
@@ -689,7 +766,7 @@ int CUICore::FormatCurrentAudioText(LPTSTR pszText, int MaxLength) const
 				if (p[Length] == _T(' '))
 					Length++;
 				if (p == szAudio && ::lstrlen(szAudio) == Length) {
-					LibISDB::GetLanguageText_ja(
+					GetLocalizedAudioLanguageText(m_App.LanguageManager, 
 						AudioInfo.LanguageCode,
 						szAudio, lengthof(szAudio),
 						LibISDB::LanguageTextType::Simple);
@@ -698,7 +775,7 @@ int CUICore::FormatCurrentAudioText(LPTSTR pszText, int MaxLength) const
 				}
 			}
 		} else {
-			LibISDB::GetLanguageText_ja(
+			GetLocalizedAudioLanguageText(m_App.LanguageManager, 
 				AudioInfo.LanguageCode,
 				szAudio, lengthof(szAudio),
 				LibISDB::LanguageTextType::Simple);
@@ -759,14 +836,14 @@ bool CUICore::GetSelectedAudioText(LPTSTR pszText, int MaxLength) const
 					&& AudioInfo.LanguageCode != AudioInfo.LanguageCode2) {
 				// 二カ国語
 				if (szAudio1[0] == _T('\0'))
-					LibISDB::GetLanguageText_ja(AudioInfo.LanguageCode, szAudio1, lengthof(szAudio1));
+					GetLocalizedAudioLanguageText(m_App.LanguageManager, AudioInfo.LanguageCode, szAudio1, lengthof(szAudio1));
 				if (szAudio2[0] == _T('\0'))
-					LibISDB::GetLanguageText_ja(AudioInfo.LanguageCode2, szAudio2, lengthof(szAudio2));
+					GetLocalizedAudioLanguageText(m_App.LanguageManager, AudioInfo.LanguageCode2, szAudio2, lengthof(szAudio2));
 			} else {
 				if (szAudio1[0] == _T('\0'))
-					StringCopy(szAudio1, TEXT("Principal"));
+					StringCopy(szAudio1, m_App.LanguageManager.Translate(TEXT("Principal")));
 				if (szAudio2[0] == _T('\0'))
-					StringCopy(szAudio2, TEXT("Secundario"));
+					StringCopy(szAudio2, m_App.LanguageManager.Translate(TEXT("Secundario")));
 			}
 			switch (GetDualMonoMode()) {
 			case LibISDB::DirectShow::AudioDecoderFilter::DualMonoMode::Main:
@@ -784,7 +861,7 @@ bool CUICore::GetSelectedAudioText(LPTSTR pszText, int MaxLength) const
 		} else {
 			TCHAR szText[LibISDB::MAX_LANGUAGE_TEXT_LENGTH];
 			if (AudioInfo.Text.empty())
-				LibISDB::GetLanguageText_ja(AudioInfo.LanguageCode, szText, lengthof(szText));
+				GetLocalizedAudioLanguageText(m_App.LanguageManager, AudioInfo.LanguageCode, szText, lengthof(szText));
 			StringFormat(
 				pszText, MaxLength, TEXT("Audio {}: {}"),
 				GetAudioStream() + 1,

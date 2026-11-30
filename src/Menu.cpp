@@ -101,7 +101,6 @@ bool CMainMenu::Show(UINT Flags, int x, int y, HWND hwnd, bool fToggle, const st
 
 			MENUITEMINFO mii;
 			TCHAR szText[256];
-		TCHAR szNo[32];
 
 			mii.cbSize = sizeof(mii);
 			mii.fMask = MIIM_FTYPE | MIIM_STATE | MIIM_ID | MIIM_SUBMENU | MIIM_STRING;
@@ -917,7 +916,6 @@ bool CChannelMenu::OnMeasureItem(HWND hwnd, WPARAM wParam, LPARAM lParam)
 
 	if (std::ranges::find(m_ExtraItemList, pmis->itemID) != m_ExtraItemList.end()) {
 		TCHAR szText[256];
-		TCHAR szNo[32];
 		const int Length = ::GetMenuString(m_hmenu, pmis->itemID, szText, lengthof(szText), MF_BYCOMMAND);
 		if (Length > 0) {
 			HDC hdc = ::GetDC(hwnd);
@@ -994,7 +992,6 @@ bool CChannelMenu::OnDrawItem(HWND hwnd, WPARAM wParam, LPARAM lParam)
 		}
 	} else {
 		TCHAR szText[256];
-		TCHAR szNo[32];
 		const int Length = ::GetMenuString(m_hmenu, pdis->itemID, szText, lengthof(szText), MF_BYCOMMAND);
 		if (Length > 0) {
 			if (!!(m_Flags & CreateFlag::ShowLogo))
@@ -1715,7 +1712,6 @@ int CDropDownMenu::HitTest(int x, int y) const
 	const POINT pt = {x, y};
 
 	for (int i = 0; i < static_cast<int>(m_ItemList.size()); i++) {
-		TCHAR szNo[32];
 		RECT rc;
 
 		GetItemRect(i, &rc);
@@ -1732,7 +1728,6 @@ int CDropDownMenu::HitTest(int x, int y) const
 void CDropDownMenu::UpdateItem(int Index) const
 {
 	if (m_hwnd != nullptr) {
-		TCHAR szNo[32];
 		RECT rc;
 		if (GetItemRect(Index, &rc))
 			::InvalidateRect(m_hwnd, &rc, TRUE);

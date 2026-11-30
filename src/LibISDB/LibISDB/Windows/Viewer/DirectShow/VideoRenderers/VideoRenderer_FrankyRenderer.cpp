@@ -48,6 +48,9 @@ VideoRenderer_FrankyRenderer::VideoRenderer_FrankyRenderer()
 
 bool VideoRenderer_FrankyRenderer::InitializeBeforeConnect(HWND hwndRender)
 {
+	if (!m_Renderer)
+		return false;
+
 	COMPointer<IVideoWindow> VideoWindow;
 	const HRESULT hr = m_Renderer->QueryInterface(IID_PPV_ARGS(VideoWindow.GetPP()));
 	if (FAILED(hr)) {
@@ -81,7 +84,7 @@ bool VideoRenderer_FrankyRenderer::Initialize(
 		wc.hInstance = hinst;
 		wc.hIcon = nullptr;
 		wc.hCursor = nullptr;
-		wc.hbrBackground = ::CreateSolidBrush(RGB(0, 0, 0));
+		wc.hbrBackground = static_cast<HBRUSH>(::GetStockObject(BLACK_BRUSH));
 		wc.lpszMenuName = nullptr;
 		wc.lpszClassName = FRANKYR_VIDEO_WINDOW_CLASS;
 		if (::RegisterClass(&wc) == 0) {

@@ -457,6 +457,13 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 				break;
 			}
 
+			const long OutBuffSize = pOutSample->GetSize();
+			if (OutBuffSize < 0 || m_OutData.GetSize() > static_cast<size_t>(OutBuffSize)) {
+				pOutSample->Release();
+				hr = E_FAIL;
+				break;
+			}
+
 			std::memcpy(pOutBuff, m_OutData.GetData(), m_OutData.GetSize());
 			pOutSample->SetActualDataLength(static_cast<long>(m_OutData.GetSize()));
 

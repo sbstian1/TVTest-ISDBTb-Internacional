@@ -117,8 +117,9 @@ namespace Tag {
 	constexpr uint8_t EventGenre        = 0x08_u8;
 	constexpr uint8_t EventName         = 0x09_u8;
 	constexpr uint8_t EventText         = 0x0A_u8;
-	constexpr uint8_t EventExtendedText = 0x0B_u8;
-	constexpr uint8_t EventGroup        = 0x0C_u8;
+	constexpr uint8_t EventExtendedText   = 0x0B_u8;
+	constexpr uint8_t EventGroup          = 0x0C_u8;
+	constexpr uint8_t EventParentalRating = 0x0D_u8;
 }
 
 struct ChunkHeader {
@@ -241,6 +242,11 @@ struct EventGenreInfo {
 		uint8_t ContentNibble;
 		uint8_t UserNibble;
 	} NibbleList[7];
+} LIBISDB_ATTRIBUTE_PACKED;
+
+struct EventParentalRatingInfo {
+	uint32_t CountryCode;
+	uint8_t Rating;
 } LIBISDB_ATTRIBUTE_PACKED;
 
 struct EventExtendedTextHeader {
@@ -788,6 +794,17 @@ void EPGDataFile::LoadEvent(Stream &File, const ServiceInfo *pServiceInfo, Event
 			}
 			break;
 
+		case EPGData::Tag::EventParentalRating:
+			{
+				EPGData::EventParentalRatingInfo Rating;
+
+				ReadData(File, Rating, &Size);
+
+				pEvent->ParentalRatingCountryCode = Rating.CountryCode;
+				pEvent->ParentalRating = Rating.Rating;
+			}
+			break;
+
 		case EPGData::Tag::EventName:
 			ReadString(File, &pEvent->EventName, &Size);
 			break;
@@ -985,6 +1002,13 @@ void EPGDataFile::SaveEvent(Stream &File, const EventInfo &Event)
 		}
 
 		WriteChunk(File, EPGData::Tag::EventGenre, &Genre, 1 + Genre.NibbleCount * 2);
+	}
+
+	if (Event.ParentalRating != 0) {
+		EPGData::EventParentalRatingInfo Rating;
+		Rating.CountryCode = Event.ParentalRatingCountryCode;
+		Rating.Rating = Event.ParentalRating;
+		WriteChunk(File, EPGData::Tag::EventParentalRating, Rating);
 	}
 
 	if (!Event.EventName.empty()) {
