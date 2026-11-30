@@ -117,6 +117,9 @@ CChannelInput::KeyDownResult CChannelInput::OnKeyDown(WPARAM wParam)
 			return KeyDownResult::Continue;
 		}
 
+		if (m_MaxDigits == 0 && m_CurDigits >= 4)
+			return KeyDownResult::Continue;
+
 		m_Number = m_Number * 10 + Number;
 		m_CurDigits++;
 		if (m_MaxDigits > 0 && m_CurDigits >= m_MaxDigits)
@@ -206,6 +209,7 @@ INT_PTR CChannelInputOptionsDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam,
 	switch (uMsg) {
 	case WM_INITDIALOG:
 		{
+			const auto &LangMgr = GetAppClass().LanguageManager;
 			static const LPCTSTR KeyModeList[] = {
 				TEXT("Deshabilitado"),
 				TEXT("Tecla única"),
@@ -215,14 +219,14 @@ INT_PTR CChannelInputOptionsDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam,
 			for (int i = 0; i <= static_cast<int>(CChannelInputOptions::KeyType::Last_); i++) {
 				const int ID = IDC_CHANNELINPUT_DIGITKEYMODE + i;
 				for (const LPCTSTR pszMode : KeyModeList)
-					DlgComboBox_AddString(hDlg, ID, pszMode);
+					DlgComboBox_AddString(hDlg, ID, LangMgr.Translate(pszMode));
 				DlgComboBox_SetCurSel(hDlg, ID, static_cast<int>(m_Options.KeyInputMode[i]));
 			}
 
 			DlgEdit_SetUInt(hDlg, IDC_CHANNELINPUT_TIMEOUT, m_Options.KeyTimeout);
 
-			DlgComboBox_AddString(hDlg, IDC_CHANNELINPUT_TIMEOUTMODE, TEXT("Confirmar"));
-			DlgComboBox_AddString(hDlg, IDC_CHANNELINPUT_TIMEOUTMODE, TEXT("Cancelar"));
+			DlgComboBox_AddString(hDlg, IDC_CHANNELINPUT_TIMEOUTMODE, LangMgr.Translate(TEXT("Confirmar")));
+			DlgComboBox_AddString(hDlg, IDC_CHANNELINPUT_TIMEOUTMODE, LangMgr.Translate(TEXT("Cancelar")));
 			DlgComboBox_SetCurSel(hDlg, IDC_CHANNELINPUT_TIMEOUTMODE, m_Options.fKeyTimeoutCancel ? 1 : 0);
 		}
 		return TRUE;

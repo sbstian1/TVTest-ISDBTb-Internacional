@@ -5363,7 +5363,7 @@ void CMainWindow::OnChannelNoInput()
 			if (m_ChannelInput.GetSubDigits() > 0)
 				StringFormat(szText, TEXT("{}.{}"), Number, m_ChannelInput.GetSubChannel());
 			else
-				StringFormat(szText, TEXT("{}-"), Number);
+				StringFormat(szText, TEXT("{}."), Number);
 		} else if (MaxDigits > 0) {
 			for (int i = MaxDigits - 1; i >= 0; i--) {
 				if (i < m_ChannelInput.GetCurDigits()) {

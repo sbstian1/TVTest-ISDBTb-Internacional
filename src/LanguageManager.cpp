@@ -88,6 +88,11 @@ namespace TVTest
 			str.replace(pos, 2, L"\t");
 			pos += 1;
 		}
+		pos = 0;
+		while ((pos = str.find(L"\\\"", pos)) != std::wstring::npos) {
+			str.replace(pos, 2, L"\"");
+			pos += 1;
+		}
 	}
 
 	bool CLanguageManager::ParseLanguageFile(LPCTSTR pszFilePath, bool fLoadStrings)

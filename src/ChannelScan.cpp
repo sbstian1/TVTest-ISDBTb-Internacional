@@ -1174,7 +1174,7 @@ INT_PTR CChannelScan::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam
 					if (fOK) {
 						App.AddLog(TEXT("Archivo de canales guardado en \"{}\"."), szFileName);
 					} else {
-						TCHAR szText[32 + MAX_PATH];
+						TCHAR szText[128 + MAX_PATH];
 						StringFormat(
 							szText,
 							TEXT("No se pudo guardar el archivo de canales \"{}\"."), szFileName);

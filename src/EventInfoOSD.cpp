@@ -325,24 +325,28 @@ void CEventInfoOSD::Draw(Graphics::CCanvas &Canvas, const RECT &Rect) const
 		}
 	}
 
-	SIZE TitleSize = {TitleRect.right - TitleRect.left, TitleRect.bottom - TitleRect.top};
-	if (OutlineWidth > 0.0f)
-		Canvas.GetOutlineTextSize(Text.c_str(), Font, OutlineWidth, TextFlags, &TitleSize);
-	else
-		Canvas.GetTextSize(Text.c_str(), Font, TextFlags, &TitleSize);
-
 	Graphics::CBrush Brush(GraphicsColorFromThemeColor(m_ColorScheme.Title));
-	// ぴったりのサイズで指定すると最後の行が表示されないことがある
-	//TitleRect.bottom = TitleRect.top + TitleSize.cy;
-	if (OutlineWidth > 0.0f) {
-		Canvas.DrawOutlineText(
-			Text.c_str(), Font, TitleRect, &Brush,
-			GraphicsColorFromThemeColor(m_ColorScheme.TitleOutline), OutlineWidth,
-			DrawTextFlags);
+	if (TitleRect.left < TitleRect.right) {
+		SIZE TitleSize = {TitleRect.right - TitleRect.left, TitleRect.bottom - TitleRect.top};
+		if (OutlineWidth > 0.0f)
+			Canvas.GetOutlineTextSize(Text.c_str(), Font, OutlineWidth, TextFlags, &TitleSize);
+		else
+			Canvas.GetTextSize(Text.c_str(), Font, TextFlags, &TitleSize);
+
+		// ぴったりのサイズで指定すると最後の行が表示されないことがある
+		//TitleRect.bottom = TitleRect.top + TitleSize.cy;
+		if (OutlineWidth > 0.0f) {
+			Canvas.DrawOutlineText(
+				Text.c_str(), Font, TitleRect, &Brush,
+				GraphicsColorFromThemeColor(m_ColorScheme.TitleOutline), OutlineWidth,
+				DrawTextFlags);
+		} else {
+			Canvas.DrawText(Text.c_str(), Font, TitleRect, &Brush, DrawTextFlags);
+		}
+		TitleRect.bottom = TitleRect.top + TitleSize.cy;
 	} else {
-		Canvas.DrawText(Text.c_str(), Font, TitleRect, &Brush, DrawTextFlags);
+		TitleRect.bottom = TitleRect.top + FontSize;
 	}
-	TitleRect.bottom = TitleRect.top + TitleSize.cy;
 
 	// Signal / Metadata badges row (HD/SD, Audio, ISDB-Tb Genre)
 	if (ContentRect.bottom > TitleRect.bottom + FontSize) {
@@ -453,14 +457,17 @@ void CEventInfoOSD::Draw(Graphics::CCanvas &Canvas, const RECT &Rect) const
 
 			// 「番組内容」 / Sinopsis / Descripción / Sinopse を優先して表示する
 			for (auto it = TextList.begin(); it != TextList.end();) {
+				LPCTSTR pszDesc = it->Description.c_str();
 				if (it->Description.find(TEXT("内容")) != String::npos
 						|| it->Description.find(TEXT("概要")) != String::npos
-						|| it->Description.find(TEXT("Sinopsis")) != String::npos
-						|| it->Description.find(TEXT("Sinopse")) != String::npos
-						|| it->Description.find(TEXT("Descripción")) != String::npos
-						|| it->Description.find(TEXT("Descrição")) != String::npos
-						|| it->Description.find(TEXT("Resumen")) != String::npos
-						|| it->Description.find(TEXT("Resumo")) != String::npos) {
+						|| ::StrStrI(pszDesc, TEXT("Sinopsis")) != nullptr
+						|| ::StrStrI(pszDesc, TEXT("Sinopse")) != nullptr
+						|| ::StrStrI(pszDesc, TEXT("Descripción")) != nullptr
+						|| ::StrStrI(pszDesc, TEXT("Descripcion")) != nullptr
+						|| ::StrStrI(pszDesc, TEXT("Descrição")) != nullptr
+						|| ::StrStrI(pszDesc, TEXT("Descricao")) != nullptr
+						|| ::StrStrI(pszDesc, TEXT("Resumen")) != nullptr
+						|| ::StrStrI(pszDesc, TEXT("Resumo")) != nullptr) {
 					StringUtility::Trim(it->Text, TEXT(" \t\r\n"));
 					if (!it->Text.empty()) {
 						ExtendedText += it->Text;

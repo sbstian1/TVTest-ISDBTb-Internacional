@@ -649,6 +649,7 @@ bool ContentDescriptor::StoreContents(const uint8_t *pPayload)
 
 void ParentalRatingDescriptor::Reset() noexcept
 {
+	DescriptorBase::Reset();
 	m_RatingList.clear();
 }
 
