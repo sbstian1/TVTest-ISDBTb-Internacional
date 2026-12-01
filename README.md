@@ -50,24 +50,25 @@ Para que **TVTest** pueda comunicarse con tu sintonizador USB o tarjeta PCIe, se
 
 ### Sintonizadores probados y compatibles:
 * **TBS 5530** (USB DVB-S2X/S2/T2/T/C2/C/ISDB-T):
-  * Compatible tanto con **`BonDriver_PX_S1UD`** como con **`BonDriver_BDA`**.
-* **PLEX PX-S1UD** (v1 / v2) y dongles USB basados en chips Siano / IT9135 (como **MyGica S880 / S870**):
-  * Funcionan de forma nativa con **`BonDriver_PX_S1UD`**.
+  * Funciona muy bien con **`BonDriver_BDA`** (recomendado) y también es compatible con **`BonDriver_PX_S1UD`**.
 * **Sintonizadores BDA Genéricos (USB / PCI / PCIe)**:
-  * Compatibles mediante **`BonDriver_BDA`** (MyGica, Geniatech, TBS, AverMedia, etc.).
+  * Compatibles mediante **`BonDriver_BDA`** (TBS, MyGica, Geniatech, AverMedia, etc.).
+* **PLEX PX-S1UD** (v1 / v2) y dongles USB basados en chips Siano / IT9135 (como **MyGica S880 / S870**):
+  * Compatibles con **`BonDriver_BDA`** y de forma nativa con **`BonDriver_PX_S1UD`**.
 
 ### Enlaces de descarga recomendados:
-* **[BonDriver_BDA (Releases con binarios precompilados)](https://github.com/tsukumijima/BonDriver_BDA/releases)**  
+* **[BonDriver_BDA (Releases con binarios precompilados)](https://github.com/tsukumijima/BonDriver_BDA/releases)** — Recomendado para la **TBS 5530** y sintonizadores BDA en general.  
   *(Código fuente original: [radi-sh/BonDriver_BDA](https://github.com/radi-sh/BonDriver_BDA))*
-* **BonDriver_PX_S1UD**: Recomendado para dongles USB ISDB-T y para la **TBS 5530**.
+* **BonDriver_PX_S1UD**: Alternativa nativa para dongles USB ISDB-T (PX-S1UD / Siano) y compatible con la **TBS 5530**.
 * **[BonDriver_Pipe](https://github.com/nns779/BonDriver_Pipe)**: Para recibir flujos TS mediante tuberías de red / streaming.
 
 ### Configuración de Frecuencias ISDB-Tb (Latinoamérica)
 En Latinoamérica, las transmisiones de televisión digital abierta operan principalmente en la banda **UHF (canales 14 al 51: 473.143 MHz a 695.143 MHz)** y opcionalmente en **VHF Alto (canales 7 al 13: 177.143 MHz a 213.143 MHz)**, con un ancho de canal de **6 MHz** y un desplazamiento de frecuencia de **+1/7 MHz (+143 kHz)**.
 
-* Para **`BonDriver_PX_S1UD`**, puedes usar como base el archivo de ejemplo incluido en el repositorio:
-  * [`data/BonDriver_PX_S1UD.sample.ini`](data/BonDriver_PX_S1UD.sample.ini)
-* Para **`BonDriver_BDA`**, ejemplo básico de tabla de canales UHF en su archivo `.ini`:
+Puedes usar como base la plantilla incluida en el repositorio (formato `BonDriver_BDA` con la tabla UHF 14–51 lista para usar):
+* [`data/BonDriver_PX_S1UD.sample.ini`](data/BonDriver_PX_S1UD.sample.ini) *(renómbralo para que coincida con el nombre de tu `.dll`, por ejemplo `BonDriver_BDA.ini`)*
+
+Ejemplo de tabla de canales UHF (`[TuningSpace00]`):
 ```ini
 [TuningSpace00]
 TuningSpaceName="UHF"
