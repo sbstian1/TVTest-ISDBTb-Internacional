@@ -1,8 +1,8 @@
 # TVTest - ISDB-Tb Internacional
 
 Fork de **TVTest** y **LibISDB** adaptado para la norma de televisión digital terrestre **ISDB-Tb (SBTVD)** utilizada en Latinoamérica (Chile, Argentina, Brasil, Perú, Ecuador, Uruguay, etc.).
-
-<img width="2886" height="1728" alt="Captura de pantalla 2026-11-04 011627" src="https://github.com/user-attachments/assets/07e06465-f99c-42b8-9ec6-012b9d9521cf" />
+<img width="2882" height="1723" alt="Captura de pantalla 2026-12-01 150107" src="https://github.com/user-attachments/assets/2b67585b-b7ff-4932-80b9-ae64f9c7b93f" />
+<img width="1962" height="1291" alt="Captura de pantalla 2026-12-01 150051" src="https://github.com/user-attachments/assets/c13a73e9-a3f8-4764-b68a-f457af7120a5" />
 
 ---
 
