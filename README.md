@@ -1,6 +1,6 @@
 # TVTest - ISDB-Tb Internacional
 
-Fork de **TVTest** y **LibISDB** adaptado para la norma de televisión digital terrestre **ISDB-Tb (SBTVD)** utilizada en Latinoamérica (Chile, Argentina, Brasil, Perú, etc.).
+Fork de **TVTest** y **LibISDB** adaptado para la norma de televisión digital terrestre **ISDB-Tb (SBTVD)** utilizada en Latinoamérica (Chile, Argentina, Brasil, Perú, Ecuador, Uruguay, etc.).
 
 <img width="2886" height="1728" alt="Captura de pantalla 2026-11-04 011627" src="https://github.com/user-attachments/assets/07e06465-f99c-42b8-9ec6-012b9d9521cf" />
 
@@ -10,32 +10,38 @@ Fork de **TVTest** y **LibISDB** adaptado para la norma de televisión digital t
 
 ### 1. Soporte Nativo de Audio AAC-LATM / LOAS
 * **Decodificación de flujo `STREAM_TYPE_MPEG4_AUDIO` (`0x11`)**: Mapeo directo y enrutamiento a través de **Fraunhofer FDK-AAC** (`TT_MP4_LOAS`).
-* Compatibilidad total con las transmisiones de audio AAC encapsulado en LATM comunes en los estándares SBTVD/ISDB-Tb en Sudamérica.
+* Downmix multicanal (3/4/5/7/8ch → 2ch) conforme a **ABNT NBR 15602-2** en transiciones de formato, propagación de discontinuidades y cambio de audio fluido entre subcanales del mismo múltiplex (TS).
 
-### 2. Numeración y Canales Virtuales ISDB-Tb
-* En el escaneo de canales (`ChannelScan`), formateo automático de la numeración lógica de canal mayor y menor (ejemplo: `7.1 Principal`, `7.2 Secundario`, `7.31 One-Seg`) a partir del transpondedor BonDriver y los servicios detectados.
-* Identificación automática de servicios móviles 1Seg (subcanal `.31`).
+### 2. Integración Completa ISDB-Tb (Canales, EPG y Metadatos)
+* **Numeración virtual `Mayor.Menor`:** En el escaneo de canales (`ChannelScan`), asignación automática de canal mayor y menor (ejemplo: `7.1`, `7.2`, `7.31`) usando `ServiceID` según **ABNT NBR 15603-2**.
+* **Detección 1-Seg:** Identificación automática de servicios móviles 1-Seg mediante `PartialReceptionDescriptor` (NIT) y PMT PID.
+* **Géneros y Clasificación Parental (`0x55`):** Tabla completa de géneros ISDB-Tb (**ABNT NBR 15603-2**) con colores en la Guía de Programas, soporte de clasificación por edad (`L`, `+10`, `+12`, `+14`, `+16`, `+18`) y descriptores de contenido (`Drogas`, `Sexo`, `Violencia`), con persistencia en caché `EpgData`.
+* **Hora local EPG / TOT:** Manejo de hora local para transmisiones ISDB-Tb y selector de **Modo de hora EPG** en `Configuración > Guía de programas`.
+* **Texto `ARIBString`:** Decodificación latina (ABNT NBR 15603-2 / UTF-8) por defecto con autodetección de secuencias de escape JIS para transmisiones japonesas.
 
-### 3. Sistema Multilenguaje Dinámico (`LanguageManager`)
-* Selector de idioma integrado directamente en `Ajustes > General` (`TVTest.ini`).
-* Soporte nativo para 4 idiomas con diccionarios extensivos (`Languages/*.ini`):
+### 3. OSD y Navegación Adaptados a Latinoamérica
+* **OSD de información del programa (`EventInfoOSD`):**
+  * **Badge de clasificación parental** con colores oficiales (`L`, `10`, `12`, `14`, `16`, `18`) junto al título.
+  * **Etiquetas de señal y metadatos:** píldoras de resolución (`HD` / `SD`), formato de audio (`5.1ch`, `Estéreo`, `Mono`, `Dual`) y género ISDB-Tb.
+  * **Barra de progreso** del programa en emisión.
+  * **Priorización de sinopsis** en español y portugués (`Sinopsis`, `Sinopse`, `Descripción`, `Descrição`, `Resumen`, `Resumo`).
+* **Entrada directa `Mayor.Menor`:** Permite escribir subcanales con `.` o `-` (ej. `7.1`, `11.1`, `7.31`) desde teclado principal o numérico, con borrado mediante `Backspace`.
+* **Valores por defecto:** OSD de programa activado al cambiar de canal (**3 segundos**), atajo **`I`** para mostrar/ocultar el OSD de programa y entrada numérica en modo **Múltiples teclas**.
+
+### 4. Sistema Multilenguaje Dinámico (`LanguageManager`)
+* Selector de idioma integrado en el asistente de **Configuración inicial** y en `Configuración > General` (`TVTest.ini`).
+* Soporte nativo *thread-safe* para 4 idiomas (`Languages/*.ini`):
   * **Español (`es-ES`)**
   * **Portugués (`pt-BR`)**
   * **Inglés (`en-US`)**
   * **Japonés (`ja-JP`)**
-* Traducción dinámica en tiempo real de todos los componentes de la interfaz:
-  * Menús contextuales con atajos de teclado preservados (`Texto\tAtajo`).
-  * Diálogos Win32, pestañas (`SysTabControl32`) y encabezados de listas (`SysListView32`).
-  * Comandos globales, asignación de controles/ratón y descripciones emergentes (*tooltips*).
-  * Pestañas y encabezados de paneles laterales e inferiores (`Info`, `Guía`, `Canales`, `Control`, `Subtít.`).
-  * Barra de estado en vivo y diálogo de configuración de ítems.
-  * Mensajes en pantalla (*OSD*), notificaciones y barra de título de la guía EPG.
+* Traducción dinámica de menús contextuales (preservando atajos `Texto\tAtajo`), diálogos Win32, pestañas, listas, paneles, barra de estado, OSD, guía EPG y mensajes de registro (`AddLog` / `LibISDB`).
 
 ---
 
 ## Sintonizadores y BonDrivers (Controladores)
 
-Para que **TVTest** pueda comunicarse con tu sintonizador USB o tarjeta PCIe, se requiere una librería **BonDriver** (un archivo `.dll` junto con su correspondiente `.ini`) colocado en la misma carpeta raíz donde se encuentra `TVTest.exe`.
+Para que **TVTest** pueda comunicarse con tu sintonizador USB o tarjeta PCIe, se requiere una librería **BonDriver** (un archivo `.dll` junto con su correspondiente `.ini`) colocada en la misma carpeta raíz donde se encuentra `TVTest.exe`.
 
 ### Sintonizadores probados y compatibles:
 * **TBS 5530** (USB DVB-S2X/S2/T2/T/C2/C/ISDB-T):
@@ -54,10 +60,9 @@ Para que **TVTest** pueda comunicarse con tu sintonizador USB o tarjeta PCIe, se
 ### Configuración de Frecuencias ISDB-Tb (Latinoamérica)
 En Latinoamérica, las transmisiones de televisión digital abierta operan principalmente en la banda **UHF (canales 14 al 51: 473.143 MHz a 695.143 MHz)** y opcionalmente en **VHF Alto (canales 7 al 13: 177.143 MHz a 213.143 MHz)**, con un ancho de canal de **6 MHz** y un desplazamiento de frecuencia de **+1/7 MHz (+143 kHz)**.
 
-El archivo de configuración `.ini` del BonDriver debe contener la tabla de sintonización adecuada. Puedes consultar o descargar un ejemplo listo para usar en:
-* [`data/BonDriver_PX_S1UD.sample.ini`](data/BonDriver_PX_S1UD.sample.ini)
-
-Ejemplo básico de canales UHF en el archivo `.ini`:
+* Para **`BonDriver_PX_S1UD`**, puedes usar como base el archivo de ejemplo incluido en el repositorio:
+  * [`data/BonDriver_PX_S1UD.sample.ini`](data/BonDriver_PX_S1UD.sample.ini)
+* Para **`BonDriver_BDA`**, ejemplo básico de tabla de canales UHF en su archivo `.ini`:
 ```ini
 [TuningSpace00]
 TuningSpaceName="UHF"
@@ -81,10 +86,10 @@ Para obtener la mejor calidad de imagen, estabilidad y aceleración por hardware
 
 * **Renderizador de Video:** **[MPC Video Renderer](https://github.com/Aleksoid1978/VideoRenderer)** / **[FrankyRenderer](https://github.com/mryx007/FrankyRenderer)**
   * **MPC Video Renderer**: Renderizador de video moderno basado en Direct3D 11. Proporciona bajo consumo de CPU/GPU, sincronización precisa y desentrelazado de alta fidelidad para transmisiones de TV abierta ([MPC Video Renderer Releases](https://github.com/Aleksoid1978/VideoRenderer/releases)).
-  * **FrankyRenderer**: Renderizador de video DirectShow (x64) de alto rendimiento impulsado por **libplacebo** y **Direct3D 11**, con soporte nativo integrado en este fork para escalado avanzado, mapeo de tonos HDR y procesamiento de imagen ([FrankyRenderer Releases](https://github.com/mryx007/FrankyRenderer/releases)).
+  * **FrankyRenderer**: Renderizador de video DirectShow (x64) de alto rendimiento impulsado por **libplacebo** y **Direct3D 11**, con soporte nativo integrado en este fork (doble clic a pantalla completa, rueda del ratón, ocultación de cursor, escalado avanzado y mapeo de tonos HDR) ([FrankyRenderer Releases](https://github.com/mryx007/FrankyRenderer/releases)).
 
 > **Configuración en TVTest:**  
-> En **Ajustes > Video**, configure:
+> En **Configuración > Video**, configure:
 > * **Renderizador de video:** `MPC Video Renderer`, `FrankyRenderer` (o `EVR Custom Presenter`)
 > * **Decodificador de video:** `LAV Video Decoder`
 
@@ -92,19 +97,22 @@ Para obtener la mejor calidad de imagen, estabilidad y aceleración por hardware
 
 ## Compilación
 
-* **Entorno recomendado:** Visual Studio 2022 (v143)
-* **Arquitectura:** x64 / x86
-* **Solución principal:** `src/TVTest.sln`
+* **Entorno recomendado:** Visual Studio 2022 / Build Tools 2022 (`v143`)
+* **Arquitectura:** `x64` (recomendada) / `x86`
+* **Orden de compilación:**
+  1. Compilar primero **`src/LibISDB/Projects/LibISDB.sln`** (`Release | x64`)
+  2. Compilar luego **`src/TVTest.sln`** (`Release | x64`)
+  3. Copiar la carpeta **`data/Languages/`** junto a `TVTest.exe` para disponer de los 4 idiomas.
 
 ### Dependencias
 * [DirectShow BaseClasses](https://github.com/Microsoft/Windows-classic-samples/tree/master/Samples/Win7Samples/multimedia/directshow/baseclasses)
 * [Fraunhofer FDK AAC](https://github.com/mstorsjo/fdk-aac)
 * [FAAD2](https://github.com/knik0/faad2)
 * [libmad](http://www.underbit.com/products/mad/)
-* [liba52](http://liba52.sourceforge.net/)
-* [libjpeg](http://www.ijg.org/)
-* [libpng](http://libpng.org/)
-* [zlib](http://zlib.net/)
+* [liba52](https://liba52.sourceforge.net/)
+* [libjpeg](https://www.ijg.org/)
+* [libpng](https://libpng.org/)
+* [zlib](https://zlib.net/)
 
 ---
 
