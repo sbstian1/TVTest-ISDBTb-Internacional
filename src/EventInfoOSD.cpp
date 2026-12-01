@@ -305,23 +305,36 @@ void CEventInfoOSD::Draw(Graphics::CCanvas &Canvas, const RECT &Rect) const
 		case 0x06: pszRatingText = TEXT("18"); BackColor = Graphics::CColor(20, 20, 20, 240);   break;
 		}
 		if (pszRatingText != nullptr) {
-			const int BadgeSize = std::max(FontSize, 16);
-			const int BadgeY = TitleRect.top + std::max((static_cast<int>(Canvas.GetLineSpacing(Font)) - BadgeSize) / 2, 0);
-			const RECT BadgeRect = {TitleRect.left, BadgeY, TitleRect.left + BadgeSize, BadgeY + BadgeSize};
-			Graphics::CBrush BadgeBrush(BackColor);
-			Canvas.FillRect(&BadgeBrush, BadgeRect);
-
+			const int BadgeH = std::max(FontSize, 18);
 			LOGFONT lfBadge = m_TitleFont;
-			lfBadge.lfHeight = -std::max(BadgeSize * 68 / 100, 10);
+			lfBadge.lfHeight = -std::max(BadgeH * 65 / 100, 10);
 			lfBadge.lfWidth = 0;
 			lfBadge.lfWeight = FW_BOLD;
 			Graphics::CFont BadgeFont(lfBadge);
+
+			SIZE RatingSize = {BadgeH * 3, BadgeH};
+			Canvas.GetTextSize(
+				pszRatingText, BadgeFont,
+				Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Format_NoWrap,
+				&RatingSize);
+			const int BadgeW = std::max(BadgeH, static_cast<int>(RatingSize.cx) + std::max(BadgeH / 3, 8));
+			const int BadgeY = TitleRect.top + std::max((static_cast<int>(Canvas.GetLineSpacing(Font)) - BadgeH) / 2, 0);
+			const RECT BadgeRect = {TitleRect.left, BadgeY, TitleRect.left + BadgeW, BadgeY + BadgeH};
+
+			if (AgeCode == 0x06) {
+				const RECT BorderRect = {BadgeRect.left - 1, BadgeRect.top - 1, BadgeRect.right + 1, BadgeRect.bottom + 1};
+				Graphics::CBrush BorderBrush(Graphics::CColor(255, 255, 255, 110));
+				Canvas.FillRect(&BorderBrush, BorderRect);
+			}
+			Graphics::CBrush BadgeBrush(BackColor);
+			Canvas.FillRect(&BadgeBrush, BadgeRect);
+
 			Graphics::CBrush BadgeTextBrush(TextColor);
 			Canvas.DrawText(
 				pszRatingText, BadgeFont, BadgeRect, &BadgeTextBrush,
-				Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Format_HorzCenter | Graphics::TextFlag::Format_VertCenter);
+				Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Format_HorzCenter | Graphics::TextFlag::Format_VertCenter | Graphics::TextFlag::Format_NoWrap | Graphics::TextFlag::Format_NoClip);
 
-			TitleRect.left += BadgeSize + FontSize / 3;
+			TitleRect.left += BadgeW + std::max(FontSize / 3, 6);
 		}
 	}
 
@@ -404,7 +417,7 @@ void CEventInfoOSD::Draw(Graphics::CCanvas &Canvas, const RECT &Rect) const
 				SIZE sz = {ContentRect.right - CurX, BadgeH};
 				if (sz.cx <= PadX * 2)
 					break;
-				Canvas.GetTextSize(Badge.Label.c_str(), MetaFont, Graphics::TextFlag::Draw_Antialias, &sz);
+				Canvas.GetTextSize(Badge.Label.c_str(), MetaFont, Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Format_NoWrap, &sz);
 				const int BadgeW = std::min<int>(sz.cx + PadX * 2, ContentRect.right - CurX);
 				if (BadgeW <= PadX)
 					break;
@@ -413,7 +426,7 @@ void CEventInfoOSD::Draw(Graphics::CCanvas &Canvas, const RECT &Rect) const
 				Canvas.FillRect(&bBrush, brc);
 				Canvas.DrawText(
 					Badge.Label.c_str(), MetaFont, brc, &MetaTextBrush,
-					Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Format_HorzCenter | Graphics::TextFlag::Format_VertCenter | Graphics::TextFlag::Format_EndEllipsis);
+					Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Format_HorzCenter | Graphics::TextFlag::Format_VertCenter | Graphics::TextFlag::Format_NoWrap | Graphics::TextFlag::Format_EndEllipsis);
 				CurX += BadgeW + GapX;
 			}
 
