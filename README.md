@@ -16,7 +16,7 @@ Fork de **TVTest** y **LibISDB** adaptado para la norma de televisión digital t
 * **Numeración virtual `Mayor.Menor`:** En el escaneo de canales (`ChannelScan`), asignación automática de canal mayor y menor (ejemplo: `7.1`, `7.2`, `7.31`) usando `ServiceID` según **ABNT NBR 15603-2**.
 * **Detección 1-Seg:** Identificación automática de servicios móviles 1-Seg mediante `PartialReceptionDescriptor` (NIT) y PMT PID.
 * **Géneros y Clasificación Parental (`0x55`):** Tabla completa de géneros ISDB-Tb (**ABNT NBR 15603-2**) con colores en la Guía de Programas, soporte de clasificación por edad (`L`, `+10`, `+12`, `+14`, `+16`, `+18`) y descriptores de contenido (`Drogas`, `Sexo`, `Violencia`), con persistencia en caché `EpgData`.
-* **Hora local EPG / TOT:** Manejo de hora local para transmisiones ISDB-Tb y selector de **Modo de hora EPG** en `Configuración > Guía de programas`.
+* **Hora local y formato 24 h en EPG / TOT:** Manejo de hora local con formato de 24 horas para transmisiones ISDB-Tb y selector de **Modo de hora EPG** en `Configuración > Guía de programas`.
 * **Texto `ARIBString`:** Decodificación latina (ABNT NBR 15603-2 / UTF-8) por defecto con autodetección de secuencias de escape JIS para transmisiones japonesas.
 
 ### 3. OSD y Navegación Adaptados a Latinoamérica
@@ -28,14 +28,19 @@ Fork de **TVTest** y **LibISDB** adaptado para la norma de televisión digital t
 * **Entrada directa `Mayor.Menor`:** Permite escribir subcanales con `.` o `-` (ej. `7.1`, `11.1`, `7.31`) desde teclado principal o numérico, con borrado mediante `Backspace`.
 * **Valores por defecto:** OSD de programa activado al cambiar de canal (**3 segundos**), atajo **`I`** para mostrar/ocultar el OSD de programa y entrada numérica en modo **Múltiples teclas**.
 
-### 4. Sistema Multilenguaje Dinámico (`LanguageManager`)
+### 4. Renderizadores Modernos y Captura de Imagen
+* **Soporte nativo de `FrankyRenderer` (`libplacebo` + Direct3D 11):** integración completa con `put_Owner` previo a la conexión del grafo, doble clic a pantalla completa, ocultación automática de cursor y reenvío de rueda del ratón.
+* **Mejoras en `MPC Video Renderer`:** enlace de ventana (`put_Owner`) antes de conectar el grafo para mayor estabilidad.
+* **`TVTest_Image` y upstream:** sincronización de mejoras de recorte/captura desde `DBCTRADO/TVTest` y corrección de redimensionado en 64 bits y *stride* (`ImageResize`).
+
+### 5. Sistema Multilenguaje Dinámico (`LanguageManager`)
 * Selector de idioma integrado en el asistente de **Configuración inicial** y en `Configuración > General` (`TVTest.ini`).
 * Soporte nativo *thread-safe* para 4 idiomas (`Languages/*.ini`):
   * **Español (`es-ES`)**
   * **Portugués (`pt-BR`)**
   * **Inglés (`en-US`)**
   * **Japonés (`ja-JP`)**
-* Traducción dinámica de menús contextuales (preservando atajos `Texto\tAtajo`), diálogos Win32, pestañas, listas, paneles, barra de estado, OSD, guía EPG y mensajes de registro (`AddLog` / `LibISDB`).
+* Traducción dinámica de menús contextuales (preservando atajos `Texto\tAtajo`), diálogos Win32, pestañas, listas, paneles, barra de estado, pistas e idiomas de audio, OSD, guía EPG y mensajes de registro (`AddLog` / `LibISDB`).
 
 ---
 
