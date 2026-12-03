@@ -27,6 +27,7 @@ Fork de **TVTest** y **LibISDB** adaptado para la norma de televisión digital t
   * **Priorización de sinopsis** en español y portugués (`Sinopsis`, `Sinopse`, `Descripción`, `Descrição`, `Resumen`, `Resumo`).
 * **Entrada directa `Mayor.Menor`:** Permite escribir subcanales con `.` o `-` (ej. `7.1`, `11.1`, `7.31`) desde teclado principal o numérico, con borrado mediante `Backspace`.
 * **Valores por defecto:** OSD de programa activado al cambiar de canal (**3 segundos**), atajo **`I`** para mostrar/ocultar el OSD de programa y entrada numérica en modo **Múltiples teclas**.
+* **Cargador automático de logos locales (`LogoManager`):** Carga archivos `.png` (con transparencia), `.bmp` o `.jpg` desde la carpeta `Logo\` (o `Logos\`) junto a `TVTest.exe` sin necesidad de tabla CDT ni plugins, asociándolos automáticamente por nombre del canal (`TVN.png`, `TVN HD.png`), número virtual (`7.1.png`) o `NID_SID` / `SID`. Ver [`data/Logo/LEEME.txt`](data/Logo/LEEME.txt).
 
 ### 4. Renderizadores Modernos y Captura de Imagen
 * **Soporte nativo de `FrankyRenderer` (`libplacebo` + Direct3D 11):** integración completa con `put_Owner` previo a la conexión del grafo, doble clic a pantalla completa, ocultación automática de cursor y reenvío de rueda del ratón.

@@ -1,0 +1,23 @@
+Carpeta de Logos Locales (TVTest ISDB-Tb Internacional)
+=======================================================
+
+Coloca aquí los logos de tus canales en formato .png (recomendado, con transparencia), .bmp o .jpg.
+TVTest los cargará automáticamente en el OSD de cambio de canal, OSD de programa, Guía EPG y Lista de Canales.
+
+Formas soportadas para nombrar cada archivo (no distingue mayúsculas/minúsculas):
+
+1. Por nombre del canal (más fácil):
+   - Nombre exacto:  TVN HD.png, Mega HD.png, CHV HD.png, Canal 13 HD.png
+   - Nombre base:    TVN.png (coincide automáticamente con "TVN HD", "TVN SD", "TVN 1-Seg", etc.)
+
+2. Por número de canal virtual:
+   - 7.1.png  o  7-1.png
+   - 11.1.png o  11-1.png
+   - 13.1.png o  13-1.png
+
+3. Por NetworkID / ServiceID (avanzado):
+   - <NetworkID_Hex>_<ServiceID_Hex>.png  (ej. 073F_E360.png)
+   - <ServiceID_Hex>.png                  (ej. E360.png)
+   - <ServiceID_Decimal>.png              (ej. 58208.png)
+
+Nota: Se recomienda usar imágenes en proporción 16:9 (por ejemplo 160x90 o 256x144) en PNG con fondo transparente.

@@ -129,12 +129,20 @@ namespace TVTest
 		}
 		typedef std::map<DWORD, WORD> LogoIDMap;
 
+		struct CustomLogoEntry
+		{
+			Graphics::CImage Image;
+			DrawUtil::CBitmap Bitmap;
+		};
+		typedef std::map<DWORD, std::unique_ptr<CustomLogoEntry>> CustomLogoMap;
+
 		CFilePath m_LogoDirectory{TEXT(".\\Logo")};
 		bool m_fSaveLogo = false;
 		bool m_fSaveBmp = false;
 		bool m_fForceUpdate = false;
 		LogoMap m_LogoMap;
 		LogoIDMap m_LogoIDMap;
+		mutable CustomLogoMap m_CustomLogoMap;
 		CImageCodec m_ImageCodec;
 		mutable MutexLock m_Lock;
 		bool m_fLogoUpdated = false;
@@ -145,6 +153,7 @@ namespace TVTest
 		bool SetLogoIDMap(WORD NetworkID, WORD ServiceID, WORD LogoID, bool fUpdate = true);
 		CLogoData *FindLogoData(WORD NetworkID, WORD LogoID, BYTE LogoType);
 		CLogoData *LoadLogoData(WORD NetworkID, WORD LogoID, BYTE LogoType);
+		CustomLogoEntry *FindOrLoadCustomLogo(WORD NetworkID, WORD ServiceID) const;
 
 	// LibISDB::LogoDownloaderFilter::LogoHandler
 		void OnLogoDownloaded(const LibISDB::LogoDownloaderFilter::LogoData &Data) override;
