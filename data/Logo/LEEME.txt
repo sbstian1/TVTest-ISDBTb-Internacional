@@ -1,23 +1,83 @@
-Carpeta de Logos Locales (TVTest ISDB-Tb Internacional)
-=======================================================
+======================================================================
+TVTest ISDB-Tb Internacional - Logos Locales / Logos Locais / Local Logos
+======================================================================
 
-Coloca aquí los logos de tus canales en formato .png (recomendado, con transparencia), .bmp o .jpg.
-TVTest los cargará automáticamente en el OSD de cambio de canal, OSD de programa, Guía EPG y Lista de Canales.
+[ESPAÑOL]
+---------
+Coloca aquí los logos de tus canales en formato .png (recomendado), .bmp o .jpg.
+TVTest los cargará automáticamente en el OSD de cambio de canal, OSD de programa,
+Guía EPG, Menú de Canales, Panel de Canales, Barra Lateral y Pantalla de Inicio.
 
-Formas soportadas para nombrar cada archivo (no distingue mayúsculas/minúsculas):
+Orden de búsqueda (no distingue mayúsculas/minúsculas):
 
-1. Por nombre del canal (más fácil):
-   - Nombre exacto:  TVN HD.png, Mega HD.png, CHV HD.png, Canal 13 HD.png
-   - Nombre base:    TVN.png (coincide automáticamente con "TVN HD", "TVN SD", "TVN 1-Seg", etc.)
-
-2. Por número de canal virtual:
+1. Por número de canal virtual (recomendado — evita colisiones de NID/SID):
    - 7.1.png  o  7-1.png
-   - 11.1.png o  11-1.png
+   - 9.1.png  o  9-1.png
    - 13.1.png o  13-1.png
+
+2. Por nombre del canal:
+   - Nombre exacto:  TVN HD.png, Canal 13 HD.png
+   - Nombre base:    TVN.png (coincide automáticamente con "TVN HD", "TVN SD", "TVN 1-Seg", etc.)
 
 3. Por NetworkID / ServiceID (avanzado):
    - <NetworkID_Hex>_<ServiceID_Hex>.png  (ej. 073F_E360.png)
    - <ServiceID_Hex>.png                  (ej. E360.png)
    - <ServiceID_Decimal>.png              (ej. 58208.png)
 
-Nota: Se recomienda usar imágenes en proporción 16:9 (por ejemplo 160x90 o 256x144) en PNG con fondo transparente.
+Recomendaciones:
+- Resolución ideal: 256x144 (proporción 16:9) en formato PNG.
+- Después de agregar o reemplazar logos, reinicia TVTest para recargar la caché.
+
+
+[PORTUGUÊS]
+-----------
+Coloque aqui os logotipos dos seus canais em formato .png (recomendado), .bmp ou .jpg.
+O TVTest carregará os logotipos automaticamente no OSD de troca de canal, OSD de programa,
+Guia EPG, Menu de Canais, Painel de Canais, Barra Lateral e Tela Inicial.
+
+Ordem de busca (não diferencia maiúsculas de minúsculas):
+
+1. Por número de canal virtual (recomendado — evita colisões de NID/SID):
+   - 4.1.png  ou  4-1.png
+   - 5.1.png  ou  5-1.png
+   - 13.1.png ou  13-1.png
+
+2. Por nome do canal:
+   - Nome exato:  Globo HD.png, SBT HD.png
+   - Nome base:   Globo.png (corresponde automaticamente a "Globo HD", "Globo SD", "Globo 1-Seg", etc.)
+
+3. Por NetworkID / ServiceID (avançado):
+   - <NetworkID_Hex>_<ServiceID_Hex>.png  (ex. 073F_E360.png)
+   - <ServiceID_Hex>.png                  (ex. E360.png)
+   - <ServiceID_Decimal>.png              (ex. 58208.png)
+
+Recomendações:
+- Resolução ideal: 256x144 (proporção 16:9) em formato PNG.
+- Após adicionar ou substituir logotipos, reinicie o TVTest para atualizar o cache.
+
+
+[ENGLISH]
+---------
+Place your channel logos here in .png (recommended), .bmp, or .jpg format.
+TVTest will automatically load them across the channel change OSD, program info OSD,
+EPG Program Guide, Channel Menu, Channel Panel, Side Bar, and Home Display.
+
+Lookup order (case-insensitive):
+
+1. By virtual channel number (recommended — avoids NID/SID collisions):
+   - 7.1.png  or  7-1.png
+   - 9.1.png  or  9-1.png
+   - 13.1.png or  13-1.png
+
+2. By channel name:
+   - Exact name:  TVN HD.png, Canal 13 HD.png
+   - Base name:   TVN.png (automatically matches "TVN HD", "TVN SD", "TVN 1-Seg", etc.)
+
+3. By NetworkID / ServiceID (advanced):
+   - <NetworkID_Hex>_<ServiceID_Hex>.png  (e.g. 073F_E360.png)
+   - <ServiceID_Hex>.png                  (e.g. E360.png)
+   - <ServiceID_Decimal>.png              (e.g. 58208.png)
+
+Tips:
+- Recommended resolution: 256x144 (16:9 aspect ratio) in PNG format.
+- After adding or replacing logos, restart TVTest to refresh the logo cache.
