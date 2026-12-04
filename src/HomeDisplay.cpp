@@ -358,12 +358,10 @@ void CChannelListCategoryBase::UpdateChannelInfo()
 			}
 		}
 
-		HBITMAP hbmLogo = LogoManager.GetAssociatedLogoBitmap(
-			Item->GetNetworkID(), Item->GetServiceID(), CLogoManager::LOGOTYPE_SMALL);
+		HBITMAP hbmLogo = LogoManager.GetChannelLogoBitmap(*Item, CLogoManager::LOGOTYPE_SMALL);
 		if (hbmLogo != nullptr)
 			Item->SetSmallLogo(hbmLogo);
-		hbmLogo = LogoManager.GetAssociatedLogoBitmap(
-			Item->GetNetworkID(), Item->GetServiceID(), CLogoManager::LOGOTYPE_BIG);
+		hbmLogo = LogoManager.GetChannelLogoBitmap(*Item, CLogoManager::LOGOTYPE_BIG);
 		if (hbmLogo != nullptr)
 			Item->SetBigLogo(hbmLogo);
 	}
@@ -806,9 +804,7 @@ void CFeaturedEventsCategory::LayOut(const CHomeDisplay::StyleInfo &Style, HDC h
 			m_ChannelNameWidth = sz.cx;
 
 		Item->SetLogo(
-			LogoManager.GetAssociatedLogoBitmap(
-				Item->GetChannelInfo().GetNetworkID(),
-				Item->GetChannelInfo().GetServiceID(),
+			LogoManager.GetChannelLogoBitmap(Item->GetChannelInfo(),
 				m_LogoHeight <= 14 ? CLogoManager::LOGOTYPE_SMALL : CLogoManager::LOGOTYPE_BIG));
 
 		int Height = m_ItemHeight;

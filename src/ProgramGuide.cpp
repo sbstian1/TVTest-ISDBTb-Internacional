@@ -1484,8 +1484,8 @@ ProgramGuide::CServiceInfo * CProgramGuide::MakeServiceInfo(
 		}
 	}
 
-	const HBITMAP hbmLogo = GetAppClass().LogoManager.GetAssociatedLogoBitmap(
-		pService->GetNetworkID(), pService->GetServiceID(), CLogoManager::LOGOTYPE_SMALL);
+	const HBITMAP hbmLogo = GetAppClass().LogoManager.GetChannelLogoBitmap(
+		*pChannelInfo, CLogoManager::LOGOTYPE_SMALL);
 	if (hbmLogo != nullptr)
 		pService->SetLogo(hbmLogo);
 

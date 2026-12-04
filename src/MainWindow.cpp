@@ -6720,9 +6720,8 @@ bool CMainWindow::CSideBarManager::DrawIcon(const CSideBar::DrawIconInfo *pInfo)
 			// TODO: 新しくロゴが取得された時に再描画する
 			const CChannelInfo *pChannel = GetChannelInfoByCommand(pInfo->Command);
 			if (pChannel != nullptr) {
-				const HBITMAP hbmLogo = m_pMainWindow->m_App.LogoManager.GetAssociatedLogoBitmap(
-					pChannel->GetNetworkID(), pChannel->GetServiceID(),
-					CLogoManager::LOGOTYPE_SMALL);
+				const HBITMAP hbmLogo = m_pMainWindow->m_App.LogoManager.GetChannelLogoBitmap(
+					*pChannel, CLogoManager::LOGOTYPE_SMALL);
 				if (hbmLogo != nullptr) {
 					const int Width = pInfo->IconRect.right - pInfo->IconRect.left;
 					const int Height = pInfo->IconRect.bottom - pInfo->IconRect.top;

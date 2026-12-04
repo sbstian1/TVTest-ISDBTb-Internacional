@@ -281,9 +281,7 @@ bool CChannelPanel::SetChannelList(const CChannelList *pChannelList, bool fSetEv
 			if (fSetEvent && m_pEPGDatabase != nullptr)
 				UpdateEvents(pEventInfo, &Current);
 			if (m_pLogoManager != nullptr) {
-				const HBITMAP hbmLogo = m_pLogoManager->GetAssociatedLogoBitmap(
-					pEventInfo->GetNetworkID(), pEventInfo->GetServiceID(),
-					CLogoManager::LOGOTYPE_SMALL);
+				const HBITMAP hbmLogo = m_pLogoManager->GetChannelLogoBitmap(*pChInfo, CLogoManager::LOGOTYPE_SMALL);
 				if (hbmLogo != nullptr)
 					pEventInfo->SetLogo(hbmLogo);
 			}
