@@ -664,12 +664,12 @@ bool CChannelDisplay::UpdateChannelInfo(int Index)
 			}
 		}
 		if (m_pLogoManager != nullptr) {
-			HBITMAP hbmLogo = m_pLogoManager->GetAssociatedLogoBitmap(
-				pChannel->GetNetworkID(), pChannel->GetServiceID(), CLogoManager::LOGOTYPE_SMALL);
+			HBITMAP hbmLogo = m_pLogoManager->GetChannelLogoBitmap(
+				*pChannel, CLogoManager::LOGOTYPE_SMALL);
 			if (hbmLogo != nullptr)
 				pChannel->SetSmallLogo(hbmLogo);
-			hbmLogo = m_pLogoManager->GetAssociatedLogoBitmap(
-				pChannel->GetNetworkID(), pChannel->GetServiceID(), CLogoManager::LOGOTYPE_BIG);
+			hbmLogo = m_pLogoManager->GetChannelLogoBitmap(
+				*pChannel, CLogoManager::LOGOTYPE_BIG);
 			if (hbmLogo != nullptr)
 				pChannel->SetBigLogo(hbmLogo);
 		}

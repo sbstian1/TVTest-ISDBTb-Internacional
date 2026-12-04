@@ -524,8 +524,8 @@ bool CChannelMenuLogo::Initialize(int IconHeight, InitializeFlag Flags)
 
 bool CChannelMenuLogo::DrawLogo(HDC hdc, int x, int y, const CChannelInfo &Channel)
 {
-	const HBITMAP hbmLogo = GetAppClass().LogoManager.GetAssociatedLogoBitmap(
-		Channel.GetNetworkID(), Channel.GetServiceID(),
+	const HBITMAP hbmLogo = GetAppClass().LogoManager.GetChannelLogoBitmap(
+		Channel,
 		m_LogoHeight <= 24 ? CLogoManager::LOGOTYPE_SMALL : CLogoManager::LOGOTYPE_BIG);
 	if (hbmLogo == nullptr)
 		return false;

@@ -169,8 +169,8 @@ bool COSDManager::ShowChannelOSD(const CChannelInfo *pInfo, LPCTSTR pszText, boo
 	HBITMAP hbmLogo = nullptr;
 	CPseudoOSD::ImageEffect ImageEffect = CPseudoOSD::ImageEffect::None;
 	if (ChangeType != COSDOptions::ChannelChangeType::TextOnly) {
-		hbmLogo = App.LogoManager.GetAssociatedLogoBitmap(
-			pInfo->GetNetworkID(), pInfo->GetServiceID(), CLogoManager::LOGOTYPE_BIG);
+		hbmLogo = App.LogoManager.GetChannelLogoBitmap(
+			*pInfo, CLogoManager::LOGOTYPE_BIG);
 		if (hbmLogo != nullptr) {
 			if (fChanging)
 				ImageEffect = CPseudoOSD::ImageEffect::Dark;

@@ -278,8 +278,17 @@ void CEventInfoOSD::Draw(Graphics::CCanvas &Canvas, const RECT &Rect) const
 	if (m_Style.fShowLogo) {
 		const int LogoHeight = FontSize;
 		const int LogoWidth = ::MulDiv(LogoHeight, 16, 9);
-		const Graphics::CImage *pImage = GetAppClass().LogoManager.GetAssociatedLogoImage(
-			m_EventInfo.NetworkID, m_EventInfo.ServiceID, CLogoManager::LOGOTYPE_BIG);
+		const Graphics::CImage *pImage = nullptr;
+		const CChannelInfo *pCurCh = GetAppClass().ChannelManager.GetCurrentChannelInfo();
+		if (pCurCh != nullptr
+				&& pCurCh->GetNetworkID() == m_EventInfo.NetworkID
+				&& pCurCh->GetServiceID() == m_EventInfo.ServiceID) {
+			pImage = GetAppClass().LogoManager.GetChannelLogoImage(*pCurCh, CLogoManager::LOGOTYPE_BIG);
+		}
+		if (pImage == nullptr) {
+			pImage = GetAppClass().LogoManager.GetAssociatedLogoImage(
+				m_EventInfo.NetworkID, m_EventInfo.ServiceID, CLogoManager::LOGOTYPE_BIG);
+		}
 		if (pImage != nullptr) {
 			Canvas.DrawImage(
 				TitleRect.left,

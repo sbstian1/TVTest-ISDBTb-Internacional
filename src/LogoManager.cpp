@@ -117,6 +117,7 @@ void CLogoManager::Clear()
 
 	m_LogoMap.clear();
 	m_CustomLogoMap.clear();
+	m_ChannelLogoMap.clear();
 }
 
 
@@ -126,6 +127,7 @@ bool CLogoManager::SetLogoDirectory(LPCTSTR pszDirectory)
 
 	m_LogoDirectory = pszDirectory;
 	m_CustomLogoMap.clear();
+	m_ChannelLogoMap.clear();
 	return true;
 }
 
@@ -411,6 +413,30 @@ HBITMAP CLogoManager::GetAssociatedLogoBitmap(WORD NetworkID, WORD ServiceID, BY
 }
 
 
+HBITMAP CLogoManager::GetChannelLogoBitmap(const CChannelInfo &Channel, BYTE LogoType)
+{
+	BlockLock Lock(m_Lock);
+	const WORD NetworkID = Channel.GetNetworkID();
+	const WORD ServiceID = Channel.GetServiceID();
+	LogoIDMap::iterator itr = m_LogoIDMap.find(GetIDMapKey(NetworkID, ServiceID));
+	if (itr != m_LogoIDMap.end()) {
+		HBITMAP hbm = GetLogoBitmap(NetworkID, itr->second, LogoType);
+		if (hbm != nullptr)
+			return hbm;
+	}
+	CustomLogoEntry *pCustom = FindOrLoadCustomLogoByChannel(Channel);
+	if (pCustom != nullptr) {
+		if (!pCustom->Bitmap.IsCreated() && pCustom->Image.IsCreated()) {
+			HBITMAP hbm = pCustom->Image.CreateBitmap();
+			if (hbm != nullptr)
+				pCustom->Bitmap.Attach(hbm);
+		}
+		return pCustom->Bitmap.GetHandle();
+	}
+	return nullptr;
+}
+
+
 const Graphics::CImage *CLogoManager::GetLogoImage(WORD NetworkID, WORD LogoID, BYTE LogoType)
 {
 	BlockLock Lock(m_Lock);
@@ -431,6 +457,24 @@ const Graphics::CImage *CLogoManager::GetAssociatedLogoImage(WORD NetworkID, WOR
 			return pImage;
 	}
 	CustomLogoEntry *pCustom = FindOrLoadCustomLogo(NetworkID, ServiceID);
+	if (pCustom != nullptr && pCustom->Image.IsCreated())
+		return &pCustom->Image;
+	return nullptr;
+}
+
+
+const Graphics::CImage *CLogoManager::GetChannelLogoImage(const CChannelInfo &Channel, BYTE LogoType)
+{
+	BlockLock Lock(m_Lock);
+	const WORD NetworkID = Channel.GetNetworkID();
+	const WORD ServiceID = Channel.GetServiceID();
+	LogoIDMap::iterator itr = m_LogoIDMap.find(GetIDMapKey(NetworkID, ServiceID));
+	if (itr != m_LogoIDMap.end()) {
+		const Graphics::CImage *pImage = GetLogoImage(NetworkID, itr->second, LogoType);
+		if (pImage != nullptr)
+			return pImage;
+	}
+	CustomLogoEntry *pCustom = FindOrLoadCustomLogoByChannel(Channel);
 	if (pCustom != nullptr && pCustom->Image.IsCreated())
 		return &pCustom->Image;
 	return nullptr;
@@ -913,6 +957,112 @@ CLogoManager::CustomLogoEntry *CLogoManager::FindOrLoadCustomLogo(WORD NetworkID
 	if (fHasChannelList)
 		m_CustomLogoMap.emplace(Key, nullptr);
 
+	return nullptr;
+}
+
+
+CLogoManager::CustomLogoEntry *CLogoManager::FindOrLoadCustomLogoByChannel(const CChannelInfo &Channel) const
+{
+	TCHAR szKeyBuf[256];
+	StringFormat(
+		szKeyBuf, TEXT("{}.{}|{}|{:04X}_{:04X}"),
+		Channel.GetChannelNo(), Channel.GetSubChannelNo(),
+		IsStringEmpty(Channel.GetName()) ? TEXT("") : Channel.GetName(),
+		Channel.GetNetworkID(), Channel.GetServiceID());
+	const String Key(szKeyBuf);
+
+	auto itr = m_ChannelLogoMap.find(Key);
+	if (itr != m_ChannelLogoMap.end())
+		return itr->second.get();
+
+	std::vector<String> SearchDirs;
+	TCHAR szDir[MAX_PATH];
+	if (!m_LogoDirectory.empty() && GetAbsolutePath(m_LogoDirectory.c_str(), szDir, lengthof(szDir))) {
+		if (::PathIsDirectory(szDir))
+			SearchDirs.emplace_back(szDir);
+	}
+	if (GetAbsolutePath(TEXT(".\\Logos"), szDir, lengthof(szDir))) {
+		if (::PathIsDirectory(szDir)) {
+			bool fDup = false;
+			for (const auto &d : SearchDirs) {
+				if (::lstrcmpi(d.c_str(), szDir) == 0) {
+					fDup = true;
+					break;
+				}
+			}
+			if (!fDup)
+				SearchDirs.emplace_back(szDir);
+		}
+	}
+
+	if (SearchDirs.empty())
+		return nullptr;
+
+	std::vector<String> BaseNames;
+	TCHAR szBuf[64];
+
+	// Prioritize virtual channel number and channel name so duplicate NID/SID encoders never collide
+	if (Channel.GetChannelNo() > 0) {
+		if (Channel.GetSubChannelNo() > 0) {
+			StringFormat(szBuf, TEXT("{}.{}"), Channel.GetChannelNo(), Channel.GetSubChannelNo());
+			BaseNames.emplace_back(szBuf);
+			StringFormat(szBuf, TEXT("{}-{}"), Channel.GetChannelNo(), Channel.GetSubChannelNo());
+			BaseNames.emplace_back(szBuf);
+		} else {
+			StringFormat(szBuf, TEXT("{}"), Channel.GetChannelNo());
+			BaseNames.emplace_back(szBuf);
+		}
+	}
+
+	if (!IsStringEmpty(Channel.GetName())) {
+		const String CleanName = SanitizeLogoFileName(Channel.GetName());
+		if (!CleanName.empty()) {
+			BaseNames.push_back(CleanName);
+			const String BaseName = SanitizeLogoFileName(StripChannelSuffix(Channel.GetName()));
+			if (!BaseName.empty() && ::lstrcmpi(BaseName.c_str(), CleanName.c_str()) != 0)
+				BaseNames.push_back(BaseName);
+		}
+	}
+
+	const WORD NetworkID = Channel.GetNetworkID();
+	const WORD ServiceID = Channel.GetServiceID();
+	if (ServiceID != 0) {
+		if (NetworkID != 0) {
+			StringFormat(szBuf, TEXT("{:04X}_{:04X}"), NetworkID, ServiceID);
+			BaseNames.emplace_back(szBuf);
+		}
+		StringFormat(szBuf, TEXT("{:04X}"), ServiceID);
+		BaseNames.emplace_back(szBuf);
+		StringFormat(szBuf, TEXT("{}"), ServiceID);
+		BaseNames.emplace_back(szBuf);
+	}
+
+	static const LPCTSTR Extensions[] = {
+		TEXT(".png"),
+		TEXT(".bmp"),
+		TEXT(".jpg"),
+		TEXT(".jpeg"),
+	};
+
+	for (const auto &Dir : SearchDirs) {
+		for (const auto &Name : BaseNames) {
+			for (LPCTSTR pszExt : Extensions) {
+				TCHAR szPath[MAX_PATH];
+				String FileName = Name + pszExt;
+				if (::PathCombine(szPath, Dir.c_str(), FileName.c_str()) != nullptr
+						&& ::PathFileExists(szPath)) {
+					auto Entry = std::make_unique<CustomLogoEntry>();
+					if (Entry->Image.LoadFromFile(szPath)) {
+						CustomLogoEntry *pRet = Entry.get();
+						m_ChannelLogoMap.emplace(Key, std::move(Entry));
+						return pRet;
+					}
+				}
+			}
+		}
+	}
+
+	m_ChannelLogoMap.emplace(Key, nullptr);
 	return nullptr;
 }
 

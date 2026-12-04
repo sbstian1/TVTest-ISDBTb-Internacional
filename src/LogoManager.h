@@ -33,6 +33,8 @@
 namespace TVTest
 {
 
+	class CChannelInfo;
+
 	class CLogoManager
 		: public LibISDB::LogoDownloaderFilter::LogoHandler
 	{
@@ -64,8 +66,10 @@ namespace TVTest
 		bool IsLogoIDMapUpdated() const { return m_fLogoIDMapUpdated; }
 		HBITMAP GetLogoBitmap(WORD NetworkID, WORD LogoID, BYTE LogoType);
 		HBITMAP GetAssociatedLogoBitmap(WORD NetworkID, WORD ServiceID, BYTE LogoType);
+		HBITMAP GetChannelLogoBitmap(const CChannelInfo &Channel, BYTE LogoType);
 		const Graphics::CImage *GetLogoImage(WORD NetworkID, WORD LogoID, BYTE LogoType);
 		const Graphics::CImage *GetAssociatedLogoImage(WORD NetworkID, WORD ServiceID, BYTE LogoType);
+		const Graphics::CImage *GetChannelLogoImage(const CChannelInfo &Channel, BYTE LogoType);
 		HICON CreateLogoIcon(WORD NetworkID, WORD ServiceID, int Width, int Height);
 		bool SaveLogoIcon(
 			WORD NetworkID, WORD ServiceID, BYTE LogoType,
@@ -135,6 +139,7 @@ namespace TVTest
 			DrawUtil::CBitmap Bitmap;
 		};
 		typedef std::map<DWORD, std::unique_ptr<CustomLogoEntry>> CustomLogoMap;
+		typedef std::map<String, std::unique_ptr<CustomLogoEntry>> ChannelLogoMap;
 
 		CFilePath m_LogoDirectory{TEXT(".\\Logo")};
 		bool m_fSaveLogo = false;
@@ -143,6 +148,7 @@ namespace TVTest
 		LogoMap m_LogoMap;
 		LogoIDMap m_LogoIDMap;
 		mutable CustomLogoMap m_CustomLogoMap;
+		mutable ChannelLogoMap m_ChannelLogoMap;
 		CImageCodec m_ImageCodec;
 		mutable MutexLock m_Lock;
 		bool m_fLogoUpdated = false;
@@ -154,6 +160,7 @@ namespace TVTest
 		CLogoData *FindLogoData(WORD NetworkID, WORD LogoID, BYTE LogoType);
 		CLogoData *LoadLogoData(WORD NetworkID, WORD LogoID, BYTE LogoType);
 		CustomLogoEntry *FindOrLoadCustomLogo(WORD NetworkID, WORD ServiceID) const;
+		CustomLogoEntry *FindOrLoadCustomLogoByChannel(const CChannelInfo &Channel) const;
 
 	// LibISDB::LogoDownloaderFilter::LogoHandler
 		void OnLogoDownloaded(const LibISDB::LogoDownloaderFilter::LogoData &Data) override;
