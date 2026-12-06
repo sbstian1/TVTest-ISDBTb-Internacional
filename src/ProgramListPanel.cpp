@@ -1236,9 +1236,8 @@ void CProgramListPanel::Draw(HDC hdc, const RECT *prcPaint)
 		if (!IsStringEmpty(m_SelectedChannel.GetName())) {
 			Style::Subtract(&rc, m_Style.ChannelPadding);
 
-			const HBITMAP hbmLogo = GetAppClass().LogoManager.GetAssociatedLogoBitmap(
-				m_SelectedChannel.GetNetworkID(), m_SelectedChannel.GetServiceID(),
-				CLogoManager::LOGOTYPE_SMALL);
+			const HBITMAP hbmLogo = GetAppClass().LogoManager.GetChannelLogoBitmap(
+				m_SelectedChannel, CLogoManager::LOGOTYPE_SMALL);
 			if (hbmLogo != nullptr) {
 				const int LogoHeight = (rc.bottom - rc.top) - m_Style.ChannelLogoMargin.Vert();
 				const int LogoWidth = LogoHeight * 16 / 9;
