@@ -17,7 +17,9 @@ Fork de **TVTest** y **LibISDB** adaptado para la norma de televisión digital t
 * **Detección 1-Seg:** Identificación automática de servicios móviles 1-Seg mediante `PartialReceptionDescriptor` (NIT) y PMT PID.
 * **Géneros y Clasificación Parental (`0x55`):** Tabla completa de géneros ISDB-Tb (**ABNT NBR 15603-2**) con colores en la Guía de Programas, soporte de clasificación por edad (`L`, `+10`, `+12`, `+14`, `+16`, `+18`) y descriptores de contenido (`Drogas`, `Sexo`, `Violencia`), con persistencia en caché `EpgData`.
 * **Hora local y formato 24 h en EPG / TOT:** Manejo de hora local con formato de 24 horas para transmisiones ISDB-Tb y selector de **Modo de hora EPG** en `Configuración > Guía de programas`.
+* **Sistema de Alerta de Emergencias (EWBS `0xFC`):** Detección automática del descriptor `EmergencyInformationDescriptor` (`0xFC`) en la PMT, con banner de notificación de emergencia en tiempo real, registro en el log y detalle en *Información del stream*.
 * **Texto `ARIBString`:** Decodificación latina (ABNT NBR 15603-2 / UTF-8) por defecto con autodetección de secuencias de escape JIS para transmisiones japonesas.
+* **Subtítulos Closed Caption (CC) ISDB-Tb:** Compatible con el plugin complementario **`TVCaptionISDBTb`** (demuxer y *overlay* de subtítulos cerrados ABNT NBR 15606-1 sobre el video).
 
 ### 3. OSD y Navegación Adaptados a Latinoamérica
 * **OSD de información del programa (`EventInfoOSD`):**

@@ -103,6 +103,14 @@ namespace LibISDB
 			String ServiceName;
 			uint8_t ServiceType;
 			uint16_t LogoID;
+
+			struct EmergencyInfo {
+				bool IsActive = false;
+				bool SignalLevel = false;
+				uint16_t ServiceID = SERVICE_ID_INVALID;
+				std::vector<uint16_t> AreaCodeList;
+			};
+			EmergencyInfo Emergency;
 		};
 
 		typedef std::vector<ServiceInfo> ServiceList;
@@ -115,6 +123,14 @@ namespace LibISDB
 			String ServiceName;
 			uint8_t ServiceType;
 			uint16_t LogoID;
+
+			struct EmergencyInfo {
+				bool IsActive = false;
+				bool SignalLevel = false;
+				uint16_t ServiceID = SERVICE_ID_INVALID;
+				std::vector<uint16_t> AreaCodeList;
+			};
+			EmergencyInfo Emergency;
 		};
 
 		typedef std::vector<SDTServiceInfo> SDTServiceList;
@@ -257,6 +273,7 @@ namespace LibISDB
 		bool GetServiceName(int Index, ReturnArg<String> Name) const;
 		uint8_t GetServiceType(int Index) const;
 		uint16_t GetLogoID(int Index) const;
+		bool GetServiceEmergencyInfo(int Index, ReturnArg<ServiceInfo::EmergencyInfo> Info) const;
 
 		uint16_t GetTransportStreamID() const;
 		uint16_t GetNetworkID() const;

@@ -307,6 +307,24 @@ void CStreamInfoPage::SetService()
 					j + 1, PID, ServiceInfo.ECMList[j].CASystemID);
 				TreeView_InsertItem(hwndTree, &tvis);
 			}
+
+			if (ServiceInfo.Emergency.IsActive) {
+				String Areas;
+				for (size_t j = 0; j < ServiceInfo.Emergency.AreaCodeList.size() && j < 8; j++) {
+					if (j > 0)
+						Areas += TEXT(", ");
+					TCHAR szArea[16];
+					StringFormat(szArea, TEXT("{:#05x}"), ServiceInfo.Emergency.AreaCodeList[j]);
+					Areas += szArea;
+				}
+				StringFormat(
+					szText,
+					TEXT("EWBS : {} ({}){}"),
+					LangMgr.Translate(TEXT("Activa")),
+					ServiceInfo.Emergency.SignalLevel ? TEXT("Tipo 2") : TEXT("Tipo 1"),
+					Areas.empty() ? String() : (String(TEXT(" / Áreas: ")) + Areas));
+				TreeView_InsertItem(hwndTree, &tvis);
+			}
 		}
 	}
 

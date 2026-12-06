@@ -308,6 +308,9 @@ namespace TVTest
 
 		private:
 			CAppMain &m_App;
+			bool m_fEWBSActive = false;
+			bool m_fEWBSSignalLevel = false;
+			uint16_t m_EWBSServiceID = 0;
 
 			// CCoreEngine::EventListener
 			void OnServiceChanged(uint16_t ServiceID) override;

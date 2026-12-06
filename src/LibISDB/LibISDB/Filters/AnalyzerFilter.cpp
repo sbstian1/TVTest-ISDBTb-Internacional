@@ -650,6 +650,21 @@ uint16_t AnalyzerFilter::GetLogoID(int Index) const
 }
 
 
+bool AnalyzerFilter::GetServiceEmergencyInfo(int Index, ReturnArg<ServiceInfo::EmergencyInfo> Info) const
+{
+	if (!Info)
+		return false;
+
+	BlockLock Lock(m_FilterLock);
+
+	if (static_cast<unsigned int>(Index) >= m_ServiceList.size())
+		return false;
+
+	Info = m_ServiceList[Index].Emergency;
+	return true;
+}
+
+
 uint16_t AnalyzerFilter::GetTransportStreamID() const
 {
 	return m_TransportStreamID;
@@ -2084,7 +2099,8 @@ void AnalyzerFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *
 			m_PIDMapManager.MapTarget(PCRPID, new PCRTable);
 	}
 
-	// ECM
+	// ECM & EWBS (Emergency Information Descriptor 0xFC)
+	Info.Emergency = ServiceInfo::EmergencyInfo();
 	if (const DescriptorBlock *pPMTDesc = pPMTTable->GetPMTDescriptorBlock(); pPMTDesc != nullptr) {
 		pPMTDesc->EnumDescriptors<CADescriptor>(
 			[&Info](const CADescriptor *pCADesc) {
@@ -2095,6 +2111,22 @@ void AnalyzerFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *
 
 				Info.ECMList.push_back(ECM);
 			});
+
+		if (const EmergencyInformationDescriptor *pEmergDesc =
+				pPMTDesc->GetDescriptor<EmergencyInformationDescriptor>();
+				pEmergDesc != nullptr) {
+			for (int i = 0; i < pEmergDesc->GetServiceCount(); i++) {
+				EmergencyInformationDescriptor::ServiceInfo Svc;
+				if (pEmergDesc->GetServiceInfo(i, &Svc) && Svc.StartEndFlag) {
+					Info.Emergency.IsActive = true;
+					Info.Emergency.SignalLevel = Svc.SignalLevel;
+					Info.Emergency.ServiceID = Svc.ServiceID;
+					Info.Emergency.AreaCodeList = Svc.AreaCodeList;
+					if (Svc.ServiceID == Info.ServiceID)
+						break;
+				}
+			}
+		}
 	}
 
 	// 更新済みマーク
