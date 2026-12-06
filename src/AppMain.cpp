@@ -1586,6 +1586,8 @@ CAppMain::CEngineEventListener::CEngineEventListener(CAppMain &App)
 
 void CAppMain::CEngineEventListener::OnServiceChanged(uint16_t ServiceID)
 {
+	m_fEWBSActive = false;
+	m_EWBSServiceID = 0;
 	m_App.MainWindow.PostMessage(WM_APP_SERVICECHANGED, ServiceID, 0);
 	if (m_App.AudioManager.OnServiceUpdated())
 		m_App.MainWindow.PostMessage(WM_APP_AUDIOLISTCHANGED, 0, 0);
@@ -1610,43 +1612,46 @@ void CAppMain::CEngineEventListener::OnPATUpdated(
 
 void CAppMain::CEngineEventListener::OnPMTUpdated(LibISDB::AnalyzerFilter *pAnalyzer, uint16_t ServiceID)
 {
-	const int SvcIdx = pAnalyzer->GetServiceIndexByID(ServiceID);
-	if (SvcIdx >= 0) {
-		LibISDB::AnalyzerFilter::ServiceInfo::EmergencyInfo Emergency;
-		if (pAnalyzer->GetServiceEmergencyInfo(SvcIdx, &Emergency)) {
-			if (Emergency.IsActive) {
-				if (!m_fEWBSActive || m_fEWBSSignalLevel != Emergency.SignalLevel || m_EWBSServiceID != ServiceID) {
-					m_fEWBSActive = true;
-					m_fEWBSSignalLevel = Emergency.SignalLevel;
-					m_EWBSServiceID = ServiceID;
+	const uint16_t CurServiceID = m_App.CoreEngine.GetServiceID();
+	if (CurServiceID == LibISDB::SERVICE_ID_INVALID || ServiceID == CurServiceID) {
+		const int SvcIdx = pAnalyzer->GetServiceIndexByID(ServiceID);
+		if (SvcIdx >= 0) {
+			LibISDB::AnalyzerFilter::ServiceInfo::EmergencyInfo Emergency;
+			if (pAnalyzer->GetServiceEmergencyInfo(SvcIdx, &Emergency)) {
+				if (Emergency.IsActive) {
+					if (!m_fEWBSActive || m_fEWBSSignalLevel != Emergency.SignalLevel) {
+						m_fEWBSActive = true;
+						m_fEWBSSignalLevel = Emergency.SignalLevel;
+						m_EWBSServiceID = ServiceID;
 
-					String Msg = m_App.LanguageManager.TranslateString(
-						Emergency.SignalLevel
-							? TEXT("ALERTA DE EMERGENCIA (EWBS) - Señal Tipo 2 (Aviso / Prueba)")
-							: TEXT("ALERTA DE EMERGENCIA (EWBS) - Señal Tipo 1 (Emergencia)"));
-					if (!Emergency.AreaCodeList.empty()) {
-						Msg += TEXT(" [");
-						for (size_t i = 0; i < Emergency.AreaCodeList.size() && i < 6; i++) {
-							if (i > 0)
-								Msg += TEXT(", ");
-							TCHAR szCode[16];
-							StringFormat(szCode, TEXT("{:#05x}"), Emergency.AreaCodeList[i]);
-							Msg += szCode;
+						String Msg = m_App.LanguageManager.TranslateString(
+							Emergency.SignalLevel
+								? TEXT("ALERTA DE EMERGENCIA (EWBS) - Señal Tipo 2 (Aviso / Prueba)")
+								: TEXT("ALERTA DE EMERGENCIA (EWBS) - Señal Tipo 1 (Emergencia)"));
+						if (!Emergency.AreaCodeList.empty()) {
+							Msg += TEXT(" [");
+							for (size_t i = 0; i < Emergency.AreaCodeList.size() && i < 6; i++) {
+								if (i > 0)
+									Msg += TEXT(", ");
+								TCHAR szCode[16];
+								StringFormat(szCode, TEXT("{:#05x}"), Emergency.AreaCodeList[i]);
+								Msg += szCode;
+							}
+							Msg += TEXT("]");
 						}
-						Msg += TEXT("]");
+						m_App.AddLogRaw(CLogItem::LogType::Warning, Msg);
+						m_App.MainWindow.PostNotification(
+							Msg.c_str(), 0, CNotificationBar::MessageType::Error, false);
 					}
-					m_App.AddLogRaw(CLogItem::LogType::Warning, Msg);
+				} else if (m_fEWBSActive && m_EWBSServiceID == ServiceID) {
+					m_fEWBSActive = false;
+					m_EWBSServiceID = 0;
+					const String Msg = m_App.LanguageManager.TranslateString(
+						TEXT("Alerta de emergencia (EWBS) finalizada."));
+					m_App.AddLogRaw(CLogItem::LogType::Information, Msg);
 					m_App.MainWindow.PostNotification(
-						Msg.c_str(), 0, CNotificationBar::MessageType::Error, false);
+						Msg.c_str(), 0, CNotificationBar::MessageType::Info, true);
 				}
-			} else if (m_fEWBSActive && m_EWBSServiceID == ServiceID) {
-				m_fEWBSActive = false;
-				m_EWBSServiceID = 0;
-				const String Msg = m_App.LanguageManager.TranslateString(
-					TEXT("Alerta de emergencia (EWBS) finalizada."));
-				m_App.AddLogRaw(CLogItem::LogType::Information, Msg);
-				m_App.MainWindow.PostNotification(
-					Msg.c_str(), 0, CNotificationBar::MessageType::Info, true);
 			}
 		}
 	}
