@@ -975,6 +975,7 @@ bool CFavoritesMenu::Show(UINT Flags, int x, int y)
 {
 	if (m_hmenu == nullptr)
 		return false;
+	GetAppClass().LanguageManager.TranslateMenu(m_hmenu);
 	::TrackPopupMenu(m_hmenu, Flags, x, y, 0, m_hwnd, nullptr);
 	return true;
 }
