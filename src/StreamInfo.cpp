@@ -208,13 +208,15 @@ void CStreamInfoPage::SetService()
 
 	TreeView_DeleteAllItems(hwndTree);
 
+	const auto &LangMgr = GetAppClass().LanguageManager;
+
 	// サービス一覧
 	tvis.hParent = TVI_ROOT;
 	tvis.hInsertAfter = TVI_LAST;
 	tvis.item.mask = TVIF_STATE | TVIF_TEXT | TVIF_CHILDREN;
 	tvis.item.state = TVIS_EXPANDED;
 	tvis.item.stateMask = ~0U;
-	tvis.item.pszText = const_cast<LPTSTR>(TEXT("Servicios"));
+	tvis.item.pszText = const_cast<LPTSTR>(LangMgr.Translate(TEXT("Servicios")));
 	tvis.item.cChildren = !ServiceList.empty() ? 1 : 0;
 	hItem = TreeView_InsertItem(hwndTree, &tvis);
 	if (hItem != nullptr) {
@@ -236,7 +238,7 @@ void CStreamInfoPage::SetService()
 			if (ServiceInfo.ServiceType != LibISDB::SERVICE_TYPE_INVALID) {
 				StringFormat(
 					szText + Length, lengthof(szText) - Length,
-					TEXT(" / Type {:#02x}"), ServiceInfo.ServiceType);
+					TEXT(" / Tipo {:#02x}"), ServiceInfo.ServiceType);
 			}
 			tvis.item.pszText = szText;
 			tvis.hParent = TreeView_InsertItem(hwndTree, &tvis);
@@ -316,7 +318,7 @@ void CStreamInfoPage::SetService()
 		tvis.item.mask = TVIF_STATE | TVIF_TEXT | TVIF_CHILDREN;
 		tvis.item.state = TVIS_EXPANDED;
 		tvis.item.stateMask = ~0U;
-		tvis.item.pszText = const_cast<LPTSTR>(TEXT("Formato para archivo de canales"));
+		tvis.item.pszText = const_cast<LPTSTR>(LangMgr.Translate(TEXT("Formato para archivo de canales")));
 		tvis.item.cChildren = !ServiceList.empty() ? 1 : 0;;
 		hItem = TreeView_InsertItem(hwndTree, &tvis);
 		if (hItem != nullptr) {
@@ -355,7 +357,7 @@ void CStreamInfoPage::SetService()
 		tvis.item.mask = TVIF_STATE | TVIF_TEXT | TVIF_CHILDREN;
 		tvis.item.state = 0;
 		tvis.item.stateMask = ~0U;
-		tvis.item.pszText = const_cast<LPTSTR>(TEXT("Red TS (NIT)"));
+		tvis.item.pszText = const_cast<LPTSTR>(LangMgr.Translate(TEXT("Red TS (NIT)")));
 		tvis.item.cChildren = 1;
 		hItem = TreeView_InsertItem(hwndTree, &tvis);
 		if (hItem != nullptr) {
@@ -397,7 +399,7 @@ void CStreamInfoPage::SetService()
 		tvis.item.mask = TVIF_STATE | TVIF_TEXT | TVIF_CHILDREN;
 		tvis.item.state = 0;
 		tvis.item.stateMask = ~0U;
-		tvis.item.pszText = const_cast<LPTSTR>(TEXT("Servicios de red (SDT)"));
+		tvis.item.pszText = const_cast<LPTSTR>(LangMgr.Translate(TEXT("Servicios de red (SDT)")));
 		tvis.item.cChildren = 1;
 		hItem = TreeView_InsertItem(hwndTree, &tvis);
 		if (hItem != nullptr) {
@@ -441,7 +443,7 @@ void CStreamInfoPage::SetService()
 		tvis.item.mask = TVIF_STATE | TVIF_TEXT;
 		tvis.item.state = 0;
 		tvis.item.stateMask = ~0U;
-		tvis.item.pszText = const_cast<LPTSTR>(TEXT("Difusor (BIT)"));
+		tvis.item.pszText = const_cast<LPTSTR>(LangMgr.Translate(TEXT("Radiodifusor (BIT)")));
 		hItem = TreeView_InsertItem(hwndTree, &tvis);
 		if (hItem != nullptr) {
 			for (size_t i = 0; i < BITList.size(); i++) {
@@ -457,7 +459,7 @@ void CStreamInfoPage::SetService()
 				HTREEITEM hNetworkItem = TreeView_InsertItem(hwndTree, &tvis);
 
 				tvis.hParent = hNetworkItem;
-				tvis.item.pszText = const_cast<LPTSTR>(TEXT("Parámetros de transmisión SI"));
+				tvis.item.pszText = const_cast<LPTSTR>(LangMgr.Translate(TEXT("Parámetros de transmisión SI")));
 				HTREEITEM hSIParameterRoot = TreeView_InsertItem(hwndTree, &tvis);
 
 				tvis.item.pszText = szText;
@@ -577,7 +579,7 @@ void CStreamInfoPage::SetService()
 				}
 
 				tvis.hParent = hNetworkItem;
-				tvis.item.pszText = const_cast<LPTSTR>(TEXT("Difusor"));
+				tvis.item.pszText = const_cast<LPTSTR>(LangMgr.Translate(TEXT("Radiodifusor")));
 				HTREEITEM hBroadcasterRoot = TreeView_InsertItem(hwndTree, &tvis);
 
 				tvis.item.pszText = szText;
@@ -634,26 +636,29 @@ void CStreamInfoPage::SetService()
 		tvis.item.mask = TVIF_STATE | TVIF_TEXT | TVIF_CHILDREN;
 		tvis.item.state = TVIS_EXPANDED;
 		tvis.item.stateMask = ~0U;
-		tvis.item.pszText = const_cast<LPTSTR>(TEXT("Sistema de distribución terrestre"));
+		tvis.item.pszText = const_cast<LPTSTR>(LangMgr.Translate(TEXT("Sistema de transmisión terrestre")));
 		tvis.item.cChildren = !TerrestrialList.empty() ? 1 : 0;
 		hItem = TreeView_InsertItem(hwndTree, &tvis);
 		if (hItem != nullptr) {
 			for (size_t i = 0; i < TerrestrialList.size(); i++) {
 				const LibISDB::AnalyzerFilter::TerrestrialDeliverySystemInfo &Info = TerrestrialList[i];
 				const LPCTSTR pszArea = LibISDB::GetAreaText_ja(Info.AreaCode);
+				TCHAR szAreaBuf[16];
+				if (pszArea == nullptr)
+					StringFormat(szAreaBuf, TEXT("{:#05x}"), Info.AreaCode);
 
 				StringFormat(
 					szText,
-					TEXT("TSID {0:#04x} ({0}) / Área {1} / Intervalo de guarda {2} / Modo transmisión {3}"),
+					TEXT("TSID {0:#04x} ({0}) / Área {1} / Intervalo de guarda {2} / Modo de transmisión: {3}"),
 					Info.TransportStreamID,
-					pszArea != nullptr ? pszArea : TEXT("?"),
+					pszArea != nullptr ? pszArea : szAreaBuf,
 					Info.GuardInterval == 0 ? TEXT("1/32") :
 					Info.GuardInterval == 1 ? TEXT("1/16") :
 					Info.GuardInterval == 2 ? TEXT("1/8") :
 					Info.GuardInterval == 3 ? TEXT("1/4") : TEXT("?"),
-					Info.TransmissionMode == 0 ? TEXT("Mode1") :
-					Info.TransmissionMode == 1 ? TEXT("Mode2") :
-					Info.TransmissionMode == 2 ? TEXT("Mode3") : TEXT("?"));
+					Info.TransmissionMode == 0 ? TEXT("Modo 1") :
+					Info.TransmissionMode == 1 ? TEXT("Modo 2") :
+					Info.TransmissionMode == 2 ? TEXT("Modo 3") : TEXT("?"));
 				tvis.hParent = hItem;
 				tvis.item.state = 0;
 				tvis.item.cChildren = 1;
@@ -662,8 +667,8 @@ void CStreamInfoPage::SetService()
 				tvis.item.cChildren = 0;
 				for (size_t j = 0; j < TerrestrialList[i].Frequency.size(); j++) {
 					StringFormat(
-						szText, TEXT("Frecuencia {} : {} MHz"),
-						j + 1, TerrestrialList[i].Frequency[j] / 7);
+						szText, TEXT("Frecuencia {} : {:.3f} MHz"),
+						j + 1, TerrestrialList[i].Frequency[j] / 7.0);
 					TreeView_InsertItem(hwndTree, &tvis);
 				}
 			}
@@ -676,7 +681,7 @@ void CStreamInfoPage::SetService()
 			tvis.item.mask = TVIF_STATE | TVIF_TEXT | TVIF_CHILDREN;
 			tvis.item.state = 0;
 			tvis.item.stateMask = ~0U;
-			tvis.item.pszText = const_cast<LPTSTR>(TEXT("Sistema de distribución satelital"));
+			tvis.item.pszText = const_cast<LPTSTR>(LangMgr.Translate(TEXT("Sistema de transmisión satelital")));
 			tvis.item.cChildren = !SatelliteList.empty() ? 1 : 0;
 			hItem = TreeView_InsertItem(hwndTree, &tvis);
 			if (hItem != nullptr) {
@@ -705,7 +710,7 @@ void CStreamInfoPage::SetService()
 				tvis.item.mask = TVIF_STATE | TVIF_TEXT | TVIF_CHILDREN;
 				tvis.item.state = 0;
 				tvis.item.stateMask = ~0U;
-				tvis.item.pszText = const_cast<LPTSTR>(TEXT("Sistema de distribución por cable"));
+				tvis.item.pszText = const_cast<LPTSTR>(LangMgr.Translate(TEXT("Sistema de transmisión por cable")));
 				tvis.item.cChildren = !CableList.empty() ? 1 : 0;
 				hItem = TreeView_InsertItem(hwndTree, &tvis);
 				if (hItem != nullptr) {
