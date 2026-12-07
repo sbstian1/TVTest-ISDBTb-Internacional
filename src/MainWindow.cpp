@@ -3151,13 +3151,37 @@ bool CMainWindow::OnInitMenuPopup(HMENU hmenu)
 
 			m_App.CoreEngine.GetSelectableServiceList(&ServiceList);
 
+			const CChannelInfo *pCurChInfo = m_App.ChannelManager.GetCurrentChannelInfo();
+			const CChannelList *pAllChList = m_App.ChannelManager.GetAllChannelList();
+
 			for (int i = 0; i < static_cast<int>(ServiceList.size()); i++) {
 				const LibISDB::AnalyzerFilter::ServiceInfo &ServiceInfo = ServiceList[i];
 				CChannelInfo *pChInfo = new CChannelInfo;
 
-				pChInfo->SetChannelNo(i + 1);
+				const CChannelInfo *pMatchedCh = nullptr;
+				if (pAllChList != nullptr && pCurChInfo != nullptr) {
+					for (int j = 0; j < pAllChList->NumChannels(); j++) {
+						const CChannelInfo *pCh = pAllChList->GetChannelInfo(j);
+						if (pCh != nullptr
+								&& pCh->GetSpace() == pCurChInfo->GetSpace()
+								&& pCh->GetChannelIndex() == pCurChInfo->GetChannelIndex()
+								&& pCh->GetServiceID() == ServiceInfo.ServiceID) {
+							pMatchedCh = pCh;
+							break;
+						}
+					}
+				}
+
+				if (pMatchedCh != nullptr && pMatchedCh->GetChannelNo() > 0) {
+					pChInfo->SetChannelNo(pMatchedCh->GetChannelNo());
+					pChInfo->SetSubChannelNo(pMatchedCh->GetSubChannelNo());
+				} else {
+					pChInfo->SetChannelNo(i + 1);
+				}
 				if (!ServiceInfo.ServiceName.empty()) {
 					pChInfo->SetName(ServiceInfo.ServiceName.c_str());
+				} else if (pMatchedCh != nullptr && !IsStringEmpty(pMatchedCh->GetName())) {
+					pChInfo->SetName(pMatchedCh->GetName());
 				} else {
 					TCHAR szName[32];
 					StringFormat(szName, TEXT("Servicio {}"), i + 1);
