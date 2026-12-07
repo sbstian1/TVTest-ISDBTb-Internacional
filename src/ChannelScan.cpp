@@ -949,18 +949,19 @@ INT_PTR CChannelScan::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam
 								CStaticStringFormatter Formatter(szMessage, lengthof(szMessage));
 
 								Formatter.AppendFormat(
-									TEXT("De los canales anteriores, los siguientes {}{} no fueron detectados:\n\n"),
-									Channels, Channels < 10 ? TEXT("つ") : TEXT(""));
+									GetAppClass().LanguageManager.Translate(TEXT("De los canales anteriores, los siguientes {} no fueron detectados:\n\n")),
+									Channels);
 								for (int i = 0; i < Channels; i++) {
 									if (i == 10) {
 										Formatter.Append(TEXT("...\n"));
 										break;
 									}
-									Formatter.AppendFormat(TEXT("・{}\n"), MissingChannels[i]->GetName());
+									Formatter.AppendFormat(TEXT("- {}\n"), MissingChannels[i]->GetName());
 								}
-								Formatter.Append(TEXT("\n¿Desea conservar los canales que no fueron detectados?"));
+								Formatter.Append(GetAppClass().LanguageManager.Translate(TEXT("\n¿Desea conservar los canales que no fueron detectados?")));
 								if (::MessageBox(
-											hDlg, Formatter.GetString(), TEXT("Consulta"),
+											hDlg, Formatter.GetString(),
+											GetAppClass().LanguageManager.Translate(TEXT("Consulta")),
 											MB_YESNO | MB_ICONINFORMATION) == IDYES) {
 									bool fServiceType = true;
 									for (int i = 0; i < pChannelList->NumChannels(); i++) {
@@ -1214,7 +1215,7 @@ INT_PTR CChannelScan::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam
 								for (int i = 1; i <= 9; i++) {
 									if ((Exists & (1U << i)) != 0) {
 										*pSequence = _T('0') + i;
-										Formatter.AppendFormat(TEXT("・{}\n"), pszName);
+										Formatter.AppendFormat(TEXT("- {}\n"), pszName);
 									}
 								}
 								if (::MessageBox(hDlg, Formatter.GetString(), TEXT("Escaneo de canales"), MB_YESNO | MB_ICONINFORMATION) == IDYES) {

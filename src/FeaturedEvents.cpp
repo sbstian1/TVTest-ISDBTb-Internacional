@@ -263,8 +263,8 @@ static void InitServiceListView(
 	lvg.mask |= LVGF_STATE | LVGF_TASK;
 	lvg.stateMask = ~0U;
 	lvg.state = LVGS_COLLAPSIBLE;
-	lvg.pszTask = const_cast<LPTSTR>(TEXT("Seleccionar"));
-	lvg.pszHeader = const_cast<LPTSTR>(TEXT("地上"));
+	lvg.pszTask = const_cast<LPTSTR>(GetAppClass().LanguageManager.Translate(TEXT("Seleccionar")));
+	lvg.pszHeader = const_cast<LPTSTR>(GetAppClass().LanguageManager.Translate(TEXT("Terrestre")));
 	lvg.iGroupId = GROUP_ID_TERRESTRIAL;
 	ListView_InsertGroup(hwndList, -1, &lvg);
 	lvg.pszHeader = const_cast<LPTSTR>(TEXT("BS"));

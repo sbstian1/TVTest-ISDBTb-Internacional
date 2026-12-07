@@ -674,13 +674,13 @@ bool IsValidFileName(LPCTSTR pszFileName, FileNameValidateFlag Flags, String *pM
 {
 	if (pszFileName == nullptr || pszFileName[0] == _T('\0')) {
 		if (pMessage != nullptr)
-			*pMessage = TEXT("ファイル名が指定されていません。");
+			*pMessage = TEXT("No se ha especificado un nombre de archivo.");
 		return false;
 	}
 	const int Length = lstrlen(pszFileName);
 	if (Length >= MAX_PATH) {
 		if (pMessage != nullptr)
-			*pMessage = TEXT("ファイル名が長すぎます。");
+			*pMessage = TEXT("El nombre de archivo es demasiado largo.");
 		return false;
 	}
 	if (Length == 3) {
@@ -690,7 +690,7 @@ bool IsValidFileName(LPCTSTR pszFileName, FileNameValidateFlag Flags, String *pM
 		for (const LPCTSTR e : pszNGList) {
 			if (lstrcmpi(e, pszFileName) == 0) {
 				if (pMessage != nullptr)
-					*pMessage = TEXT("仮想デバイス名はファイル名に使用できません。");
+					*pMessage = TEXT("No se pueden usar nombres de dispositivos virtuales como nombre de archivo.");
 				return false;
 			}
 		}
@@ -701,7 +701,7 @@ bool IsValidFileName(LPCTSTR pszFileName, FileNameValidateFlag Flags, String *pM
 			StringFormat(szName, TEXT("COM{}"), i);
 			if (lstrcmpi(szName, pszFileName) == 0) {
 				if (pMessage != nullptr)
-					*pMessage = TEXT("仮想デバイス名はファイル名に使用できません。");
+					*pMessage = TEXT("No se pueden usar nombres de dispositivos virtuales como nombre de archivo.");
 				return false;
 			}
 		}
@@ -709,7 +709,7 @@ bool IsValidFileName(LPCTSTR pszFileName, FileNameValidateFlag Flags, String *pM
 			StringFormat(szName, TEXT("LPT{}"), i);
 			if (lstrcmpi(szName, pszFileName) == 0) {
 				if (pMessage != nullptr)
-					*pMessage = TEXT("仮想デバイス名はファイル名に使用できません。");
+					*pMessage = TEXT("No se pueden usar nombres de dispositivos virtuales como nombre de archivo.");
 				return false;
 			}
 		}
@@ -739,14 +739,14 @@ bool IsValidFileName(LPCTSTR pszFileName, FileNameValidateFlag Flags, String *pM
 		}
 		if ((*p == _T(' ') || *p == _T('.')) && *(p + 1) == _T('\0')) {
 			if (pMessage != nullptr)
-				*pMessage = TEXT("ファイル名の末尾に半角空白及び . は使用できません。");
+				*pMessage = TEXT("El nombre de archivo no puede terminar con un espacio ni con un punto.");
 			return false;
 		}
 #ifndef UNICODE
 		if (IsDBCSLeadByteEx(CP_ACP, *p)) {
 			if (*(p + 1) == _T('\0')) {
 				if (pMessage != nullptr)
-					*pMessage = TEXT("2バイト文字の2バイト目が欠けています。");
+					*pMessage = TEXT("Falta el segundo byte de un carácter de 2 bytes.");
 				return false;
 			}
 			p++;
