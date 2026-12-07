@@ -63,6 +63,7 @@ namespace TVTest
 		bool GetNoScreenSaver() const { return m_fNoScreenSaver; }
 		bool GetNoMonitorLowPower() const { return m_fNoMonitorLowPower; }
 		bool GetNoMonitorLowPowerActiveOnly() const { return m_fNoMonitorLowPowerActiveOnly; }
+		bool GetPropertyPageDarkMode() const { return m_fPropertyPageDarkMode; }
 		LPCTSTR GetLanguage() const { return m_Language.c_str(); }
 		void SetLanguage(LPCTSTR pszLanguage) { StringUtility::Assign(m_Language, pszLanguage); SetChanged(); }
 
@@ -88,6 +89,7 @@ namespace TVTest
 		bool m_fNoScreenSaver = false;
 		bool m_fNoMonitorLowPower = false;
 		bool m_fNoMonitorLowPowerActiveOnly = false;
+		bool m_fPropertyPageDarkMode = false;
 		String m_Language;
 	};
 

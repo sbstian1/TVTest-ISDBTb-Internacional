@@ -20,6 +20,7 @@
 
 #include "stdafx.h"
 #include "TVTest.h"
+#include "AppMain.h"
 #include "ComUtility.h"
 #include "Dialog.h"
 #include "DialogUtil.h"
@@ -234,12 +235,17 @@ public:
 	STDMETHODIMP_(ULONG) Release() override { return ReleaseImpl(); }
 
 // IPropertyPageSite
-	STDMETHODIMP OnStatusChange(DWORD dwFlags) override { return S_OK; }
+	STDMETHODIMP OnStatusChange(DWORD dwFlags) override;
 	STDMETHODIMP GetLocaleID(LCID *pLocaleID) override;
 	STDMETHODIMP GetPageContainer(IUnknown **ppUnk) override { return E_NOTIMPL; }
 	STDMETHODIMP TranslateAccelerator(MSG *pMsg) override { return E_NOTIMPL; }
 
+// CPropertyPageSite
+	void SetFrameWindow(HWND hwnd) { m_hwndFrame = hwnd; }
+
 private:
+	HWND m_hwndFrame = nullptr;
+
 	~CPropertyPageSite() = default;
 };
 
@@ -262,6 +268,16 @@ STDMETHODIMP CPropertyPageSite::QueryInterface(REFIID riid, void **ppvObject)
 }
 
 
+STDMETHODIMP CPropertyPageSite::OnStatusChange(DWORD dwFlags)
+{
+	// ページの内容が変更されたら「適用」ボタンを有効にする
+	if ((dwFlags & PROPPAGESTATUS_DIRTY) != 0 && m_hwndFrame != nullptr)
+		EnableDlgItem(m_hwndFrame, IDC_PROPERTYPAGEFRAME_APPLY, true);
+
+	return S_OK;
+}
+
+
 STDMETHODIMP CPropertyPageSite::GetLocaleID(LCID *pLocaleID)
 {
 	if (pLocaleID == nullptr)
@@ -279,7 +295,7 @@ class CPropertyPageFrame
 	: public CBasicDialog
 {
 public:
-	CPropertyPageFrame(IPropertyPage **ppPropPages, int NumPages, CPropertyPageSite *pPageSite);
+	CPropertyPageFrame(IPropertyPage **ppPropPages, int NumPages, CPropertyPageSite *pPageSite, LPCTSTR pszCaption);
 	~CPropertyPageFrame();
 	bool Show(HWND hwndOwner, HINSTANCE hinst);
 
@@ -294,6 +310,7 @@ private:
 
 	CPropertyPageSite *m_pPageSite;
 	std::vector<PageInfo> m_PageList;
+	String m_Caption;
 	bool m_fTabInitialized = false;
 	int m_CurTab = -1;
 	RECT m_PageRect;
@@ -303,10 +320,15 @@ private:
 };
 
 
-CPropertyPageFrame::CPropertyPageFrame(IPropertyPage **ppPropPages, int NumPages, CPropertyPageSite *pPageSite)
+CPropertyPageFrame::CPropertyPageFrame(IPropertyPage **ppPropPages, int NumPages, CPropertyPageSite *pPageSite, LPCTSTR pszCaption)
 	: m_pPageSite(pPageSite)
 {
-	m_fDisableDarkMode = true;
+	if (!IsStringEmpty(pszCaption))
+		m_Caption = pszCaption;
+
+	// フレーム(ボタンやタブ部分)のみダークモードに対応させる。ページの
+	// 内容自体はフィルタ側の描画なので対象外。
+	m_fDisableDarkMode = !GetAppClass().GeneralOptions.GetPropertyPageDarkMode();
 
 	m_PageList.reserve(NumPages);
 
@@ -346,6 +368,9 @@ INT_PTR CPropertyPageFrame::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM 
 		{
 			m_fTabInitialized = false;
 			m_CurTab = -1;
+
+			if (!m_Caption.empty())
+				::SetWindowText(hDlg, m_Caption.c_str());
 
 			const HWND hwndTab = ::GetDlgItem(hDlg, IDC_PROPERTYPAGEFRAME_TAB);
 			SIZE MaxSize = {0, 0};
@@ -414,11 +439,18 @@ INT_PTR CPropertyPageFrame::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM 
 				::GetDlgItem(hDlg, IDCANCEL),
 				rc.left + XOffset, rc.top + YOffset,
 				rc.right - rc.left, rc.bottom - rc.top, FALSE);
+			GetDlgItemRect(hDlg, IDC_PROPERTYPAGEFRAME_APPLY, &rc);
+			::MoveWindow(
+				::GetDlgItem(hDlg, IDC_PROPERTYPAGEFRAME_APPLY),
+				rc.left + XOffset, rc.top + YOffset,
+				rc.right - rc.left, rc.bottom - rc.top, FALSE);
 
 			m_PageRect = rcTab;
 			TabCtrl_AdjustRect(hwndTab, FALSE, &m_PageRect);
 
 			m_fTabInitialized = true;
+
+			m_pPageSite->SetFrameWindow(hDlg);
 
 			SetCurTab(0);
 
@@ -437,6 +469,17 @@ INT_PTR CPropertyPageFrame::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM 
 		case IDCANCEL:
 			::EndDialog(hDlg, LOWORD(wParam));
 			return TRUE;
+
+		case IDC_PROPERTYPAGEFRAME_APPLY:
+			for (auto &e : m_PageList) {
+				if (e.fActivated)
+					e.pPropPage->Apply();
+			}
+			// 無効にする前にフォーカスを移しておく
+			if (::GetFocus() == ::GetDlgItem(hDlg, IDC_PROPERTYPAGEFRAME_APPLY))
+				::SendMessage(hDlg, WM_NEXTDLGCTL, reinterpret_cast<WPARAM>(::GetDlgItem(hDlg, IDOK)), TRUE);
+			EnableDlgItem(hDlg, IDC_PROPERTYPAGEFRAME_APPLY, false);
+			return TRUE;
 		}
 		return TRUE;
 
@@ -454,6 +497,7 @@ INT_PTR CPropertyPageFrame::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM 
 		break;
 
 	case WM_DESTROY:
+		m_pPageSite->SetFrameWindow(nullptr);
 		for (auto &e : m_PageList) {
 			if (e.fActivated) {
 				e.pPropPage->Deactivate();
@@ -498,7 +542,7 @@ void CPropertyPageFrame::SetCurTab(int Tab)
 
 HRESULT ShowPropertyPageFrame(
 	IPropertyPage **ppPropPages, int NumPages,
-	IUnknown *pObject, HWND hwndOwner, HINSTANCE hinst)
+	IUnknown *pObject, HWND hwndOwner, HINSTANCE hinst, LPCTSTR pszCaption)
 {
 	if (ppPropPages == nullptr)
 		return E_POINTER;
@@ -524,7 +568,7 @@ HRESULT ShowPropertyPageFrame(
 	// TVTest DTV Video Decoder のダイアログが欠けるのでとりあえず System DPI とする
 	SystemDPIBlock SystemDPI;
 
-	CPropertyPageFrame Frame(ppPropPages, NumPages, pPageSite);
+	CPropertyPageFrame Frame(ppPropPages, NumPages, pPageSite, pszCaption);
 
 	Frame.Show(hwndOwner, hinst);
 
@@ -532,38 +576,60 @@ HRESULT ShowPropertyPageFrame(
 }
 
 
-HRESULT ShowPropertyPageFrame(IUnknown *pObject, HWND hwndOwner, HINSTANCE hinst)
+HRESULT ShowPropertyPageFrame(IUnknown *pObject, HWND hwndOwner, HINSTANCE hinst, LPCTSTR pszCaption)
 {
 	if (pObject == nullptr)
 		return E_POINTER;
 
 	HRESULT hr;
 	ISpecifyPropertyPages2 *pSpecifyPropPages2;
+	ISpecifyPropertyPages *pSpecifyPropPages = nullptr;
 
 	hr = pObject->QueryInterface(IID_PPV_ARGS(&pSpecifyPropPages2));
+	if (FAILED(hr)) {
+		// ISpecifyPropertyPages2 が無い場合はページを CLSID から作成する
+		pSpecifyPropPages2 = nullptr;
+		hr = pObject->QueryInterface(IID_PPV_ARGS(&pSpecifyPropPages));
+	}
 
 	if (SUCCEEDED(hr)) {
 		CAUUID Pages = {0, nullptr};
 
-		hr = pSpecifyPropPages2->GetPages(&Pages);
+		if (pSpecifyPropPages2 != nullptr)
+			hr = pSpecifyPropPages2->GetPages(&Pages);
+		else
+			hr = pSpecifyPropPages->GetPages(&Pages);
 		if (SUCCEEDED(hr) && Pages.pElems != nullptr) {
 			if (Pages.cElems > 0) {
 				std::vector<IPropertyPage*> PropPages(Pages.cElems);
 				ULONG j;
 
 				for (j = 0; j < Pages.cElems; j++) {
-					hr = pSpecifyPropPages2->CreatePage(Pages.pElems[j], &PropPages[j]);
+					if (pSpecifyPropPages2 != nullptr) {
+						hr = pSpecifyPropPages2->CreatePage(Pages.pElems[j], &PropPages[j]);
+					} else {
+						hr = ::CoCreateInstance(
+							Pages.pElems[j], nullptr, CLSCTX_INPROC_SERVER,
+							IID_PPV_ARGS(&PropPages[j]));
+					}
 					if (FAILED(hr))
 						break;
 				}
 				if (SUCCEEDED(hr))
-					hr = ShowPropertyPageFrame(PropPages.data(), Pages.cElems, pObject, hwndOwner, hinst);
+					hr = ShowPropertyPageFrame(PropPages.data(), Pages.cElems, pObject, hwndOwner, hinst, pszCaption);
 				while (j > 0)
 					PropPages[--j]->Release();
+			} else {
+				hr = E_FAIL;
 			}
 			::CoTaskMemFree(Pages.pElems);
+		} else if (SUCCEEDED(hr)) {
+			hr = E_FAIL;
 		}
-		pSpecifyPropPages2->Release();
+		if (pSpecifyPropPages2 != nullptr)
+			pSpecifyPropPages2->Release();
+		else
+			pSpecifyPropPages->Release();
 	}
 
 	return hr;

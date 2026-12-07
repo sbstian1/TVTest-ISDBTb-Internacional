@@ -2442,17 +2442,35 @@ bool CMainWindow::HandleCommand(CCommandManager::InvokeParameters &Params)
 						LibISDB::ViewerFilter *pViewer = m_App.CoreEngine.GetFilter<LibISDB::ViewerFilter>();
 						bool fOK = false;
 
-						if (e.Filter == LibISDB::ViewerFilter::PropertyFilterType::VideoDecoder) {
-							LibISDB::COMPointer<IBaseFilter> Decoder(pViewer->GetVideoDecoderFilter());
-							if (Decoder) {
-								const HRESULT hr = ShowPropertyPageFrame(Decoder.Get(), hwndOwner, m_App.GetResourceInstance());
-								if (SUCCEEDED(hr)) {
+						LibISDB::COMPointer<IBaseFilter> Filter(pViewer->GetPropertyFilter(e.Filter));
+						if (Filter) {
+							String FilterName;
+							if (e.Filter != LibISDB::ViewerFilter::PropertyFilterType::AudioRenderer
+									|| !pViewer->GetAudioRendererName(&FilterName)) {
+								FILTER_INFO FilterInfo;
+								if (SUCCEEDED(Filter->QueryFilterInfo(&FilterInfo))) {
+									FilterName = FilterInfo.achName;
+									if (FilterInfo.pGraph != nullptr)
+										FilterInfo.pGraph->Release();
+								}
+							}
+							String Caption;
+							if (!FilterName.empty()) {
+								Caption = FilterName;
+								Caption += TEXT(" - ");
+								Caption += m_App.LanguageManager.Translate(TEXT("Propiedades"));
+							}
+							const HRESULT hr = ShowPropertyPageFrame(
+								Filter.Get(), hwndOwner, m_App.GetResourceInstance(),
+								Caption.empty() ? nullptr : Caption.c_str());
+							if (SUCCEEDED(hr)) {
+								if (e.Filter == LibISDB::ViewerFilter::PropertyFilterType::VideoDecoder) {
 									pViewer->SaveVideoDecoderSettings();
 									CVideoDecoderOptions::VideoDecoderSettings Settings;
 									if (pViewer->GetVideoDecoderSettings(&Settings))
 										m_App.VideoDecoderOptions.SetVideoDecoderSettings(Settings);
-									fOK = true;
 								}
+								fOK = true;
 							}
 						}
 
