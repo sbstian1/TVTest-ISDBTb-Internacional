@@ -106,7 +106,7 @@ Para obtener la mejor calidad de imagen, estabilidad y aceleración por hardware
 
 ## Compilación
 
-* **Entorno recomendado:** Visual Studio 2022 / Build Tools 2022 (`v143`)
+* **Entorno recomendado:** Visual Studio 2022 (`v143`) o Visual Studio 2026 (`v145`)
 * **Arquitectura:** `x64` (recomendada) / `x86`
 * **Orden de compilación:**
   1. Compilar primero **`src/LibISDB/Projects/LibISDB.sln`** (`Release | x64`)
