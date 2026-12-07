@@ -172,6 +172,16 @@ void TSPacket::ReparsePacket()
 }
 
 
+namespace
+{
+
+// ペイロードを伴うアダプテーションフィールドの最大長 (188 - 4 - 1 - 1 バイト)。
+// これを超える長さは FormatError のパケットで、そのまま使うとパケット外を指す
+constexpr uint8_t MAX_ADAPTATION_FIELD_LENGTH_WITH_PAYLOAD = 182;
+
+}
+
+
 uint8_t * TSPacket::GetPayloadData()
 {
 	switch (m_Header.AdaptationFieldControl) {
@@ -179,6 +189,8 @@ uint8_t * TSPacket::GetPayloadData()
 		return &m_pData[4];
 
 	case 3: // アダプテーションフィールド、ペイロードあり
+		if (m_AdaptationField.AdaptationFieldLength > MAX_ADAPTATION_FIELD_LENGTH_WITH_PAYLOAD)
+			return nullptr;
 		return &m_pData[m_AdaptationField.AdaptationFieldLength + 5];
 	}
 
@@ -194,6 +206,8 @@ const uint8_t * TSPacket::GetPayloadData() const
 		return &m_pData[4];
 
 	case 3: // アダプテーションフィールド、ペイロードあり
+		if (m_AdaptationField.AdaptationFieldLength > MAX_ADAPTATION_FIELD_LENGTH_WITH_PAYLOAD)
+			return nullptr;
 		return &m_pData[m_AdaptationField.AdaptationFieldLength + 5];
 	}
 
@@ -209,6 +223,8 @@ uint8_t TSPacket::GetPayloadSize() const
 		return static_cast<uint8_t>(TS_PACKET_SIZE - 4);
 
 	case 3: // アダプテーションフィールド、ペイロードあり
+		if (m_AdaptationField.AdaptationFieldLength > MAX_ADAPTATION_FIELD_LENGTH_WITH_PAYLOAD)
+			return 0;
 		return static_cast<uint8_t>(TS_PACKET_SIZE - m_AdaptationField.AdaptationFieldLength - 5);
 	}
 

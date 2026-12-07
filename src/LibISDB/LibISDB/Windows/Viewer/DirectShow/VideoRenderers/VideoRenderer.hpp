@@ -88,6 +88,33 @@ namespace LibISDB::DirectShow
 		static bool IsAvailable(RendererType Type);
 
 	protected:
+		/** Initialize() が途中で失敗した場合に、追加したレンダラをフィルタグラフから外す */
+		class RendererGraphGuard
+		{
+		public:
+			RendererGraphGuard(IGraphBuilder *pGraphBuilder, IBaseFilter *pFilter)
+				: m_GraphBuilder(pGraphBuilder)
+				, m_Filter(pFilter)
+			{
+			}
+
+			~RendererGraphGuard()
+			{
+				if (m_GraphBuilder && m_Filter)
+					m_GraphBuilder->RemoveFilter(m_Filter.Get());
+			}
+
+			RendererGraphGuard(const RendererGraphGuard &) = delete;
+			RendererGraphGuard & operator = (const RendererGraphGuard &) = delete;
+
+			/** 初期化に成功したので、フィルタグラフに残す */
+			void Dismiss() noexcept { m_Filter.Release(); }
+
+		private:
+			COMPointer<IGraphBuilder> m_GraphBuilder;
+			COMPointer<IBaseFilter> m_Filter;
+		};
+
 		COMPointer<IBaseFilter> m_Renderer;
 		COMPointer<IGraphBuilder> m_GraphBuilder;
 		HWND m_hwndRender = nullptr;

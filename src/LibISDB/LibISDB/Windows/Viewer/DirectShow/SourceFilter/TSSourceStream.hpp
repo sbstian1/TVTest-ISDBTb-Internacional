@@ -79,8 +79,11 @@ namespace LibISDB::DirectShow
 		void AddPoolPacket();
 		void AddPoolPackets();
 		bool ResizeQueue(size_t QueueSize, size_t PoolSize);
+		const uint8_t * RemapAudioPID(const uint8_t *pData);
 
 		MutexLock m_Lock;
+		/** 音声 PID を付け替えたパケットのコピー (m_Lock 下で使用) */
+		uint8_t m_RemapPacket[TS_PACKET_SIZE];
 		ChunkedRingBuffer<uint8_t, TS_PACKET_SIZE, 1024> m_PacketQueue;
 		RingBuffer<PacketPTSData> m_PacketPool;
 

@@ -300,6 +300,8 @@ bool VideoRenderer_Basic::Initialize(
 		return false;
 	}
 
+	RendererGraphGuard GraphGuard(pGraphBuilder, m_Renderer.Get());
+
 	if (!InitializeBeforeConnect(hwndRender)) {
 		m_Renderer.Release();
 		return false;
@@ -326,6 +328,8 @@ bool VideoRenderer_Basic::Initialize(
 	}
 
 	ResetError();
+
+	GraphGuard.Dismiss();
 
 	return true;
 }

@@ -274,7 +274,10 @@ size_t StreamBuffer::PushBack(const uint8_t *pData, size_t DataSize)
 		m_Queue.back().SetSerialPos(m_SerialPos);
 		m_SerialPos += CopySize;
 
-		if (!Block.IsFull())
+		// Block has been moved from; check the queued block instead.
+		// Stop when the storage accepted nothing (e.g. a write error),
+		// otherwise this would loop forever recycling blocks.
+		if ((CopySize == 0) || !m_Queue.back().IsFull())
 			break;
 	} while (Pos < DataSize);
 

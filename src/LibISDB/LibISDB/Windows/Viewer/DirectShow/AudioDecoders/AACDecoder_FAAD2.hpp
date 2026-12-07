@@ -30,6 +30,7 @@
 
 #include "AACDecoder.hpp"
 #include "../../../../MediaParsers/ADTSParser.hpp"
+#include <vector>
 
 
 typedef void *NeAACDecHandle;
@@ -54,6 +55,9 @@ namespace LibISDB::DirectShow
 
 	// AACDecoder_FAAD2
 		static void GetVersion(std::string *pVersion);
+		static bool ExpandTo6Channels(
+			const int16_t *pSrc, int Channels, const uint8_t *pPositions,
+			size_t Samples, int16_t *pDst);
 
 	private:
 		bool OpenDecoder() override;
@@ -63,6 +67,8 @@ namespace LibISDB::DirectShow
 		NeAACDecHandle m_hDecoder;
 		bool m_InitRequest;
 		uint8_t m_LastChannelConfig;
+		/** 3〜5ch の出力を 6ch に並べ替えたバッファ */
+		std::vector<int16_t> m_ExpandBuffer;
 	};
 
 } // namespace LibISDB::DirectShow

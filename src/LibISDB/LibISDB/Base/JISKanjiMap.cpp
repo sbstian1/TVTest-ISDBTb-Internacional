@@ -2069,8 +2069,9 @@ size_t JISX0213KanjiToUTF16(int Plane, uint16_t Code, char16_t *pUTF16, size_t L
 	// Surrogate pair
 	if (Length < 2)
 		return 0;
-	pUTF16[0] = static_cast<char16_t>(0xD800 | (Unicode >> 10));
-	pUTF16[1] = static_cast<char16_t>(0xDC00 | (Unicode & 0x03FF));
+	const uint32_t Offset = Unicode - 0x10000;
+	pUTF16[0] = static_cast<char16_t>(0xD800 | (Offset >> 10));
+	pUTF16[1] = static_cast<char16_t>(0xDC00 | (Offset & 0x03FF));
 
 	return 2;
 }

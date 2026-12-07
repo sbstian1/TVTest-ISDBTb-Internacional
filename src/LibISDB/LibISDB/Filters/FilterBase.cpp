@@ -26,11 +26,56 @@
 
 #include "../LibISDBPrivate.hpp"
 #include "FilterBase.hpp"
+#include <exception>
+#include <vector>
 #include "../Base/DebugDef.hpp"
 
 
 namespace LibISDB
 {
+
+
+namespace
+{
+
+// 現在のスレッドで実行中の OutputData() の深さ
+thread_local int g_OutputDepth = 0;
+// OutputData() が全て戻った後に呼び出す処理
+thread_local std::vector<std::function<void()>> g_AfterOutputList;
+
+
+void CallAfterOutputFunctions()
+{
+	// 呼び出した処理の中でさらに登録される場合があるため、空になるまで繰り返す
+	while (!g_AfterOutputList.empty()) {
+		std::vector<std::function<void()>> List;
+		List.swap(g_AfterOutputList);
+		for (auto &Func : List)
+			Func();
+	}
+}
+
+
+class OutputDepthGuard
+{
+public:
+	OutputDepthGuard() noexcept
+	{
+		g_OutputDepth++;
+	}
+
+	~OutputDepthGuard()
+	{
+		// 例外で巻き戻されている途中なら呼ばず、次に最も外側の OutputData() が戻った時に呼ぶ
+		if ((--g_OutputDepth == 0) && (std::uncaught_exceptions() == 0))
+			CallAfterOutputFunctions();
+	}
+
+	OutputDepthGuard(const OutputDepthGuard &) = delete;
+	OutputDepthGuard & operator = (const OutputDepthGuard &) = delete;
+};
+
+}
 
 
 bool FilterBase::Initialize()
@@ -46,6 +91,19 @@ void FilterBase::Finalize()
 
 void FilterBase::Reset()
 {
+}
+
+
+void FilterBase::CallAfterOutput(std::function<void()> &&Func)
+{
+	if (!Func)
+		return;
+
+	if (g_OutputDepth > 0) {
+		g_AfterOutputList.emplace_back(std::move(Func));
+	} else {
+		Func();
+	}
 }
 
 
@@ -79,6 +137,8 @@ bool FilterBase::OutputData(DataStream *pData, int OutputIndex)
 
 	pData->Rewind();
 
+	OutputDepthGuard DepthGuard;
+
 	return pSink->ReceiveData(pData);
 }
 
@@ -91,6 +151,8 @@ bool FilterBase::OutputData(DataBuffer *pData, int OutputIndex)
 		return false;
 
 	SingleDataStream<DataBuffer> Stream(pData);
+
+	OutputDepthGuard DepthGuard;
 
 	return pSink->ReceiveData(&Stream);
 }

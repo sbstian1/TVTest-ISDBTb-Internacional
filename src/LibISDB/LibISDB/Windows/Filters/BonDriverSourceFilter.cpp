@@ -358,12 +358,9 @@ bool BonDriverSourceFilter::CloseTuner()
 		Request.Type = StreamingRequest::RequestType::End;
 		AddRequest(Request);
 		if (!Wait(std::chrono::milliseconds(5 * 1000))) {
-			// スレッド強制終了
-			Log(Logger::LogType::Warning, LIBISDB_STR("Finalizando forzosamente el hilo de recepción del stream por falta de respuesta."));
-			Terminate();
-		} else {
-			Stop();
+			Log(Logger::LogType::Warning, LIBISDB_STR("El hilo de recepción del stream no responde; esperando finalización..."));
 		}
+		Stop();
 	}
 
 	m_RequestQueue.clear();
@@ -694,6 +691,19 @@ bool BonDriverSourceFilter::SetMinChannelChangeInterval(unsigned long Interval)
 }
 
 
+bool BonDriverSourceFilter::SetRequestTimeout(unsigned long Timeout)
+{
+	if ((Timeout < REQUEST_TIMEOUT_MIN) || (Timeout > REQUEST_TIMEOUT_MAX))
+		return false;
+
+	LIBISDB_TRACE(LIBISDB_STR("BonDriverSourceFilter::SetRequestTimeout({})\n"), Timeout);
+
+	m_RequestTimeout = std::chrono::milliseconds(Timeout);
+
+	return true;
+}
+
+
 void BonDriverSourceFilter::ThreadMain()
 {
 	LIBISDB_TRACE(LIBISDB_STR("BonDriverSourceFilter::ThreadMain() begin\n"));
@@ -857,7 +867,15 @@ bool BonDriverSourceFilter::WaitAllRequests(const std::chrono::milliseconds &Tim
 {
 	BlockLock Lock(m_RequestLock);
 
-	return m_RequestProcessed.WaitFor(m_RequestLock, Timeout, [this]() -> bool { return m_RequestQueue.empty(); });
+	if (m_RequestProcessed.WaitFor(m_RequestLock, Timeout, [this]() -> bool { return m_RequestQueue.empty(); }))
+		return true;
+
+	if (!m_RequestQueue.empty() && !m_RequestQueue.front().IsProcessing) {
+		LIBISDB_TRACE(LIBISDB_STR("Cancel {} pending request(s)\n"), m_RequestQueue.size());
+		m_RequestQueue.clear();
+	}
+
+	return false;
 }
 
 

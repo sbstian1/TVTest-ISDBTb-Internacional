@@ -219,7 +219,9 @@ RecorderFilter::RecordingDataStreamer::RecordingDataStreamer(StreamWriter *pWrit
 
 bool RecorderFilter::RecordingDataStreamer::SetWriter(StreamWriter *pWriter)
 {
+	// ストリーミングスレッドは m_Lock の外で m_Writer に書き出すため、m_OutputLock も取る
 	BlockLock Lock(m_Lock);
+	BlockLock OutputLock(m_OutputLock);
 
 	m_Writer.reset(pWriter);
 
@@ -230,7 +232,9 @@ bool RecorderFilter::RecordingDataStreamer::SetWriter(StreamWriter *pWriter)
 bool RecorderFilter::RecordingDataStreamer::ReopenWriter(
 	const String &FileName, StreamWriter::OpenFlag Flags)
 {
+	// 書き出し中の Write() と並行して Reopen() しないよう、m_OutputLock も取る
 	BlockLock Lock(m_Lock);
+	BlockLock OutputLock(m_OutputLock);
 
 	if (!m_Writer) {
 		SetError(std::errc::operation_not_permitted);
@@ -256,6 +260,7 @@ bool RecorderFilter::RecordingDataStreamer::ReopenWriter(
 void RecorderFilter::RecordingDataStreamer::CloseWriter()
 {
 	BlockLock Lock(m_Lock);
+	BlockLock OutputLock(m_OutputLock);
 
 	if (m_Writer) {
 		m_Writer->SetPreallocationUnit(0);
@@ -272,6 +277,8 @@ bool RecorderFilter::RecordingDataStreamer::GetFileName(String *pFileName) const
 		return false;
 
 	pFileName->clear();
+
+	BlockLock OutputLock(m_OutputLock);
 
 	if (!m_Writer)
 		return false;
@@ -292,10 +299,14 @@ bool RecorderFilter::RecordingDataStreamer::GetRecordingStatistics(RecordingStat
 	pStatistics->InputBytes = Stats.InputBytes;
 	pStatistics->OutputBytes = Stats.OutputBytes;
 	pStatistics->OutputCount = Stats.OutputCount;
-	if (m_Writer && m_Writer->IsWriteSizeAvailable())
-		pStatistics->WriteBytes = m_Writer->GetWriteSize();
-	else
-		pStatistics->WriteBytes = RecordingStatistics::INVALID_SIZE;
+	{
+		BlockLock OutputLock(m_OutputLock);
+
+		if (m_Writer && m_Writer->IsWriteSizeAvailable())
+			pStatistics->WriteBytes = m_Writer->GetWriteSize();
+		else
+			pStatistics->WriteBytes = RecordingStatistics::INVALID_SIZE;
+	}
 	pStatistics->WriteErrorCount = Stats.OutputErrorCount;
 
 	return true;

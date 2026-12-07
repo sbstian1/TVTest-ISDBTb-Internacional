@@ -82,10 +82,17 @@ namespace LibISDB
 
 	template <typename T> void MoveCOMPointer(T *&dst, T *&src)
 	{
-		if ((dst != nullptr) && !AreCOMObjectsEqual(dst, src))
-			dst->Release();
-		dst = src;
+		// Self-move: nothing to do
+		if (&dst == &src)
+			return;
+
+		// dst owns its own reference even when it points to the same object as src,
+		// so it must always be released; src's reference is transferred to dst.
+		T *p = src;
 		src = nullptr;
+		if (dst != nullptr)
+			dst->Release();
+		dst = p;
 	}
 
 	template<typename T> class COMPointer

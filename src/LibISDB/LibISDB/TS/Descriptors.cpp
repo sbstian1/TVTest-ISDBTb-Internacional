@@ -1923,24 +1923,27 @@ bool SIParameterDescriptor::StoreContents(const uint8_t *pPayload)
 			Info.EIT_Schedule.MediaTypeCount = 0;
 
 			if (DescriptionLength >= 4) {
+				// Use a separate cursor: Pos is advanced by DescriptionLength after the switch
+				size_t SubPos = Pos;
 				const size_t EndPos = Pos + DescriptionLength;
+				constexpr size_t MaxMediaTypes = std::extent_v<decltype(Info.EIT_Schedule.MediaTypeList)>;
 
-				for (int i = 0; Pos + 4 <= EndPos; i++) {
-					Info.EIT_Schedule.MediaTypeList[i].MediaType       = pPayload[Pos + 0] >> 6;
-					Info.EIT_Schedule.MediaTypeList[i].Pattern         = (pPayload[Pos + 0] >> 4) & 0x03;
-					Info.EIT_Schedule.MediaTypeList[i].EITOtherFlag    = (pPayload[Pos + 0] & 0x08) != 0;
-					Info.EIT_Schedule.MediaTypeList[i].ScheduleRange   = GetBCD(pPayload[Pos + 1]);
-					Info.EIT_Schedule.MediaTypeList[i].BaseCycle       = GetBCD(&pPayload[Pos + 2], 3);
-					Info.EIT_Schedule.MediaTypeList[i].CycleGroupCount = pPayload[Pos + 3] & 0x03;
+				for (size_t i = 0; (i < MaxMediaTypes) && (SubPos + 4 <= EndPos); i++) {
+					Info.EIT_Schedule.MediaTypeList[i].MediaType       = pPayload[SubPos + 0] >> 6;
+					Info.EIT_Schedule.MediaTypeList[i].Pattern         = (pPayload[SubPos + 0] >> 4) & 0x03;
+					Info.EIT_Schedule.MediaTypeList[i].EITOtherFlag    = (pPayload[SubPos + 0] & 0x08) != 0;
+					Info.EIT_Schedule.MediaTypeList[i].ScheduleRange   = GetBCD(pPayload[SubPos + 1]);
+					Info.EIT_Schedule.MediaTypeList[i].BaseCycle       = GetBCD(&pPayload[SubPos + 2], 3);
+					Info.EIT_Schedule.MediaTypeList[i].CycleGroupCount = pPayload[SubPos + 3] & 0x03;
 
-					Pos += 4;
-					if (Pos + Info.EIT_Schedule.MediaTypeList[i].CycleGroupCount * 2 > EndPos)
+					SubPos += 4;
+					if (SubPos + Info.EIT_Schedule.MediaTypeList[i].CycleGroupCount * 2 > EndPos)
 						break;
 
 					for (int j = 0; j < Info.EIT_Schedule.MediaTypeList[i].CycleGroupCount; j++) {
-						Info.EIT_Schedule.MediaTypeList[i].CycleGroup[j].NumOfSegment = GetBCD(pPayload[Pos + 0]);
-						Info.EIT_Schedule.MediaTypeList[i].CycleGroup[j].Cycle        = GetBCD(pPayload[Pos + 1]);
-						Pos += 2;
+						Info.EIT_Schedule.MediaTypeList[i].CycleGroup[j].NumOfSegment = GetBCD(pPayload[SubPos + 0]);
+						Info.EIT_Schedule.MediaTypeList[i].CycleGroup[j].Cycle        = GetBCD(pPayload[SubPos + 1]);
+						SubPos += 2;
 					}
 
 					Info.EIT_Schedule.MediaTypeCount++;

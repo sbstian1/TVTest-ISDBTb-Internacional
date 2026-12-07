@@ -251,7 +251,13 @@ void ViewerFilter::Reset()
 	LIBISDB_TRACE(LIBISDB_STR("ViewerFilter::Reset()\n"));
 
 	TryBlockLock Lock(m_FilterLock);
-	Lock.TryLock(LOCK_TIMEOUT);
+	if (!Lock.TryLock(LOCK_TIMEOUT)) {
+		// The streaming thread is still inside ProcessData(). Flushing without the
+		// lock would race with it, and SetActive*PID() would then block on the lock
+		// without a timeout, so give up on this reset.
+		Log(Logger::LogType::Warning, LIBISDB_STR("ストリーム処理が終わらないため、リセットできません。"));
+		return;
+	}
 
 	Flush();
 
@@ -267,7 +273,15 @@ void ViewerFilter::SetActiveVideoPID(uint16_t PID, bool ServiceChanged)
 {
 	// 映像出力ピンにPIDをマッピングする
 
-	BlockLock Lock(m_FilterLock);
+	TryBlockLock Lock(m_FilterLock);
+	if (!Lock.TryLock(LOCK_TIMEOUT)) {
+		// ストリーミングスレッドが ProcessData() から戻らない。タイムアウトなしで待つと
+		// 呼び出し元 (エンジンのロックを持っていることがある) まで止まるので、諦める。
+		// m_VideoPID は変えないので、次に同じ PID が指定されたときに再試行される。
+		LIBISDB_TRACE_WARNING(LIBISDB_STR("ViewerFilter::SetActiveVideoPID() : Lock timeout ({:04X})\n"), PID);
+		Log(Logger::LogType::Warning, LIBISDB_STR("ストリーム処理が終わらないため、映像 PID を変更できません。"));
+		return;
+	}
 
 	if (PID == m_VideoPID)
 		return;
@@ -296,7 +310,13 @@ void ViewerFilter::SetActiveAudioPID(uint16_t PID, bool ServiceChanged)
 {
 	// 音声出力ピンにPIDをマッピングする
 
-	BlockLock Lock(m_FilterLock);
+	TryBlockLock Lock(m_FilterLock);
+	if (!Lock.TryLock(LOCK_TIMEOUT)) {
+		// SetActiveVideoPID() と同じく、タイムアウトしたら変更せずに戻る
+		LIBISDB_TRACE_WARNING(LIBISDB_STR("ViewerFilter::SetActiveAudioPID() : Lock timeout ({:04X})\n"), PID);
+		Log(Logger::LogType::Warning, LIBISDB_STR("ストリーム処理が終わらないため、音声 PID を変更できません。"));
+		return;
+	}
 
 	const bool UseMap = !ServiceChanged;
 
@@ -578,6 +598,15 @@ bool ViewerFilter::OpenViewer(const OpenSettings &Settings)
 
 			SetAudioDecoderType(m_AudioStreamType);
 
+			// AudioDecoderFilterは音声形式の設定後に出力ピンが確定する場合があり、
+			// AppendFilterAndConnect()で取得できないことがあるため取得し直す
+			if (!OutputAudioPin)
+				OutputAudioPin.Attach(DirectShow::GetFilterPin(m_AudioDecoder.Get(), PINDIR_OUTPUT));
+			if (!OutputAudioPin)
+				throw ErrorDescription(
+					HRESULTErrorCode(E_POINTER),
+					LIBISDB_STR("音声デコーダの出力ピンを取得できません。"));
+
 			m_AudioDecoder->AddEventListener(this);
 			m_AudioDecoder->SetJitterCorrection(m_AdjustAudioStreamTime);
 			if (m_pAudioSampleCallback)
@@ -837,7 +866,17 @@ bool ViewerFilter::OpenViewer(const OpenSettings &Settings)
 void ViewerFilter::CloseViewer()
 {
 	TryBlockLock Lock(m_FilterLock);
-	Lock.TryLock(LOCK_TIMEOUT);
+	if (!Lock.TryLock(LOCK_TIMEOUT)) {
+		Log(Logger::LogType::Warning, LIBISDB_STR("El procesamiento del stream no finaliza; deteniendo el grafo de filtros y reintentando."));
+		if (m_GraphBuilder) {
+			m_GraphBuilder->Abort();
+			FilterGraph::Stop();
+		}
+		if (!Lock.TryLock(LOCK_TIMEOUT)) {
+			Log(Logger::LogType::Error, LIBISDB_STR("El procesamiento del stream no finaliza; no se puede liberar el grafo de filtros."));
+			return;
+		}
+	}
 
 	if (m_GraphBuilder) {
 		Log(Logger::LogType::Information, LIBISDB_STR("Deteniendo grafo de filtros..."));
@@ -1811,6 +1850,32 @@ bool ViewerFilter::FilterHasProperty(PropertyFilterType Filter, int Index) const
 }
 
 
+COMPointer<IBaseFilter> ViewerFilter::GetPropertyFilter(PropertyFilterType Filter, int Index) const
+{
+	if (!FilterHasProperty(Filter, Index))
+		return COMPointer<IBaseFilter>();
+
+	switch (Filter) {
+	case PropertyFilterType::VideoDecoder:
+		return m_VideoDecoderFilter;
+
+	case PropertyFilterType::VideoRenderer:
+		return COMPointer<IBaseFilter>(m_VideoRenderer->GetRendererFilter());
+
+	case PropertyFilterType::MPEG2Demultiplexer:
+		return m_MPEG2DemuxerFilter;
+
+	case PropertyFilterType::AudioFilter:
+		return m_AudioFilterList[Index];
+
+	case PropertyFilterType::AudioRenderer:
+		return m_AudioRenderer;
+	}
+
+	return COMPointer<IBaseFilter>();
+}
+
+
 bool ViewerFilter::SetUseAudioRendererClock(bool Use)
 {
 	m_UseAudioRendererClock = Use;
@@ -1829,9 +1894,13 @@ bool ViewerFilter::SetAdjustAudioStreamTime(bool Adjust)
 
 bool ViewerFilter::SetAudioSampleCallback(DirectShow::AudioDecoderFilter::SampleCallback *pCallback)
 {
+	// AudioDecoderFilter::SetSampleCallback() はコールバックを呼び出す
+	// ProcessPCM() と同じロックで直列化されるため、先にデコーダ側を更新して
+	// 実行中のコールバックが終わるのを待つ。こうすることで、呼び出し元は
+	// この関数から戻った後にコールバックのオブジェクトを破棄できる。
+	if (m_AudioDecoder && !m_AudioDecoder->SetSampleCallback(pCallback))
+		return false;
 	m_pAudioSampleCallback = pCallback;
-	if (m_AudioDecoder)
-		return m_AudioDecoder->SetSampleCallback(pCallback);
 	return true;
 }
 

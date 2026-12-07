@@ -230,6 +230,9 @@ bool VideoRenderer_EVR::Initialize(
 	return true;
 
 OnError:
+	// フィルタグラフに追加済みであれば外す (未追加なら RemoveFilter() が失敗するだけ)
+	if (m_Renderer)
+		pGraphBuilder->RemoveFilter(m_Renderer.Get());
 	m_Renderer.Release();
 
 #ifdef LIBISDB_EVR_USE_VIDEO_WINDOW
@@ -261,6 +264,10 @@ bool VideoRenderer_EVR::SetVideoPosition(
 	const RECT &DestRect, const RECT &WindowRect)
 {
 	bool Result = false;
+
+	// 正規化した転送元矩形の計算で 0 除算になる
+	if ((SourceWidth <= 0) || (SourceHeight <= 0))
+		return false;
 
 	if (m_Renderer) {
 		IMFVideoDisplayControl *pDisplayControl = GetVideoDisplayControl();

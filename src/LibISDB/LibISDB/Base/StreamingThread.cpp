@@ -67,14 +67,15 @@ void StreamingThread::StopStreamingThread()
 		m_StreamingThreadEndSignal.store(true, std::memory_order_release);
 		m_StreamingThreadCondition.NotifyOne();
 
-		if (!((m_StreamingThreadTimeout.count() > 0) ? Wait(m_StreamingThreadTimeout) : Wait())) {
-			// TODO: ログとして出力
-			//Log(Logger::LogType::Warning, LIBISDB_STR("Thread {}[{}] not responding, trying to termiante\n"), GetThreadName(), static_cast<void *>(this));
-			LIBISDB_TRACE_WARNING(LIBISDB_STR("Thread {}[{}] not responding, trying to terminate\n"), GetThreadName(), static_cast<void *>(this));
-			Terminate();
-		} else {
-			Stop();
+		if ((m_StreamingThreadTimeout.count() > 0) && !Wait(m_StreamingThreadTimeout)) {
+			// 強制終了 (TerminateThread) はロックを握ったままのスレッドを殺すことになり、
+			// その後のデッドロックや資源の破壊につながるため、警告だけ出して終了を待ち続ける
+			// (POSIX の Thread::Terminate() も同様に終了を待つ)
+			LIBISDB_TRACE_WARNING(
+				LIBISDB_STR("Thread {}[{}] not responding, waiting for it to exit\n"),
+				GetThreadName(), static_cast<void *>(this));
 		}
+		Stop();
 	}
 }
 

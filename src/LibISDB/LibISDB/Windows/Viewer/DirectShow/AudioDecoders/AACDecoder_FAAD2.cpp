@@ -97,6 +97,71 @@ bool AACDecoder_FAAD2::GetChannelMap(int Channels, int *pMap) const
 }
 
 
+bool AACDecoder_FAAD2::ExpandTo6Channels(
+	const int16_t *pSrc, int Channels, const uint8_t *pPositions,
+	size_t Samples, int16_t *pDst)
+{
+	/*
+		FAAD2 はチャンネル構成どおりの数だけ出力する (3/0 なら 3ch) が、
+		AudioDecoderFilter が扱えるのは 1/2/6ch なので、GetChannelMap(6) の
+		配置 (C, L, R, LS, RS, LFE) に並べ替え、存在しないチャンネルは無音にする。
+		後方中央 (3/1 など) は -3dB で LS と RS の両方に振り分ける。
+	*/
+	constexpr int C = 0, L = 1, R = 2, LS = 3, RS = 4, LFE = 5;
+	constexpr int BackCenter = -1;
+
+	if ((Channels <= 0) || (Channels > 6))
+		return false;
+
+	int Map[6];
+	unsigned int UsedMask = 0;
+
+	for (int i = 0; i < Channels; i++) {
+		unsigned int Mask;
+
+		switch (pPositions[i]) {
+		case FRONT_CHANNEL_CENTER: Map[i] = C;   break;
+		case FRONT_CHANNEL_LEFT:   Map[i] = L;   break;
+		case FRONT_CHANNEL_RIGHT:  Map[i] = R;   break;
+		case SIDE_CHANNEL_LEFT:
+		case BACK_CHANNEL_LEFT:    Map[i] = LS;  break;
+		case SIDE_CHANNEL_RIGHT:
+		case BACK_CHANNEL_RIGHT:   Map[i] = RS;  break;
+		case LFE_CHANNEL:          Map[i] = LFE; break;
+		case BACK_CHANNEL_CENTER:  Map[i] = BackCenter; break;
+		default:
+			return false;
+		}
+
+		Mask = (Map[i] == BackCenter) ? ((1U << LS) | (1U << RS)) : (1U << Map[i]);
+		// 同じ位置に 2 つのチャンネルが来る構成は扱えない
+		if (UsedMask & Mask)
+			return false;
+		UsedMask |= Mask;
+	}
+
+	std::fill_n(pDst, Samples * 6, int16_t(0));
+
+	for (size_t Pos = 0; Pos < Samples; Pos++) {
+		const int16_t *pIn = pSrc + Pos * Channels;
+		int16_t *pOut = pDst + Pos * 6;
+
+		for (int i = 0; i < Channels; i++) {
+			if (Map[i] == BackCenter) {
+				// 181 / 256 ≒ 1 / √2
+				const int16_t Value = static_cast<int16_t>((static_cast<int>(pIn[i]) * 181) / 256);
+				pOut[LS] = Value;
+				pOut[RS] = Value;
+			} else {
+				pOut[Map[i]] = pIn[i];
+			}
+		}
+	}
+
+	return true;
+}
+
+
 bool AACDecoder_FAAD2::GetDownmixInfo(ReturnArg<DownmixInfo> Info) const
 {
 	if (!Info)
@@ -232,8 +297,28 @@ bool AACDecoder_FAAD2::DecodeFrame(const ADTSFrame *pFrame, ReturnArg<DecodeFram
 	bool OK = false;
 
 	if (FrameInfo.error == 0) {
+		int OutChannels = FrameInfo.channels;
+
+		// 3〜5ch は AudioDecoderFilter が扱える 6ch に並べ替える
+		if ((FrameInfo.samples > 0) && (FrameInfo.channels >= 3) && (FrameInfo.channels <= 5)) {
+			const size_t Samples = FrameInfo.samples / FrameInfo.channels;
+			try {
+				m_ExpandBuffer.resize(Samples * 6);
+			} catch (...) {
+				return false;
+			}
+			if (ExpandTo6Channels(
+					reinterpret_cast<const int16_t *>(pPCMBuffer), FrameInfo.channels,
+					FrameInfo.channel_position, Samples, m_ExpandBuffer.data())) {
+				pPCMBuffer = reinterpret_cast<const uint8_t *>(m_ExpandBuffer.data());
+				OutChannels = 6;
+			} else {
+				LIBISDB_TRACE(LIBISDB_STR("AACDecoder_FAAD2::DecodeFrame() Unsupported channel layout ({}ch)\n"), FrameInfo.channels);
+			}
+		}
+
 		m_AudioInfo.Frequency = FrameInfo.samplerate;
-		m_AudioInfo.ChannelCount = FrameInfo.channels;
+		m_AudioInfo.ChannelCount = OutChannels;
 		// FAADではモノラルが2chにデコードされる
 		if ((FrameInfo.channels == 2) && (m_LastChannelConfig == 1))
 			m_AudioInfo.OriginalChannelCount = 1;

@@ -606,6 +606,8 @@ void TSEngine::SetLogger(Logger *pLogger)
 
 void TSEngine::OnGraphReset(SourceFilter *pSource)
 {
+	BlockLock Lock(m_EngineLock);
+
 	ResetStatus();
 }
 
@@ -748,6 +750,8 @@ void TSEngine::OnPMTUpdated(AnalyzerFilter *pAnalyzer, uint16_t ServiceID)
 
 void TSEngine::OnEITUpdated(AnalyzerFilter *pAnalyzer)
 {
+	BlockLock Lock(m_EngineLock);
+
 	const uint16_t EventID = pAnalyzer->GetEventID(pAnalyzer->GetServiceIndexByID(m_CurServiceID));
 
 	if (m_CurEventID != EventID) {

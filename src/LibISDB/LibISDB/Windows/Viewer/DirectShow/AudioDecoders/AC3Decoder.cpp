@@ -127,9 +127,78 @@ bool AC3Decoder::Decode(const uint8_t *pData, size_t *pDataSize, ReturnArg<Decod
 		return false;
 	}
 
-	m_DecodeError = false;
+	// フレームの途中までしか溜まっていない場合はエラー状態を維持する
+	if (Info->SampleCount > 0)
+		m_DecodeError = false;
 
 	return true;
+}
+
+
+int AC3Decoder::GetA52OutputChannelMap(int Flags, int *pMap)
+{
+	// 6ch バッファでの位置 (GetChannelMap() と対応)
+	constexpr int LFE = 0, L = 1, C = 2, R = 3, LS = 4, RS = 5;
+
+	int Count = 0;
+
+	// a52 は LFE を先頭に出力する
+	if (Flags & A52_LFE)
+		pMap[Count++] = LFE;
+
+	switch (Flags & A52_CHANNEL_MASK) {
+	case A52_CHANNEL:
+	case A52_STEREO:
+	case A52_DOLBY:
+		pMap[Count++] = L;
+		pMap[Count++] = R;
+		break;
+
+	case A52_MONO:
+	case A52_CHANNEL1:
+	case A52_CHANNEL2:
+		pMap[Count++] = C;
+		break;
+
+	case A52_3F:
+		pMap[Count++] = L;
+		pMap[Count++] = C;
+		pMap[Count++] = R;
+		break;
+
+	case A52_2F1R:
+		pMap[Count++] = L;
+		pMap[Count++] = R;
+		pMap[Count++] = LS;
+		break;
+
+	case A52_3F1R:
+		pMap[Count++] = L;
+		pMap[Count++] = C;
+		pMap[Count++] = R;
+		pMap[Count++] = LS;
+		break;
+
+	case A52_2F2R:
+		pMap[Count++] = L;
+		pMap[Count++] = R;
+		pMap[Count++] = LS;
+		pMap[Count++] = RS;
+		break;
+
+	case A52_3F2R:
+		pMap[Count++] = L;
+		pMap[Count++] = C;
+		pMap[Count++] = R;
+		pMap[Count++] = LS;
+		pMap[Count++] = RS;
+		break;
+
+	default:
+		return 0;
+	}
+
+	return Count;
 }
 
 
@@ -388,6 +457,23 @@ bool AC3Decoder::DecodeFrame(const uint8_t *pData, size_t *pDataSize, ReturnArg<
 		return false;
 	}
 
+	// a52 はアップミックスしないため、要求した構成ではなく
+	// a52_frame() が返した実際の出力構成に従って並べる
+	int ChannelMap[6];
+	int A52Channels;
+	if (OutChannels == 6) {
+		A52Channels = GetA52OutputChannelMap(FrameFlags, ChannelMap);
+		if (A52Channels == 0) {
+			LIBISDB_TRACE(LIBISDB_STR("Unsupported a52 output flags {:#x}\n"), FrameFlags);
+			ResetDecoder();
+			return false;
+		}
+	} else {
+		A52Channels = OutChannels;
+		for (int j = 0; j < OutChannels; j++)
+			ChannelMap[j] = j;
+	}
+
 	// Disable dynamic range compression
 	a52_dynrng(m_pA52State, nullptr, nullptr);
 
@@ -398,21 +484,17 @@ bool AC3Decoder::DecodeFrame(const uint8_t *pData, size_t *pDataSize, ReturnArg<
 			return false;
 		}
 
-		const sample_t *pSamples = a52_samples(m_pA52State);
-		const sample_t *p = pSamples;
+		const sample_t *p = a52_samples(m_pA52State);
 		int16_t *pOutBuffer = m_PCMBuffer + (i * (OutChannels * 256));
-		int j = 0;
 
-		if ((Channels > 2) && !LFE) {
-			for (int k = 0; k < 256; k++) {
-				pOutBuffer[k * OutChannels] = 0;
-			}
-			j = 1;
-		}
+		// a52 が出力しないチャンネルは無音にする
+		if (A52Channels < OutChannels)
+			std::fill_n(pOutBuffer, OutChannels * 256, int16_t(0));
 
-		for (; j < OutChannels; j++) {
+		for (int j = 0; j < A52Channels; j++) {
+			const int Dst = ChannelMap[j];
 			for (int k = 0; k < 256; k++) {
-				pOutBuffer[k * OutChannels + j] = SampleToInt16(*p++);
+				pOutBuffer[k * OutChannels + Dst] = SampleToInt16(*p++);
 			}
 		}
 	}

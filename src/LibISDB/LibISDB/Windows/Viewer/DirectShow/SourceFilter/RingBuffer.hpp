@@ -228,23 +228,23 @@ namespace LibISDB::DirectShow
 				return false;
 
 			if (m_ChunkList.size() > MaxChunks) {
-				delete [] m_ChunkList.front();
-				m_ChunkList.pop_front();
-				if (ChunkSize - m_Pos >= m_Used)
-					m_Used = 0;
-				else
-					m_Used -= ChunkSize - m_Pos;
-				if (m_ChunkList.size() > MaxChunks) {
-					const size_t DeleteSize = (m_ChunkList.size() - MaxChunks) * ChunkSize;
-					if (DeleteSize >= m_Used)
-						m_Used = 0;
-					else
-						m_Used -= DeleteSize;
-					do {
-						delete [] m_ChunkList.front();
-						m_ChunkList.pop_front();
-					} while (m_ChunkList.size() > MaxChunks);
+				// データが折り返している場合、先頭チャンクには最古のデータと最新のデータが
+				// 同居しているため、チャンク単位で削るとデータが乱れる。
+				// 新しい容量に収まる最新のデータだけを残し、新しいチャンク列に詰め直す
+				const size_t Keep = std::min(m_Used, ChunkSize * MaxChunks);
+				if (m_Used > Keep)
+					Pop(m_Used - Keep);
+
+				std::deque<T*> NewList;
+				for (size_t Copied = 0; Copied < Keep; Copied += ChunkSize) {
+					T *pBuffer = new T[ChunkSize * Unit];
+					NewList.push_back(pBuffer);
+					Read(pBuffer, std::min(ChunkSize, Keep - Copied));
 				}
+
+				Free();
+				m_ChunkList = std::move(NewList);
+				m_Used = Keep;
 				m_Pos = 0;
 			}
 

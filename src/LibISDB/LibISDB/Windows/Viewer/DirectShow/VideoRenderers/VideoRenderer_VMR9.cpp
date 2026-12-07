@@ -98,6 +98,8 @@ bool VideoRenderer_VMR9::Initialize(
 		return false;
 	}
 
+	RendererGraphGuard GraphGuard(pGraphBuilder, m_Renderer.Get());
+
 	IFilterGraph2 *pFilterGraph2;
 	hr = pGraphBuilder->QueryInterface(IID_PPV_ARGS(&pFilterGraph2));
 	if (FAILED(hr)) {
@@ -117,6 +119,8 @@ bool VideoRenderer_VMR9::Initialize(
 	m_hwndRender = hwndRender;
 
 	ResetError();
+
+	GraphGuard.Dismiss();
 
 	return true;
 }

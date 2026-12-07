@@ -42,10 +42,10 @@ TSSourceFilter::TSSourceFilter(LPUNKNOWN pUnk, HRESULT *phr)
 {
 	LIBISDB_TRACE(LIBISDB_STR("TSSourceFilter::TSSourceFilter {}\n"), static_cast<void *>(this));
 
+	*phr = S_OK;
+
 	// ピンのインスタンス生成
 	m_pSrcPin = new TSSourcePin(phr, this);
-
-	*phr = S_OK;
 }
 
 

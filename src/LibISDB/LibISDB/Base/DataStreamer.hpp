@@ -116,7 +116,14 @@ namespace LibISDB
 		StreamBuffer::SequentialReader m_StreamReader;
 		StreamBuffer::PosType m_InputStartPos;
 		DataBuffer m_OutputCacheBuffer;
+		/** 入力側 (入力バッファ・読み出し位置・キャッシュへの読み込み) のロック */
 		mutable MutexLock m_Lock;
+		/**
+		 出力側 (OutputData() の出力先・出力キャッシュ・出力の統計) のロック。
+		 出力はストリーミングスレッドが m_Lock の外で行うため、出力先を変更する際はこちらを取る。
+		 両方取る場合は m_Lock → m_OutputLock の順に取る
+		*/
+		mutable MutexLock m_OutputLock;
 
 		Statistics m_Statistics;
 		bool m_OutputErrorNotified;

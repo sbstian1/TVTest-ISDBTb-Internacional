@@ -44,7 +44,8 @@ bool StreamBufferDataStreamer::SetOutputBuffer(const std::shared_ptr<StreamBuffe
 	if (!Buffer)
 		return false;
 
-	BlockLock Lock(m_Lock);
+	// ストリーミングスレッドが書き出し中の場合は、それが終わるのを待ってから差し替える
+	BlockLock Lock(m_OutputLock);
 
 	m_OutputBuffer = Buffer;
 
@@ -54,13 +55,15 @@ bool StreamBufferDataStreamer::SetOutputBuffer(const std::shared_ptr<StreamBuffe
 
 std::shared_ptr<StreamBuffer> StreamBufferDataStreamer::GetOutputBuffer() const
 {
+	BlockLock Lock(m_OutputLock);
+
 	return m_OutputBuffer;
 }
 
 
 std::shared_ptr<StreamBuffer> StreamBufferDataStreamer::DetachOutputBuffer()
 {
-	BlockLock Lock(m_Lock);
+	BlockLock Lock(m_OutputLock);
 
 	return std::move(m_OutputBuffer);
 }
@@ -68,7 +71,7 @@ std::shared_ptr<StreamBuffer> StreamBufferDataStreamer::DetachOutputBuffer()
 
 void StreamBufferDataStreamer::FreeOutputBuffer()
 {
-	BlockLock Lock(m_Lock);
+	BlockLock Lock(m_OutputLock);
 
 	m_OutputBuffer.reset();
 }
@@ -76,6 +79,8 @@ void StreamBufferDataStreamer::FreeOutputBuffer()
 
 bool StreamBufferDataStreamer::ClearOutputBuffer()
 {
+	BlockLock Lock(m_OutputLock);
+
 	if (!m_OutputBuffer)
 		return false;
 

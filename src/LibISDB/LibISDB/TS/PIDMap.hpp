@@ -31,6 +31,7 @@
 #include "TSPacket.hpp"
 #include "../Base/DataStream.hpp"
 #include <array>
+#include <vector>
 
 
 namespace LibISDB
@@ -66,8 +67,22 @@ namespace LibISDB
 		uint16_t GetMapCount() const;
 
 	protected:
+		struct DeferredUnmap {
+			uint16_t PID;
+			PIDMapTarget *pTarget;
+		};
+
+		bool StoreToTarget(PIDMapTarget *pTarget, const TSPacket *pPacket);
+		void FlushDeferredUnmaps();
+
 		std::array<PIDMapTarget *, PID_MAX + 1> m_PIDMap;
 		uint16_t m_MapCount;
+
+		// A target may unmap itself (or be replaced) from inside its own StorePacket(),
+		// e.g. a PAT that lists PID 0x0000 as a PMT. OnPIDUnmapped() usually deletes
+		// the target, so it is deferred until the target has returned.
+		std::vector<PIDMapTarget *> m_StoringTargets;
+		std::vector<DeferredUnmap> m_DeferredUnmaps;
 	};
 
 } // namespace LibISDB

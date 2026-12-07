@@ -234,6 +234,13 @@ HRESULT EVRPresenter::CreateInstance(IUnknown *pUnkOuter, REFIID riid, void **pp
 		return E_OUTOFMEMORY;
 	}
 
+	// 描画エンジンの作成や D3D の初期化に失敗した場合、そのまま返すと
+	// m_PresentEngine や D3D のオブジェクトが null のまま使われるので、失敗を返す
+	if (FAILED(hr)) {
+		pPresenter->Release();
+		return hr;
+	}
+
 	hr = pPresenter->QueryInterface(riid, ppv);
 
 	pPresenter->Release();

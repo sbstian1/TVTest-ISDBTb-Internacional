@@ -85,6 +85,25 @@ bool BonDriver::IsLoaded() const
 }
 
 
+namespace
+{
+
+// 外部 DLL が作成したオブジェクトに dynamic_cast を使うため、RTTI 情報を持たない
+// (/GR- でビルドされた) BonDriver では std::__non_rtti_object 等の例外になる。
+// SEH (__try) と C++ の try は同じ関数に書けないので分けている
+IBonDriver2 * QueryIBonDriver2(IBonDriver *pBonDriver) noexcept
+{
+	try {
+		return dynamic_cast<IBonDriver2 *>(pBonDriver);
+	} catch (...) {
+		LIBISDB_TRACE_WARNING(LIBISDB_STR("dynamic_cast to IBonDriver2 failed, treating as IBonDriver\n"));
+		return nullptr;
+	}
+}
+
+}
+
+
 bool BonDriver::CreateIBonDriver()
 {
 	if (m_hLib == nullptr)
@@ -105,7 +124,7 @@ bool BonDriver::CreateIBonDriver()
 	if (m_pIBonDriver == nullptr)
 		return false;
 
-	m_pIBonDriver2 = dynamic_cast<IBonDriver2 *>(m_pIBonDriver);
+	m_pIBonDriver2 = QueryIBonDriver2(m_pIBonDriver);
 
 	return true;
 }

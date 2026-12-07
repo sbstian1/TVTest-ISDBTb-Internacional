@@ -298,7 +298,8 @@ bool StreamSelector::MakePAT(const TSPacket *pSrcPacket, TSPacket *pDstPacket)
 	const size_t UnitStartPos = pPayloadData[0] + 1;
 	pPayloadData += UnitStartPos;
 	HeaderSize += UnitStartPos;
-	if (HeaderSize >= TS_PACKET_SIZE)
+	// table_id + section_length (3 bytes) must fit in the packet
+	if (HeaderSize + 3 > TS_PACKET_SIZE)
 		return false;
 
 	std::memcpy(pDstData, pSrcData, HeaderSize);
@@ -309,7 +310,9 @@ bool StreamSelector::MakePAT(const TSPacket *pSrcPacket, TSPacket *pDstPacket)
 		return false;
 
 	const uint16_t SectionLength = static_cast<uint16_t>(((pPayloadData[1] & 0x0F) << 8) | pPayloadData[2]);
-	if (SectionLength > TS_PACKET_SIZE - HeaderSize - 3 - 4 )
+	// The section needs at least the extended header (5 bytes) and CRC_32 (4 bytes).
+	// Written as an addition so that it cannot wrap around when HeaderSize is large.
+	if ((SectionLength < 5 + 4) || (static_cast<size_t>(SectionLength) + 3 + 4 > TS_PACKET_SIZE - HeaderSize))
 		return false;
 
 	const uint32_t CRC = Load32(&pPayloadData[3 + SectionLength - 4]);
@@ -331,7 +334,7 @@ bool StreamSelector::MakePAT(const TSPacket *pSrcPacket, TSPacket *pDstPacket)
 	size_t Pos = 0;
 	uint32_t NewProgramListSize = 0;
 	bool HasPMTPID = false;
-	while (Pos < static_cast<size_t>(SectionLength) - (5 + 4)) {
+	while (Pos + 4 <= static_cast<size_t>(SectionLength) - (5 + 4)) {
 		//uint16_t ProgramNumber = Load16(&pProgramData[Pos]);
 		const uint16_t PID = Load16(&pProgramData[Pos + 2]) & 0x1FFF_u16;
 

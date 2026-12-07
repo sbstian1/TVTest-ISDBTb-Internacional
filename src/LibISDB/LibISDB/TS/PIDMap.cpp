@@ -58,7 +58,7 @@ bool PIDMapManager::StorePacket(const TSPacket *pPacket)
 	if (pTarget == nullptr)
 		return false;
 
-	return pTarget->StorePacket(pPacket);
+	return StoreToTarget(pTarget, pPacket);
 }
 
 
@@ -79,10 +79,37 @@ bool PIDMapManager::StorePacketStream(DataStream *pPacketStream)
 		if (pTarget == nullptr)
 			break;
 
-		pTarget->StorePacket(pPacket);
+		StoreToTarget(pTarget, pPacket);
 	} while (pPacketStream->Next());
 
 	return true;
+}
+
+
+bool PIDMapManager::StoreToTarget(PIDMapTarget *pTarget, const TSPacket *pPacket)
+{
+	m_StoringTargets.push_back(pTarget);
+	const bool Result = pTarget->StorePacket(pPacket);
+	m_StoringTargets.pop_back();
+
+	if (m_StoringTargets.empty() && !m_DeferredUnmaps.empty())
+		FlushDeferredUnmaps();
+
+	return Result;
+}
+
+
+void PIDMapManager::FlushDeferredUnmaps()
+{
+	// OnPIDUnmapped() may map or unmap other targets, so take the list first
+	std::vector<DeferredUnmap> List;
+	List.swap(m_DeferredUnmaps);
+
+	for (const DeferredUnmap &e : List) {
+		// Skip if the same target has been mapped to the PID again in the meantime
+		if (m_PIDMap[e.PID] != e.pTarget)
+			e.pTarget->OnPIDUnmapped(e.PID);
+	}
 }
 
 
@@ -115,7 +142,13 @@ bool PIDMapManager::UnmapTarget(uint16_t PID)
 	m_PIDMap[PID] = nullptr;
 	m_MapCount--;
 
-	pTarget->OnPIDUnmapped(PID);
+	if (std::ranges::find(m_StoringTargets, pTarget) != m_StoringTargets.end()) {
+		// The target is inside its own StorePacket(); unmapping it now would
+		// delete it while it is still running.
+		m_DeferredUnmaps.push_back({PID, pTarget});
+	} else {
+		pTarget->OnPIDUnmapped(PID);
+	}
 
 	return true;
 }

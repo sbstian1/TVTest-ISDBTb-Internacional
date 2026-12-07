@@ -119,7 +119,9 @@ bool MPEGAudioDecoder::Decode(const uint8_t *pData, size_t *pDataSize, ReturnArg
 		return false;
 	}
 
-	m_DecodeError = false;
+	// フレームの途中までしか溜まっていない場合はエラー状態を維持する
+	if (Info->SampleCount > 0)
+		m_DecodeError = false;
 
 	return true;
 }
@@ -172,7 +174,8 @@ bool MPEGAudioDecoder::DecodeFrame(const uint8_t *pData, size_t *pDataSize, Retu
 
 		if (m_MadStream.next_frame != nullptr) {
 			Remain = m_MadStream.bufend - m_MadStream.next_frame;
-			std::memcpy(m_InputBuffer, m_MadStream.next_frame, Remain);
+			// next_frame は m_InputBuffer 内を指しているので領域が重なる
+			std::memmove(m_InputBuffer, m_MadStream.next_frame, Remain);
 			ReadSize = INPUT_BUFFER_SIZE - Remain;
 		} else {
 			ReadSize = INPUT_BUFFER_SIZE;

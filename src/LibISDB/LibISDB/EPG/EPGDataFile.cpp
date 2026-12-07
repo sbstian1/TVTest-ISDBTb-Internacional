@@ -559,10 +559,14 @@ bool EPGDataFile::Save()
 			(m_pEPGDatabase == nullptr) || m_FileName.empty() || !(m_OpenFlags & OpenFlag::Write)))
 		return false;
 
+	// Write to a temporary file first and replace the existing file only after
+	// everything has been written, so that a failed save does not lose the old data.
+	const String TempFileName = m_FileName + LIBISDB_STR(".tmp");
+
 	BufferedFileStream File;
 
 	if (!File.Open(
-				m_FileName,
+				TempFileName,
 				FileStream::OpenFlag::Write |
 				FileStream::OpenFlag::Create |
 				FileStream::OpenFlag::Truncate)) {
@@ -615,9 +619,9 @@ bool EPGDataFile::Save()
 		File.Close();
 
 #ifdef LIBISDB_WINDOWS
-		::DeleteFile(m_FileName.c_str());
+		::DeleteFile(TempFileName.c_str());
 #else
-		std::remove(m_FileName.c_str());
+		std::remove(TempFileName.c_str());
 #endif
 	};
 
@@ -638,14 +642,32 @@ bool EPGDataFile::Save()
 
 		WriteChunkHeader(File, EPGData::Tag::End);
 
-		if (!!(m_OpenFlags & OpenFlag::Flush))
-			File.Flush();
+		// Always flush so that buffered write errors are detected before the
+		// existing file is replaced (Close() does not report them).
+		if (!File.Flush())
+			throw Exception::Write;
 	} catch (const Exception Code) {
 		ExceptionLog(Code);
 		ErrorCleanup();
 		return false;
 	} catch (std::bad_alloc) {
 		ExceptionLog(Exception::MemoryAllocate);
+		ErrorCleanup();
+		return false;
+	}
+
+	File.Close();
+
+#ifdef LIBISDB_WINDOWS
+	const bool Replaced =
+		::MoveFileEx(
+			TempFileName.c_str(), m_FileName.c_str(),
+			MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != FALSE;
+#else
+	const bool Replaced = std::rename(TempFileName.c_str(), m_FileName.c_str()) == 0;
+#endif
+	if (!Replaced) {
+		Log(Logger::LogType::Error, LIBISDB_STR("EPGファイルを置き換えられません。"));
 		ErrorCleanup();
 		return false;
 	}

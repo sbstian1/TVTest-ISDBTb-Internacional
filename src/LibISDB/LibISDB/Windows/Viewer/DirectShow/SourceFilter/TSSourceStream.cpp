@@ -114,18 +114,19 @@ bool TSSourceStream::InputData(DataBuffer *pData)
 {
 	BlockLock Lock(m_Lock);
 
-	TSPacket *pPacket = static_cast<TSPacket *>(pData);
+	const TSPacket *pPacket = static_cast<const TSPacket *>(pData);
 	const uint16_t PID = pPacket->GetPID();
+	const uint8_t *pBytes = pData->GetData();
 	if (PID != m_VideoPID && PID != m_AudioPID) {
 		if (PID != m_MapAudioPID)
-			AddData(pData);
+			AddData(pBytes);
 		return true;
 	}
 
 	const bool bVideoPacket = (PID == m_VideoPID);
 
 	if (!bVideoPacket && m_MapAudioPID != PID_INVALID) {
-		pPacket->SetPID(m_MapAudioPID);
+		pBytes = RemapAudioPID(pBytes);
 	}
 
 	if (pPacket->GetPayloadUnitStartIndicator()) {
@@ -145,7 +146,7 @@ bool TSSourceStream::InputData(DataBuffer *pData)
 		}
 	}
 
-	AddData(pData);
+	AddData(pBytes);
 	return true;
 }
 
@@ -155,6 +156,15 @@ void TSSourceStream::AddData(const uint8_t *pData)
 	if (m_PacketQueue.IsFull())
 		m_PacketQueue.Pop(std::max<size_t>(m_QueueSize / 16, 1));
 	m_PacketQueue.Write(pData);
+}
+
+
+const uint8_t * TSSourceStream::RemapAudioPID(const uint8_t *pData)
+{
+	std::memcpy(m_RemapPacket, pData, TS_PACKET_SIZE);
+	m_RemapPacket[1] = static_cast<uint8_t>((m_RemapPacket[1] & 0xE0) | ((m_MapAudioPID >> 8) & 0x1F));
+	m_RemapPacket[2] = static_cast<uint8_t>(m_MapAudioPID & 0xFF);
+	return m_RemapPacket;
 }
 
 

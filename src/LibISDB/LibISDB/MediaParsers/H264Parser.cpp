@@ -70,17 +70,15 @@ bool H264AccessUnit::ParseHeader()
 			break;
 
 		const uint8_t NALUnitType = m_pData[Pos++] & 0x1F;
-		size_t NALUnitSize = NextPos - 3 - Pos;
+		const size_t NALUnitSize = NextPos - 3 - Pos;
 
 		if (NALUnitType == 0x07) {
-			// Sequence parameter set (decode RBSP in a local copy so m_pData is never mutated in-place)
-			uint8_t SPSData[512];
-			const size_t CopySize = std::min<size_t>(NALUnitSize, sizeof(SPSData));
-			std::memcpy(SPSData, &m_pData[Pos], CopySize);
-			NALUnitSize = EBSPToRBSP(SPSData, CopySize);
-			if (NALUnitSize == static_cast<size_t>(-1))
+			// Sequence parameter set (decode RBSP in a private copy so m_pData is never mutated in-place)
+			m_RBSPBuffer.assign(&m_pData[Pos], &m_pData[Pos] + NALUnitSize);
+			const size_t RBSPSize = EBSPToRBSP(m_RBSPBuffer.data(), m_RBSPBuffer.size());
+			if (RBSPSize == static_cast<size_t>(-1))
 				break;
-			BitstreamReader Bitstream(SPSData, NALUnitSize);
+			BitstreamReader Bitstream(m_RBSPBuffer.data(), RBSPSize);
 
 			m_Header.SPS.ProfileIDC = static_cast<uint8_t>(Bitstream.GetBits(8));
 			m_Header.SPS.ConstraintSet0Flag = Bitstream.GetFlag();
@@ -236,6 +234,10 @@ bool H264AccessUnit::ParseHeader()
 				return false;
 			}
 #endif
+
+			// GetUE_V()/GetSE_V() のエラー値は有効な値と区別できないため、まとめて確認する
+			if (Bitstream.IsOverrun())
+				return false;
 
 			m_FoundSPS = true;
 		} else if (NALUnitType == 0x09) {

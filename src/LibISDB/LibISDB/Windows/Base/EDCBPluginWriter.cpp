@@ -27,6 +27,8 @@
 #include "../../LibISDBPrivate.hpp"
 #include "../../LibISDBWindows.hpp"
 #include "EDCBPluginWriter.hpp"
+#include <cwchar>
+#include <vector>
 #include "../../Base/DebugDef.hpp"
 
 
@@ -125,11 +127,10 @@ bool EDCBPluginWriter::Open(const String &FileName, OpenFlag Flags)
 
 	m_IsOpen = true;
 
-	WCHAR ActualPath[MAX_PATH];
-	DWORD PathLength = static_cast<DWORD>(std::size(ActualPath));
-	if (m_pGetSaveFilePath(m_ID, ActualPath, &PathLength)) {
+	std::wstring ActualPath;
+	if (QuerySaveFilePath(&ActualPath)) {
 		m_hFile = ::CreateFileW(
-			ActualPath,
+			ActualPath.c_str(),
 			FILE_READ_ATTRIBUTES,
 			FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
 			nullptr, OPEN_EXISTING, 0, nullptr);
@@ -181,7 +182,17 @@ size_t EDCBPluginWriter::Write(const void *pBuffer, size_t Size)
 #endif
 
 	DWORD Write = 0;
-	m_pAddTSBuff(m_ID, static_cast<BYTE *>(const_cast<void *>(pBuffer)), static_cast<DWORD>(Size), &Write);
+	const BOOL Result = m_pAddTSBuff(
+		m_ID, static_cast<BYTE *>(const_cast<void *>(pBuffer)), static_cast<DWORD>(Size), &Write);
+
+	// プラグインの返す書き込みサイズは信用し過ぎない
+	if (Write > Size)
+		Write = static_cast<DWORD>(Size);
+
+	// 失敗してもプラグインが書き込めたと返した分は書き込み済みとして返す
+	// (0 にすると呼び出し元が同じデータを再度書き込む)
+	if (!Result)
+		SetError(ErrorCode::AddTSBuff, LIBISDB_STR("プラグインでの書き込みに失敗しました。"));
 
 	return Write;
 }
@@ -197,14 +208,41 @@ bool EDCBPluginWriter::GetFileName(String *pFileName) const
 	if (!m_IsOpen)
 		return false;
 
-	WCHAR Path[MAX_PATH];
-	DWORD Size = static_cast<DWORD>(std::size(Path));
-	if (!m_pGetSaveFilePath(m_ID, Path, &Size) || (Size == 0))
+	std::wstring Path;
+	if (!QuerySaveFilePath(&Path))
 		return false;
 
-	*pFileName = Path;
+	*pFileName = std::move(Path);
 
 	return true;
+}
+
+
+bool EDCBPluginWriter::QuerySaveFilePath(std::wstring *pPath) const
+{
+	pPath->clear();
+
+	// GetSaveFilePath は filePathSize に NUL を含むサイズを受け取り/返す。
+	// バッファが足りなければ失敗して必要なサイズを返すので、その場合は確保し直す。
+	// プラグインが NUL 終端しない場合に備え、常に 1 文字余分に確保して終端する
+	std::vector<WCHAR> Buffer(MAX_PATH + 1, L'\0');
+
+	for (int Retry = 0; Retry < 2; Retry++) {
+		DWORD Size = static_cast<DWORD>(Buffer.size() - 1);
+		if (m_pGetSaveFilePath(m_ID, Buffer.data(), &Size)) {
+			Buffer.back() = L'\0';
+			const size_t Length = ::wcsnlen(Buffer.data(), Buffer.size() - 1);
+			if (Length == 0)
+				return false;
+			pPath->assign(Buffer.data(), Length);
+			return true;
+		}
+		if ((Size <= Buffer.size() - 1) || (Size > 0x8000))
+			break;
+		Buffer.assign(static_cast<size_t>(Size) + 1, L'\0');
+	}
+
+	return false;
 }
 
 
@@ -243,6 +281,8 @@ std::string EDCBPluginWriter::ErrorCategory::message(int ev) const
 		return std::string("CreateCtrl failed");
 	case ErrorCode::StartSave:
 		return std::string("StartSave failed");
+	case ErrorCode::AddTSBuff:
+		return std::string("AddTSBuff failed");
 	}
 
 	return std::string();

@@ -129,6 +129,90 @@ bool AACDecoder_FDK::GetChannelMap(int Channels, int *pMap) const
 }
 
 
+bool AACDecoder_FDK::ExpandTo6Channels(
+	const int16_t *pSrc, int Channels, const int *pTypes, const uint8_t *pIndices,
+	size_t Samples, int16_t *pDst)
+{
+	constexpr int FL = 0, FR = 1, FC = 2, LFE = 3, BL = 4, BR = 5;
+	constexpr int BothSurround = -1;
+	constexpr int TypeFront = ACT_FRONT, TypeSide = ACT_SIDE, TypeBack = ACT_BACK, TypeLFE = ACT_LFE;
+
+	if ((Channels <= 0) || (Channels > 6))
+		return false;
+
+	int FrontCount = 0, SideCount = 0, BackCount = 0, LFECount = 0;
+	for (int i = 0; i < Channels; i++) {
+		switch (pTypes[i]) {
+		case TypeFront: FrontCount++; break;
+		case TypeSide:  SideCount++;  break;
+		case TypeBack:  BackCount++;  break;
+		case TypeLFE:   LFECount++;   break;
+		default:
+			return false;
+		}
+	}
+	if ((FrontCount > 3) || (SideCount > 2) || (BackCount > 2) || (LFECount > 1)
+			|| ((SideCount > 0) && (BackCount > 0)))
+		return false;
+
+	const bool HasCenter = (FrontCount % 2) != 0;
+	const int SurroundCount = SideCount + BackCount;
+	int Map[6];
+	unsigned int UsedMask = 0;
+
+	for (int i = 0; i < Channels; i++) {
+		const int Index = pIndices[i];
+		int Pos;
+
+		switch (pTypes[i]) {
+		case TypeFront:
+			if (HasCenter)
+				Pos = (Index == 0) ? FC : (Index == 1) ? FL : (Index == 2) ? FR : -2;
+			else
+				Pos = (Index == 0) ? FL : (Index == 1) ? FR : -2;
+			break;
+		case TypeSide:
+		case TypeBack:
+			if (SurroundCount == 1)
+				Pos = (Index == 0) ? BothSurround : -2;
+			else
+				Pos = (Index == 0) ? BL : (Index == 1) ? BR : -2;
+			break;
+		default: // LFE
+			Pos = (Index == 0) ? LFE : -2;
+			break;
+		}
+		if (Pos == -2)
+			return false;
+
+		const unsigned int Mask = (Pos == BothSurround) ? ((1U << BL) | (1U << BR)) : (1U << Pos);
+		if (UsedMask & Mask)
+			return false;
+		UsedMask |= Mask;
+		Map[i] = Pos;
+	}
+
+	std::fill_n(pDst, Samples * 6, int16_t(0));
+
+	for (size_t s = 0; s < Samples; s++) {
+		const int16_t *pIn = pSrc + s * Channels;
+		int16_t *pOut = pDst + s * 6;
+
+		for (int i = 0; i < Channels; i++) {
+			if (Map[i] == BothSurround) {
+				const int16_t Value = static_cast<int16_t>((static_cast<int>(pIn[i]) * 181) / 256);
+				pOut[BL] = Value;
+				pOut[BR] = Value;
+			} else {
+				pOut[Map[i]] = pIn[i];
+			}
+		}
+	}
+
+	return true;
+}
+
+
 bool AACDecoder_FDK::GetDownmixInfo(ReturnArg<DownmixInfo> Info) const
 {
 	if (!Info)
@@ -229,12 +313,38 @@ bool AACDecoder_FDK::DecodeFrame(const ADTSFrame *pFrame, ReturnArg<DecodeFrameI
 		if (Err == AAC_DEC_OK) {
 			const ::CStreamInfo *pStreamInfo = ::aacDecoder_GetStreamInfo(m_hDecoder);
 
+			const uint8_t *pPCM = m_PCMBuffer.GetBuffer();
+			int OutChannels = pStreamInfo->numChannels;
+
+			if ((OutChannels >= 3) && (OutChannels <= 5)
+					&& (pStreamInfo->pChannelType != nullptr) && (pStreamInfo->pChannelIndices != nullptr)) {
+				int Types[5];
+				for (int i = 0; i < OutChannels; i++)
+					Types[i] = pStreamInfo->pChannelType[i];
+				const size_t Samples = static_cast<size_t>(pStreamInfo->frameSize);
+				bool Allocated = true;
+				try {
+					m_ExpandBuffer.resize(Samples * 6);
+				} catch (...) {
+					Allocated = false;
+				}
+				if (Allocated
+						&& ExpandTo6Channels(
+							reinterpret_cast<const int16_t *>(pPCM), OutChannels,
+							Types, pStreamInfo->pChannelIndices, Samples, m_ExpandBuffer.data())) {
+					pPCM = reinterpret_cast<const uint8_t *>(m_ExpandBuffer.data());
+					OutChannels = 6;
+				} else {
+					LIBISDB_TRACE(LIBISDB_STR("AACDecoder_FDK::DecodeFrame() Unsupported channel layout ({}ch)\n"), OutChannels);
+				}
+			}
+
 			m_AudioInfo.Frequency = pStreamInfo->sampleRate;
-			m_AudioInfo.ChannelCount = pStreamInfo->numChannels;
+			m_AudioInfo.ChannelCount = OutChannels;
 			m_AudioInfo.OriginalChannelCount = pStreamInfo->numChannels;
 			m_AudioInfo.DualMono = (pStreamInfo->numChannels == 2) && (m_LastChannelConfig == 0);
 
-			Info->pData = m_PCMBuffer.GetBuffer();
+			Info->pData = pPCM;
 			Info->SampleCount = pStreamInfo->frameSize;
 			Info->Info = m_AudioInfo;
 			Info->Discontinuity = m_DecodeError;

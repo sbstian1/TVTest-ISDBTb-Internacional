@@ -313,9 +313,18 @@ STDMETHODIMP VMR9Allocator::InitializeDevice(
 	lpAllocInfo->dwFlags |= VMR9AllocFlag_TextureSurface;
 #endif
 
+	if (*lpNumBuffers == 0)
+		return E_INVALIDARG;
+
 	DeleteSurfaces();
-	m_Surfaces.resize(*lpNumBuffers);
-	hr = m_SurfaceAllocatorNotify->AllocateSurfaceHelper(lpAllocInfo, lpNumBuffers, m_Surfaces[0].GetPP());
+
+	// GetSurface() と競合しないよう、確保が終わってからロック下で差し替える
+	std::vector<COMPointer<IDirect3DSurface9>> Surfaces(*lpNumBuffers);
+	hr = m_SurfaceAllocatorNotify->AllocateSurfaceHelper(lpAllocInfo, lpNumBuffers, Surfaces[0].GetPP());
+	if (SUCCEEDED(hr)) {
+		BlockLock Lock(m_ObjectLock);
+		m_Surfaces = std::move(Surfaces);
+	}
 
 	/*
 	if (FAILED(hr) && !(lpAllocInfo->dwFlags & VMR9AllocFlag_3DRenderTarget)) {
@@ -369,10 +378,10 @@ STDMETHODIMP VMR9Allocator::GetSurface(
 	if (lplpSurface == nullptr)
 		return E_POINTER;
 
+	BlockLock Lock(m_ObjectLock);
+
 	if (SurfaceIndex >= m_Surfaces.size())
 		return E_INVALIDARG;
-
-	BlockLock Lock(m_ObjectLock);
 
 	IDirect3DSurface9 *pSurface = m_Surfaces[SurfaceIndex].Get();
 	if (pSurface == nullptr)
@@ -421,6 +430,19 @@ STDMETHODIMP VMR9Allocator::PresentImage(DWORD_PTR dwUserID, VMR9PresentationInf
 {
 	BlockLock Lock(m_ObjectLock);
 	HRESULT hr;
+
+	if (!m_D3DDev) {
+		// 前回のデバイスロストからの再作成に失敗している
+		if (!m_SurfaceAllocatorNotify)
+			return E_FAIL;
+		hr = CreateDevice();
+		if (FAILED(hr))
+			return hr;
+		hr = m_SurfaceAllocatorNotify->ChangeD3DDevice(
+			m_D3DDev.Get(), ::MonitorFromWindow(m_window, MONITOR_DEFAULTTOPRIMARY));
+		if (FAILED(hr))
+			return hr;
+	}
 
 	if (NeedToHandleDisplayChange()) {
 		// NOTE: this piece of code is left as a user exercise.
@@ -536,7 +558,7 @@ void VMR9Allocator::CalcTransferRect(int SurfaceWidth, int SurfaceHeight, RECT *
 
 bool VMR9Allocator::NeedToHandleDisplayChange()
 {
-	if (!m_SurfaceAllocatorNotify)
+	if (!m_SurfaceAllocatorNotify || !m_D3DDev)
 		return false;
 
 	D3DDEVICE_CREATION_PARAMETERS Parameters;
@@ -561,6 +583,8 @@ bool VMR9Allocator::RepaintVideo()
 
 	if (m_NativeVideoSize.cx == 0 || m_NativeVideoSize.cy == 0)
 		return false;
+	if (!m_D3DDev)
+		return false;
 	hr = m_D3DDev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &pDstSurface);
 	if (FAILED(hr))
 		return false;
@@ -574,6 +598,9 @@ bool VMR9Allocator::RepaintVideo()
 
 bool VMR9Allocator::SetCapture(bool fCapture)
 {
+	// m_CaptureSurface は PresentHelper() からも書き換えられる
+	BlockLock Lock(m_ObjectLock);
+
 	::ResetEvent(m_hCaptureCompleteEvent);
 	if (fCapture) {
 		m_CaptureSurface.Release();
@@ -593,6 +620,10 @@ bool VMR9Allocator::WaitCapture(DWORD TimeOut)
 
 bool VMR9Allocator::GetCaptureSurface(IDirect3DSurface9 **ppSurface)
 {
+	BlockLock Lock(m_ObjectLock);
+
+	if (!m_CaptureSurface)
+		return false;
 	return SUCCEEDED(m_CaptureSurface.QueryInterface(ppSurface));
 }
 
@@ -737,6 +768,8 @@ bool VideoRenderer_VMR9Renderless::Initialize(
 		return false;
 	}
 
+	RendererGraphGuard GraphGuard(pGraphBuilder, m_Renderer.Get());
+
 	IVMRFilterConfig9 *pFilterConfig;
 	hr = m_Renderer.QueryInterface(&pFilterConfig);
 	if (FAILED(hr)) {
@@ -777,6 +810,8 @@ bool VideoRenderer_VMR9Renderless::Initialize(
 	m_hwndRender = hwndRender;
 
 	ResetError();
+
+	GraphGuard.Dismiss();
 
 	return true;
 }
@@ -898,9 +933,9 @@ COMMemoryPointer<> VideoRenderer_VMR9Renderless::GetCurrentImage()
 
 						::DeleteObject(hbm);
 					}
-				}
 
-				pSurface->Release();
+					pSurface->Release();
+				}
 			}
 
 			m_Allocator->SetCapture(false);

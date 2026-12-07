@@ -82,9 +82,12 @@ bool AsyncStreamingFilter::StartStreaming()
 
 bool AsyncStreamingFilter::StopStreaming()
 {
-	BlockLock Lock(m_FilterLock);
-
+	// スレッドの終了はロックの外で待つ。プルモードでは PullSourceThread が
+	// FetchSource() から ReceiveData() に入り m_FilterLock を待つことがあり、
+	// ロックを握ったまま待つと終了できずタイムアウト・強制終了になる
 	StopStreamingThread();
+
+	BlockLock Lock(m_FilterLock);
 
 	m_StreamReader.Close();
 	m_OutputBuffer.FreeBuffer();

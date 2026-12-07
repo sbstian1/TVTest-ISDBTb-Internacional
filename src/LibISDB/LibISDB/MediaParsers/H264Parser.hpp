@@ -29,6 +29,7 @@
 
 
 #include "MPEGVideoParser.hpp"
+#include <vector>
 
 
 namespace LibISDB
@@ -131,6 +132,7 @@ namespace LibISDB
 		};
 
 		bool m_FoundSPS;
+		std::vector<uint8_t> m_RBSPBuffer; // SPS converted to RBSP (the access unit itself is left unchanged)
 		Header m_Header;
 	};
 

@@ -350,6 +350,8 @@ bool VideoRenderer_VMR7Renderless::Initialize(
 		return false;
 	}
 
+	RendererGraphGuard GraphGuard(pGraphBuilder, m_Renderer.Get());
+
 	IVMRFilterConfig *pFilterConfig;
 	hr = m_Renderer.QueryInterface(&pFilterConfig);
 	if (FAILED(hr)) {
@@ -358,9 +360,26 @@ bool VideoRenderer_VMR7Renderless::Initialize(
 	}
 	pFilterConfig->SetRenderingMode(VMRMode_Renderless);
 	pFilterConfig->Release();
-	m_Renderer.QueryInterface(&m_SurfaceAllocatorNotify);
-	CreateDefaultAllocatorPresenter(hwndRender);
-	m_SurfaceAllocatorNotify->AdviseSurfaceAllocator(1234, this);
+	hr = m_Renderer.QueryInterface(&m_SurfaceAllocatorNotify);
+	if (FAILED(hr)) {
+		SetHRESULTError(hr, LIBISDB_STR("IVMRSurfaceAllocatorNotifyを取得できません。"));
+		return false;
+	}
+	// 以降の IVMRSurfaceAllocator 等の呼び出しはデフォルトのアロケータに転送するため必須
+	hr = CreateDefaultAllocatorPresenter(hwndRender);
+	if (FAILED(hr)) {
+		m_SurfaceAllocatorNotify.Release();
+		SetHRESULTError(hr, LIBISDB_STR("VMRのデフォルトアロケータを作成できません。"));
+		return false;
+	}
+	hr = m_SurfaceAllocatorNotify->AdviseSurfaceAllocator(1234, this);
+	if (FAILED(hr)) {
+		m_ImagePresenter.Release();
+		m_SurfaceAllocator.Release();
+		m_SurfaceAllocatorNotify.Release();
+		SetHRESULTError(hr, LIBISDB_STR("VMRにアロケータを設定できません。"));
+		return false;
+	}
 
 	IFilterGraph2 *pFilterGraph2;
 	hr = pGraphBuilder->QueryInterface(IID_PPV_ARGS(&pFilterGraph2));
@@ -379,6 +398,8 @@ bool VideoRenderer_VMR7Renderless::Initialize(
 	m_hwndRender = hwndRender;
 
 	ResetError();
+
+	GraphGuard.Dismiss();
 
 	return true;
 }

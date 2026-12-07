@@ -202,6 +202,9 @@ void Thread::Stop()
 {
 	if (m_Future.valid()) {
 		m_Future.wait();
+		// Release the shared state so that IsStarted() returns false and the
+		// thread can be started again (like m_hThread = nullptr on Windows)
+		m_Future = std::future<void>();
 	}
 }
 

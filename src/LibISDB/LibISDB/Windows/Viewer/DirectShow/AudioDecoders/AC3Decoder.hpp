@@ -64,6 +64,15 @@ namespace LibISDB::DirectShow
 	// AC3Decoder
 		static void GetVersion(std::string *pVersion);
 
+		/**
+		 @brief  a52 の出力チャンネルを 6ch バッファ (LFE, L, C, R, LS, RS) のどこに置くかを求める
+
+		 @param[in]  Flags a52_frame() が返した出力構成 (A52_* | A52_LFE)
+		 @param[out] pMap  a52 の出力順に、各チャンネルの格納先 (0-5) が入る。6 要素必要
+		 @return a52 の出力チャンネル数。非対応の構成なら 0
+		*/
+		static int GetA52OutputChannelMap(int Flags, int *pMap);
+
 	private:
 		bool OpenDecoder();
 		void CloseDecoder();

@@ -57,7 +57,7 @@ namespace LibISDB::DirectShow
 #ifndef MPEG2PARSERFILTER_INPLACE
 	// CTransformFilter
 		HRESULT CheckInputType(const CMediaType *mtIn) override;
-		HRESULT CheckTransform(const CMediaType *mtIn, const CMediaType *mtOut override);
+		HRESULT CheckTransform(const CMediaType *mtIn, const CMediaType *mtOut) override;
 		HRESULT DecideBufferSize(IMemAllocator *pAllocator, ALLOCATOR_PROPERTIES *pprop) override;
 		HRESULT GetMediaType(int iPosition, CMediaType *pMediaType) override;
 #else

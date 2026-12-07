@@ -33,6 +33,7 @@
 
 #include "AACDecoder.hpp"
 #include "../../../../MediaParsers/ADTSParser.hpp"
+#include <vector>
 
 
 typedef struct AAC_DECODER_INSTANCE *HANDLE_AACDECODER;
@@ -59,6 +60,16 @@ namespace LibISDB::DirectShow
 
 	// AACDecoder_FDK
 		static void GetVersion(std::string *pVersion);
+		/**
+		 @brief  3〜5ch の出力を GetChannelMap(6) の 6ch 配置に並べ替える
+
+		 @param[in] pTypes   各チャンネルの種類 (FDK の AUDIO_CHANNEL_TYPE の値)
+		 @param[in] pIndices 同じ種類のチャンネルの中での番号 (CStreamInfo::pChannelIndices)
+		 @return 並べ替えられない構成なら false
+		*/
+		static bool ExpandTo6Channels(
+			const int16_t *pSrc, int Channels, const int *pTypes, const uint8_t *pIndices,
+			size_t Samples, int16_t *pDst);
 
 	private:
 		bool OpenDecoder() override;
@@ -72,6 +83,8 @@ namespace LibISDB::DirectShow
 		HANDLE_AACDECODER m_hDecoder;
 		uint8_t m_LastChannelConfig;
 		DataBuffer m_PCMBuffer;
+		/** 3〜5ch の出力を 6ch に並べ替えたバッファ */
+		std::vector<int16_t> m_ExpandBuffer;
 	};
 
 } // namespace LibISDB::DirectShow

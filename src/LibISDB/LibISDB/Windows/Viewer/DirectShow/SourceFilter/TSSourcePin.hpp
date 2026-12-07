@@ -93,6 +93,8 @@ namespace LibISDB::DirectShow
 		DWORD m_InputWait;
 		bool m_InputTimeout;
 		std::atomic<bool> m_NewSegment;
+		/** 次に送るサンプルに Discontinuity を付けるか (ストリーミングスレッドのみ使用) */
+		bool m_PendingDiscontinuity;
 	};
 
 } // namespace LibISDB::DirectShow

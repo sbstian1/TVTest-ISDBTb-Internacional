@@ -139,10 +139,12 @@ bool DataStreamer::InputData(const uint8_t *pData, size_t DataSize)
 		Result = m_InputBuffer->PushBack(pData, DataSize) == DataSize;
 	} else if (m_OutputCacheBuffer.GetBufferSize() > 0) {
 		Result = OutputDataWithCache(pData, DataSize);
-	} else if (IsOutputValid()) {
-		Result = OutputData(pData, DataSize) == DataSize;
 	} else {
-		return false;
+		BlockLock OutputLock(m_OutputLock);
+
+		if (!IsOutputValid())
+			return false;
+		Result = OutputData(pData, DataSize) == DataSize;
 	}
 
 	m_Statistics.InputBytes += DataSize;
@@ -166,6 +168,8 @@ void DataStreamer::ClearBuffer()
 
 	if (m_InputBuffer)
 		m_InputBuffer->Clear();
+
+	BlockLock OutputLock(m_OutputLock);
 
 	ClearOutput();
 }
@@ -283,7 +287,9 @@ bool DataStreamer::SetInputStartPos(StreamBuffer::PosType Pos)
 
 bool DataStreamer::AllocateOutputCacheBuffer(size_t Size)
 {
+	// キャッシュへの読み込みは m_Lock 下、書き出しは m_OutputLock 下で行われる
 	BlockLock Lock(m_Lock);
+	BlockLock OutputLock(m_OutputLock);
 
 	return m_OutputCacheBuffer.AllocateBuffer(Size) >= Size;
 }
@@ -295,6 +301,7 @@ bool DataStreamer::GetStatistics(Statistics *pStats) const
 		return false;
 
 	BlockLock Lock(m_Lock);
+	BlockLock OutputLock(m_OutputLock);
 
 	*pStats = m_Statistics;
 
@@ -337,6 +344,10 @@ bool DataStreamer::FillOutputCache()
 
 bool DataStreamer::OutputCachedData()
 {
+	// ストリーミングスレッドからは m_Lock の外で呼ばれるため、
+	// 出力先の変更 (派生クラス) とはこのロックで排他する
+	BlockLock OutputLock(m_OutputLock);
+
 	size_t BufferUsed = m_OutputCacheBuffer.GetSize();
 	if (BufferUsed == 0)
 		return true;
@@ -374,16 +385,20 @@ bool DataStreamer::OutputDataWithCache(const uint8_t *pData, size_t DataSize)
 	while (Remain > 0) {
 		if (BufferUsed < BufferSize) {
 			const size_t CopySize = std::min(BufferSize - BufferUsed, Remain);
-			std::memcpy(m_OutputCacheBuffer.GetBuffer(), pData + (DataSize - Remain), CopySize);
+			// Append after the data already in the cache
+			std::memcpy(m_OutputCacheBuffer.GetBuffer() + BufferUsed, pData + (DataSize - Remain), CopySize);
 			BufferUsed += CopySize;
+			Remain -= CopySize;
 			m_OutputCacheBuffer.SetSize(BufferUsed);
 			if (BufferUsed < BufferSize)
 				break;
-			Remain -= CopySize;
 		}
 
 		if (!OutputCachedData())
 			return false;
+
+		// The cache has been written out; continue from what remains in it
+		BufferUsed = m_OutputCacheBuffer.GetSize();
 	}
 
 	return true;
@@ -405,10 +420,17 @@ bool DataStreamer::ProcessStream()
 		if (OutputCachedData()) {
 			Result = true;
 		} else {
-			if ((m_Statistics.OutputErrorCount > 0) && !m_OutputErrorNotified) {
-				m_OutputErrorNotified = true;
-				m_EventListenerList.CallEventListener(&DataStreamer::EventListener::OnOutputError, this);
+			bool Notify = false;
+			{
+				BlockLock OutputLock(m_OutputLock);
+				if ((m_Statistics.OutputErrorCount > 0) && !m_OutputErrorNotified) {
+					m_OutputErrorNotified = true;
+					Notify = true;
+				}
 			}
+			// リスナーはロックの外で呼ぶ
+			if (Notify)
+				m_EventListenerList.CallEventListener(&DataStreamer::EventListener::OnOutputError, this);
 		}
 	}
 

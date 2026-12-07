@@ -51,10 +51,12 @@ TSSourcePin::TSSourcePin(HRESULT *phr, TSSourceFilter *pFilter)
 	, m_InputWait(0)
 	, m_InputTimeout(false)
 	, m_NewSegment(true)
+	, m_PendingDiscontinuity(false)
 {
 	LIBISDB_TRACE(LIBISDB_STR("TSSourcePin::TSSourcePin() {}\n"), static_cast<void *>(this));
 
-	*phr = S_OK;
+	// 基底クラスが *phr に設定したエラーを上書きしないよう、ここでは何もしない
+	// (成功時の S_OK は呼び出し元の TSSourceFilter が設定する)
 }
 
 
@@ -314,11 +316,10 @@ bool TSSourcePin::ProcessStream()
 	}
 
 	if (m_SrcStream.IsDataAvailable()) {
-		bool Discontinuity = false;
-
 		if (m_NewSegment.exchange(false, std::memory_order_acq_rel)) {
 			DeliverNewSegment(0, std::numeric_limits<REFERENCE_TIME>::max(), 1.0);
-			Discontinuity = true;
+			// サンプルを送れなかった場合も次のサンプルに引き継ぐ
+			m_PendingDiscontinuity = true;
 		}
 
 		IMediaSample *pSample = nullptr;
@@ -330,11 +331,13 @@ bool TSSourcePin::ProcessStream()
 				const size_t Size = m_SrcStream.GetData(pSampleData, SAMPLE_PACKETS);
 				if (Size != 0) {
 					pSample->SetActualDataLength(static_cast<long>(Size * TS_PACKET_SIZE));
-					pSample->SetDiscontinuity(Discontinuity);
+					pSample->SetDiscontinuity(m_PendingDiscontinuity);
 					Deliver(pSample);
+					m_PendingDiscontinuity = false;
 				}
-				pSample->Release();
 			}
+			// GetPointer() が失敗した場合も解放しないとアロケータのサンプルが尽きる
+			pSample->Release();
 		}
 
 		return true;

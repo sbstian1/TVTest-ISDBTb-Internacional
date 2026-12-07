@@ -70,15 +70,17 @@ bool H265AccessUnit::ParseHeader()
 		// nuh_layer_id u(6)
 		// nuh_temporal_id_plus1 u(3)
 		Pos += 2;
-		size_t NALUnitSize = NextPos - 3 - Pos;
-
-		NALUnitSize = EBSPToRBSP(&m_pData[Pos], NALUnitSize);
-		if (NALUnitSize == static_cast<size_t>(-1))
-			break;
+		const size_t NALUnitSize = NextPos - 3 - Pos;
 
 		if (NALUnitType == 0x21) {
 			// Sequence parameter set
-			BitstreamReader Bitstream(&m_pData[Pos], NALUnitSize);
+			// Convert a copy to RBSP so that the access unit data is left unchanged
+			m_RBSPBuffer.assign(&m_pData[Pos], &m_pData[Pos] + NALUnitSize);
+			const size_t RBSPSize = EBSPToRBSP(m_RBSPBuffer.data(), m_RBSPBuffer.size());
+			if (RBSPSize == static_cast<size_t>(-1))
+				break;
+
+			BitstreamReader Bitstream(m_RBSPBuffer.data(), RBSPSize);
 
 			m_Header.SPS.SPSVideoParameterSetID = static_cast<uint8_t>(Bitstream.GetBits(4));
 			m_Header.SPS.SPSMaxSubLayersMinus1 = static_cast<uint8_t>(Bitstream.GetBits(3));
@@ -184,8 +186,14 @@ bool H265AccessUnit::ParseHeader()
 				m_Header.SPS.PCMLoopFilterDisabledFlag = Bitstream.GetFlag();
 			}
 			m_Header.SPS.NumShortTermRefPicSets = Bitstream.GetUE_V();
+			// num_negative_pics / num_positive_pics are bounded by the DPB size (at most 16).
+			// They come straight from ue(v) (up to INT_MAX), so reject larger values
+			// instead of looping billions of times.
+			constexpr int MaxDPBPictures = 16;
 			int NumPics = 0;
 			for (int i = 0; i < m_Header.SPS.NumShortTermRefPicSets; i++) {
+				if (Bitstream.IsOverrun())
+					return false;
 				// short_term_ref_pic_set
 				bool InterRefPicSetPredictionFlag = false;
 				if (i != 0)
@@ -208,6 +216,9 @@ bool H265AccessUnit::ParseHeader()
 				} else {
 					const int NumNegativePics = Bitstream.GetUE_V();
 					const int NumPositivePics = Bitstream.GetUE_V();
+					if ((NumNegativePics < 0) || (NumNegativePics > MaxDPBPictures)
+							|| (NumPositivePics < 0) || (NumPositivePics > MaxDPBPictures - NumNegativePics))
+						return false;
 					NumPics = NumNegativePics + NumPositivePics;
 					for (int j = 0; j < NumNegativePics; j++) {
 						Bitstream.GetUE_V(); // delta_poc_s0_minus1
@@ -297,6 +308,10 @@ bool H265AccessUnit::ParseHeader()
 				}
 #endif
 			}
+
+			// GetUE_V()/GetSE_V() のエラー値は有効な値と区別できないため、まとめて確認する
+			if (Bitstream.IsOverrun())
+				return false;
 
 			m_FoundSPS = true;
 		} else if (NALUnitType == 0x23) {

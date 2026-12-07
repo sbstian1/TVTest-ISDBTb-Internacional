@@ -168,7 +168,7 @@ HRESULT MPEG2ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 	CAutoLock Lock(&m_ParserLock);
 
 	// シーケンスを取得
-	m_MPEG2Parser.StoreEs(pInData, InDataSize);
+	m_MPEG2Parser.StoreES(pInData, InDataSize);
 
 	if (m_pStreamCallback)
 		m_pStreamCallback->OnStream(MAKEFOURCC('m','p','2','v'), pInData, InDataSize);

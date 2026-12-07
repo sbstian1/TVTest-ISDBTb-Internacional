@@ -159,6 +159,9 @@ HRESULT EVRScheduler::StopScheduler()
 
 	m_ScheduledSamples.Clear();
 
+	// スケジューラスレッドは終了しているので、クロックを解放する
+	m_Clock.Release();
+
 	return S_OK;
 }
 

@@ -44,6 +44,7 @@ namespace LibISDB
 			GetPluginFunction,
 			CreateCtrl,
 			StartSave,
+			AddTSBuff,
 		};
 
 		struct ErrorCategory : public std::error_category {
@@ -79,6 +80,8 @@ namespace LibISDB
 		typedef BOOL (WINAPI *StopSave)(DWORD id);
 		typedef BOOL (WINAPI *GetSaveFilePath)(DWORD id, WCHAR *filePath, DWORD *filePathSize);
 		typedef BOOL (WINAPI *AddTSBuff)(DWORD id, BYTE *data, DWORD size, DWORD *writeSize);
+
+		bool QuerySaveFilePath(std::wstring *pPath) const;
 
 		static ErrorCategory m_ErrorCategory;
 

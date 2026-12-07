@@ -31,6 +31,7 @@
 #include "../Base/ObjectBase.hpp"
 #include "../Base/DataStream.hpp"
 #include "../Utilities/Lock.hpp"
+#include <functional>
 
 
 namespace LibISDB
@@ -75,6 +76,8 @@ namespace LibISDB
 		virtual void SetActivePCRPID(uint16_t PID, bool ServiceChanged) {}
 
 	protected:
+		static void CallAfterOutput(std::function<void()> &&Func);
+
 		bool OutputData(DataStream *pData, int OutputIndex = 0);
 		bool OutputData(DataBuffer *pData, int OutputIndex = 0);
 		template<typename T> bool OutputData(T &Sequence, int OutputIndex = 0)

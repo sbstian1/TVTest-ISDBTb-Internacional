@@ -366,6 +366,33 @@ namespace LibISDB
 		void AudioComponentDescToAudioInfo(const AudioComponentDescriptor *pAudioDesc, ReturnArg<EventAudioInfo> Info) const;
 #endif
 
+		/** 保留中のリスナ通知の種類 */
+		enum class PendingEventType : uint8_t {
+			PATUpdated,
+			PMTUpdated,
+			SDTUpdated,
+			NITUpdated,
+			BITUpdated,
+			EITUpdated,
+			CATUpdated,
+			TOTUpdated,
+		};
+
+		/** 保留中のリスナ通知 */
+		struct PendingEvent {
+			PendingEventType Type;
+			uint16_t ServiceID;
+		};
+
+		typedef std::vector<PendingEvent> PendingEventList;
+
+		// テーブルのハンドラは m_FilterLock を保持した状態で呼ばれるため、
+		// リスナへの通知はここで溜めておき、ReceiveData() でロックを解放した後、
+		// 上流のフィルタの OutputData() も全て戻ってから CallAfterOutput() で送る
+		// (リスナ側のロックとの順序逆転によるデッドロックを避けるため)
+		void QueuePendingEvent(PendingEventType Type, uint16_t ServiceID = SERVICE_ID_INVALID);
+		void SendPendingEvents(const PendingEventList &List);
+
 		void GetSDTServiceInfo(ServiceInfo *pServiceInfo, const SDTTable *pSDTTable, int SDTIndex);
 		void UpdateSDTServiceList(const SDTTable *pSDTTable, ReturnArg<SDTServiceList> List);
 		void UpdateSDTStreamMap(const SDTTable *pSDTTable, SDTStreamMap *pStreamMap);
@@ -396,7 +423,6 @@ namespace LibISDB
 		bool m_NITUpdated;
 #ifdef LIBISDB_ANALYZER_FILTER_EIT_SUPPORT
 		bool m_EITUpdated;
-		bool m_SendEITUpdatedEvent;
 #endif
 
 		ServiceList m_ServiceList;
@@ -407,6 +433,7 @@ namespace LibISDB
 		EMMPIDList m_EMMPIDList;
 
 		EventListenerList<EventListener> m_EventListenerList;
+		PendingEventList m_PendingEventList;
 
 		mutable ARIBStringDecoder m_StringDecoder;
 

@@ -55,8 +55,8 @@ void AnalyzerFilter::Reset()
 	m_NITUpdated = false;
 #ifdef LIBISDB_ANALYZER_FILTER_EIT_SUPPORT
 	m_EITUpdated = false;
-	m_SendEITUpdatedEvent = false;
 #endif
+	m_PendingEventList.clear();
 
 	m_TOTInterpolation.PCRPID = PID_INVALID;
 
@@ -92,6 +92,8 @@ void AnalyzerFilter::Reset()
 
 bool AnalyzerFilter::ReceiveData(DataStream *pData)
 {
+	PendingEventList EventList;
+
 	{
 		BlockLock Lock(m_FilterLock);
 
@@ -99,17 +101,61 @@ bool AnalyzerFilter::ReceiveData(DataStream *pData)
 			m_PIDMapManager.StorePacketStream(pData);
 
 		OutputData(pData);
+
+		if (!m_PendingEventList.empty())
+			EventList.swap(m_PendingEventList);
 	}
 
-#ifdef LIBISDB_ANALYZER_FILTER_EIT_SUPPORT
-	// 保留されていたEIT更新イベントを通知する
-	if (m_SendEITUpdatedEvent) {
-		m_SendEITUpdatedEvent = false;
-		m_EventListenerList.CallEventListener(&EventListener::OnEITUpdated, this);
+	// 保留されていたイベントを発生順に通知する
+	// (上流のフィルタのロックも解放された後に通知されるように、
+	//  ストリーミングスレッドの OutputData() が全て戻るまで遅延させる)
+	if (!EventList.empty()) {
+		CallAfterOutput(
+			[this, List = std::move(EventList)]() {
+				SendPendingEvents(List);
+			});
 	}
-#endif
 
 	return true;
+}
+
+
+void AnalyzerFilter::QueuePendingEvent(PendingEventType Type, uint16_t ServiceID)
+{
+	m_PendingEventList.push_back(PendingEvent{Type, ServiceID});
+}
+
+
+void AnalyzerFilter::SendPendingEvents(const PendingEventList &List)
+{
+	for (const PendingEvent &Event : List) {
+		switch (Event.Type) {
+		case PendingEventType::PATUpdated:
+			m_EventListenerList.CallEventListener(&EventListener::OnPATUpdated, this);
+			break;
+		case PendingEventType::PMTUpdated:
+			m_EventListenerList.CallEventListener(&EventListener::OnPMTUpdated, this, Event.ServiceID);
+			break;
+		case PendingEventType::SDTUpdated:
+			m_EventListenerList.CallEventListener(&EventListener::OnSDTUpdated, this);
+			break;
+		case PendingEventType::NITUpdated:
+			m_EventListenerList.CallEventListener(&EventListener::OnNITUpdated, this);
+			break;
+		case PendingEventType::BITUpdated:
+			m_EventListenerList.CallEventListener(&EventListener::OnBITUpdated, this);
+			break;
+		case PendingEventType::EITUpdated:
+			m_EventListenerList.CallEventListener(&EventListener::OnEITUpdated, this);
+			break;
+		case PendingEventType::CATUpdated:
+			m_EventListenerList.CallEventListener(&EventListener::OnCATUpdated, this);
+			break;
+		case PendingEventType::TOTUpdated:
+			m_EventListenerList.CallEventListener(&EventListener::OnTOTUpdated, this);
+			break;
+		}
+	}
 }
 
 
@@ -1951,17 +1997,15 @@ void AnalyzerFilter::OnPATSection(const PSITableBase *pTable, const PSISection *
 	}
 #endif
 
+	QueuePendingEvent(PendingEventType::PATUpdated);
+
 #ifdef LIBISDB_ANALYZER_FILTER_EIT_SUPPORT
 	// PAT が来る前に EIT が来ていた場合ここで通知する
 	if (!m_PATUpdated && m_EITUpdated)
-		m_SendEITUpdatedEvent = true;
+		QueuePendingEvent(PendingEventType::EITUpdated);
 #endif
 
 	m_PATUpdated = true;
-
-	m_FilterLock.Unlock();
-	m_EventListenerList.CallEventListener(&EventListener::OnPATUpdated, this);
-	m_FilterLock.Lock();
 }
 
 
@@ -2171,9 +2215,7 @@ void AnalyzerFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *
 	}
 #endif
 
-	m_FilterLock.Unlock();
-	m_EventListenerList.CallEventListener(&EventListener::OnPMTUpdated, this, ServiceID);
-	m_FilterLock.Lock();
+	QueuePendingEvent(PendingEventType::PMTUpdated, ServiceID);
 }
 
 
@@ -2278,9 +2320,7 @@ void AnalyzerFilter::OnSDTSection(const PSITableBase *pTable, const PSISection *
 
 		m_SDTUpdated = true;
 
-		m_FilterLock.Unlock();
-		m_EventListenerList.CallEventListener(&EventListener::OnSDTUpdated, this);
-		m_FilterLock.Lock();
+		QueuePendingEvent(PendingEventType::SDTUpdated);
 	} else if (TableID == SDTTable::TABLE_ID_OTHER) {
 		// 他のTSのSDT
 		const SDTOtherTable *pSDTOtherTable = pTableSet->GetOtherSDTTable();
@@ -2414,9 +2454,7 @@ void AnalyzerFilter::OnNITSection(const PSITableBase *pTable, const PSISection *
 
 	m_NITUpdated = true;
 
-	m_FilterLock.Unlock();
-	m_EventListenerList.CallEventListener(&EventListener::OnNITUpdated, this);
-	m_FilterLock.Lock();
+	QueuePendingEvent(PendingEventType::NITUpdated);
 }
 
 
@@ -2425,9 +2463,7 @@ void AnalyzerFilter::OnBITSection(const PSITableBase *pTable, const PSISection *
 	// BIT が更新された
 	LIBISDB_TRACE(LIBISDB_STR("AnalyzerFilter::OnBITSection()\n"));
 
-	m_FilterLock.Unlock();
-	m_EventListenerList.CallEventListener(&EventListener::OnBITUpdated, this);
-	m_FilterLock.Lock();
+	QueuePendingEvent(PendingEventType::BITUpdated);
 }
 
 
@@ -2441,11 +2477,8 @@ void AnalyzerFilter::OnEITSection(const PSITableBase *pTable, const PSISection *
 
 	// 通知イベント設定
 	// (PATがまだ来ていない場合は番組情報の取得関数が失敗するため保留にする)
-	if (m_PATUpdated) {
-		m_FilterLock.Unlock();
-		m_EventListenerList.CallEventListener(&EventListener::OnEITUpdated, this);
-		m_FilterLock.Lock();
-	}
+	if (m_PATUpdated)
+		QueuePendingEvent(PendingEventType::EITUpdated);
 }
 #endif
 
@@ -2468,9 +2501,7 @@ void AnalyzerFilter::OnCATSection(const PSITableBase *pTable, const PSISection *
 				m_EMMPIDList.push_back(pCADesc->GetCAPID());
 		});
 
-	m_FilterLock.Unlock();
-	m_EventListenerList.CallEventListener(&EventListener::OnCATUpdated, this);
-	m_FilterLock.Lock();
+	QueuePendingEvent(PendingEventType::CATUpdated);
 }
 
 
@@ -2513,9 +2544,7 @@ void AnalyzerFilter::OnTOTSection(const PSITableBase *pTable, const PSISection *
 
 	m_TOTInterpolation.PCRPID = PCRPID;
 
-	m_FilterLock.Unlock();
-	m_EventListenerList.CallEventListener(&EventListener::OnTOTUpdated, this);
-	m_FilterLock.Lock();
+	QueuePendingEvent(PendingEventType::TOTUpdated);
 }
 
 

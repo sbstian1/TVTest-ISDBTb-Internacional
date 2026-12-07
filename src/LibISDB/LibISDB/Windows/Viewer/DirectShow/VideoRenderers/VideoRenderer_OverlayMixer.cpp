@@ -59,6 +59,8 @@ bool VideoRenderer_OverlayMixer::Initialize(
 		return false;
 	}
 
+	RendererGraphGuard GraphGuard(pGraphBuilder, m_Renderer.Get());
+
 	hr = ::CoCreateInstance(
 		CLSID_CaptureGraphBuilder2, nullptr, CLSCTX_INPROC_SERVER,
 		IID_PPV_ARGS(m_CaptureGraphBuilder2.GetPP()));
@@ -89,6 +91,8 @@ bool VideoRenderer_OverlayMixer::Initialize(
 	}
 
 	ResetError();
+
+	GraphGuard.Dismiss();
 
 	return true;
 }
