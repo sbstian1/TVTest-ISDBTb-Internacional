@@ -587,7 +587,7 @@ void CDriverOptions::InitDlgItem(int Driver)
 			m_hDlg, IDC_DRIVEROPTIONS_FIRSTCHANNELSETDELAY_SPIN,
 			0, LibISDB::BonDriverSourceFilter::FIRST_CHANNEL_SET_DELAY_MAX);
 		TCHAR szText[64];
-		StringFormat(szText, TEXT("ms (0～{})"), LibISDB::BonDriverSourceFilter::FIRST_CHANNEL_SET_DELAY_MAX);
+		StringFormat(szText, TEXT("ms (0~{})"), LibISDB::BonDriverSourceFilter::FIRST_CHANNEL_SET_DELAY_MAX);
 		::SetDlgItemText(m_hDlg, IDC_DRIVEROPTIONS_FIRSTCHANNELSETDELAY_UNIT, szText);
 
 		::SetDlgItemInt(
@@ -596,7 +596,7 @@ void CDriverOptions::InitDlgItem(int Driver)
 		DlgUpDown_SetRange(
 			m_hDlg, IDC_DRIVEROPTIONS_MINCHANNELCHANGEINTERVAL_SPIN,
 			0, LibISDB::BonDriverSourceFilter::CHANNEL_CHANGE_INTERVAL_MAX);
-		StringFormat(szText, TEXT("ms (0～{})"), LibISDB::BonDriverSourceFilter::CHANNEL_CHANGE_INTERVAL_MAX);
+		StringFormat(szText, TEXT("ms (0~{})"), LibISDB::BonDriverSourceFilter::CHANNEL_CHANGE_INTERVAL_MAX);
 		::SetDlgItemText(m_hDlg, IDC_DRIVEROPTIONS_MINCHANNELCHANGEINTERVAL_UNIT, szText);
 
 		::SetDlgItemInt(
@@ -606,7 +606,7 @@ void CDriverOptions::InitDlgItem(int Driver)
 			m_hDlg, IDC_DRIVEROPTIONS_REQUESTTIMEOUT_SPIN,
 			LibISDB::BonDriverSourceFilter::REQUEST_TIMEOUT_MIN, LibISDB::BonDriverSourceFilter::REQUEST_TIMEOUT_MAX);
 		StringFormat(
-			szText, TEXT("ms ({}～{})"),
+			szText, TEXT("ms ({}~{})"),
 			LibISDB::BonDriverSourceFilter::REQUEST_TIMEOUT_MIN, LibISDB::BonDriverSourceFilter::REQUEST_TIMEOUT_MAX);
 		::SetDlgItemText(m_hDlg, IDC_DRIVEROPTIONS_REQUESTTIMEOUT_UNIT, szText);
 	} else {
