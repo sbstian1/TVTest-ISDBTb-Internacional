@@ -946,7 +946,8 @@ LRESULT CStatusOptions::CItemListSubclass::OnMessage(
 
 	case WM_RBUTTONDOWN:
 		if (GetCapture() == hwnd) {
-			ReleaseCapture();
+			// ReleaseCapture の中で WM_CAPTURECHANGED が送られ、そこで移動が確定するため、
+			// 先に挿入位置を解除してドラッグを取り消す
 			if (m_pStatusOptions->m_DragTimerID != 0) {
 				KillTimer(hwnd, m_pStatusOptions->m_DragTimerID);
 				m_pStatusOptions->m_DragTimerID = 0;
@@ -955,6 +956,7 @@ LRESULT CStatusOptions::CItemListSubclass::OnMessage(
 				m_pStatusOptions->DrawInsertMark(hwnd, m_pStatusOptions->m_DropInsertPos);
 				m_pStatusOptions->m_DropInsertPos = -1;
 			}
+			ReleaseCapture();
 		}
 		return 0;
 

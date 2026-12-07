@@ -1450,7 +1450,10 @@ ProgramGuide::CServiceInfo * CProgramGuide::MakeServiceInfo(
 	if (!m_pChannelProvider->GetBonDriverFileName(GroupIndex, ChannelIndex, szBonDriver, lengthof(szBonDriver)))
 		szBonDriver[0] = _T('\0');
 
-	if (pService != nullptr)
+	// 既存のサービスはリストが所有しているので、ここでは削除しない
+	const bool fExistingService = pService != nullptr;
+
+	if (fExistingService)
 		pService->ClearEvents();
 
 	m_pEPGDatabase->EnumEventsSortedByTime(
@@ -1468,7 +1471,7 @@ ProgramGuide::CServiceInfo * CProgramGuide::MakeServiceInfo(
 		if (m_fExcludeNoEventServices)
 			return nullptr;
 		pService = new ProgramGuide::CServiceInfo(*pChannelInfo, szBonDriver, ChannelIndex);
-	} else {
+	} else if (!fExistingService) {
 		if (m_fExcludeCommonEventOnlyServices) {
 			const int NumEvents = pService->NumEvents();
 			int i;
@@ -5109,7 +5112,7 @@ CProgramGuide::CFrame::~CFrame()
 CProgramGuide::CProgramCustomizer::~CProgramCustomizer()
 {
 	if (m_pProgramGuide != nullptr)
-		m_pProgramGuide->SetEventHandler(nullptr);
+		m_pProgramGuide->SetProgramCustomizer(nullptr);
 }
 
 
@@ -6881,7 +6884,8 @@ void CTimeToolbar::OnCustomDraw(NMTBCUSTOMDRAW *pnmtb, HDC hdc)
 		}
 	} else {
 		Hour = LOWORD(pnmtb->nmcd.lItemlParam);
-		Style = m_TimeButtonTheme.TimeStyle[Hour / 3];
+		// カスタム時刻では 24 時以降(25時など)も指定できる
+		Style = m_TimeButtonTheme.TimeStyle[Hour % 24 / 3];
 		if (Style.Back.Fill.Type == Theme::FillType::Gradient)
 			Style.Back.Fill.Gradient.Rotate(Theme::GradientStyle::RotateType::Right);
 		Style.Back.Border.Type =

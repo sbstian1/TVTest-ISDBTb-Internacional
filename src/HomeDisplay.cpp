@@ -1143,7 +1143,7 @@ void CFeaturedEventsCategory::SortItems(CFeaturedEventsSettings::SortType SortTy
 					Channel1 = ChannelInfo1.GetServiceID();
 				int Channel2 = ChannelInfo2.GetChannelNo();
 				if (Channel2 <= 0)
-					Channel2 = ChannelInfo1.GetServiceID();
+					Channel2 = ChannelInfo2.GetServiceID();
 				Cmp = Channel1 - Channel2;
 				if (Cmp == 0)
 					Cmp = ChannelInfo1.GetSubChannelNo() - ChannelInfo2.GetSubChannelNo();

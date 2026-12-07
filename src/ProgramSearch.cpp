@@ -732,9 +732,10 @@ bool CEventSearcher::MatchKeyword(const LibISDB::EventInfo *pEventInfo, LPCTSTR 
 		} else {
 			Delimiter = ' ';
 		}
-		int i;
-		for (i = 0; *p != Delimiter && *p != '|' && *p != '\0'; i++) {
-			szWord[i] = *p++;
+		int i = 0;
+		for (; *p != Delimiter && *p != '|' && *p != '\0'; p++) {
+			if (i < lengthof(szWord))
+				szWord[i++] = *p;
 		}
 		if (*p == Delimiter)
 			p++;
@@ -1675,6 +1676,12 @@ INT_PTR CEventSearchSettingsDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam,
 
 void CEventSearchSettingsDialog::GetGenreSettings(CEventSearchSettings *pSettings) const
 {
+	// 既存の設定に上書きされる場合があるので、先にジャンルの指定を消しておく
+	pSettings->fGenre = false;
+	pSettings->Genre1 = 0x0000;
+	for (WORD &Genre2 : pSettings->Genre2)
+		Genre2 = 0x0000;
+
 	const HWND hwndGenre = ::GetDlgItem(m_hDlg, IDC_EVENTSEARCH_GENRE);
 	HTREEITEM hItem = TreeView_GetChild(hwndGenre, TVI_ROOT);
 	TVITEM tvi;
@@ -2489,6 +2496,13 @@ void CProgramSearchDialog::HighlightKeyword()
 
 				while (*q != _T('\0') && m_Searcher.GetRegExp().Match(q, &Range)) {
 					q += Range.Start;
+					if (Range.Length == 0) {
+						// 空文字列に一致した場合は進めないと無限ループになる
+						if (*q == _T('\0'))
+							break;
+						q++;
+						continue;
+					}
 					cr.cpMin = LineIndex + static_cast<LONG>(q - szText);
 					cr.cpMax = cr.cpMin + static_cast<LONG>(Range.Length);
 					::SendMessage(hwndInfo, EM_EXSETSEL, 0, reinterpret_cast<LPARAM>(&cr));
@@ -2513,9 +2527,11 @@ void CProgramSearchDialog::HighlightKeyword()
 					} else {
 						Delimiter = _T(' ');
 					}
-					int KeywordLength;
-					for (KeywordLength = 0; *p != Delimiter && *p != _T('|') && *p != _T('\0'); KeywordLength++)
-						szWord[KeywordLength] = *p++;
+					int KeywordLength = 0;
+					for (; *p != Delimiter && *p != _T('|') && *p != _T('\0'); p++) {
+						if (KeywordLength < lengthof(szWord))
+							szWord[KeywordLength++] = *p;
+					}
 					if (*p == Delimiter)
 						p++;
 					if (!fMinus && KeywordLength > 0) {

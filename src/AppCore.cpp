@@ -397,8 +397,10 @@ bool CAppCore::SetChannel(int Space, int Channel, int ServiceID/* = -1*/, bool f
 
 		LibISDB::BonDriverSourceFilter *pSourceFilter =
 			m_App.CoreEngine.GetFilter<LibISDB::BonDriverSourceFilter>();
-		if (pSourceFilter == nullptr)
+		if (pSourceFilter == nullptr) {
+			m_App.ChannelManager.SetCurrentChannel(OldSpace, OldChannel);
 			return false;
+		}
 
 		m_App.CoreEngine.SetServiceSelectInfo(&ServiceSel);
 
@@ -417,11 +419,15 @@ bool CAppCore::SetChannel(int Space, int Channel, int ServiceID/* = -1*/, bool f
 		if (ServiceID <= 0) {
 			if (pChInfo->GetServiceID() > 0)
 				ServiceID = pChInfo->GetServiceID();
-			else
+			else {
+				m_App.ChannelManager.SetCurrentChannel(OldSpace, OldChannel);
 				return false;
+			}
 		}
-		if (!SetServiceByID(ServiceID, fStrictService ? SetServiceFlag::StrictID : SetServiceFlag::None))
+		if (!SetServiceByID(ServiceID, fStrictService ? SetServiceFlag::StrictID : SetServiceFlag::None)) {
+			m_App.ChannelManager.SetCurrentChannel(OldSpace, OldChannel);
 			return false;
+		}
 	}
 
 	return true;
@@ -443,6 +449,28 @@ bool CAppCore::SetChannelByIndex(int Space, int Channel, int ServiceID)
 	}
 
 	return SetChannel(Space, ListChannel, ServiceID);
+}
+
+
+// チューニング空間を変更する
+bool CAppCore::SelectTuningSpace(int Space, bool fConfirmChannelChange)
+{
+	if (Space == m_App.ChannelManager.GetCurrentSpace())
+		return true;
+
+	const CChannelList *pChannelList = m_App.ChannelManager.GetChannelList(Space);
+	if (pChannelList == nullptr)
+		return false;
+
+	for (int i = 0; i < pChannelList->NumChannels(); i++) {
+		if (pChannelList->IsEnabled(i)) {
+			if (fConfirmChannelChange && !m_App.UICore.ConfirmChannelChange())
+				return false;
+			return SetChannel(Space, i);
+		}
+	}
+
+	return false;
 }
 
 
@@ -665,7 +693,7 @@ bool CAppCore::SetCommandLineChannel(const CCommandLineOptions *pCmdLine)
 			for (int Space = 0; Space < m_App.ChannelManager.NumSpaces(); Space++) {
 				const CChannelList *pChannelList = m_App.ChannelManager.GetChannelList(Space);
 				if (pChannelList != nullptr
-						|| (pCmdLine->m_TuningSpace < 0 || Space == pCmdLine->m_TuningSpace)) {
+						&& (pCmdLine->m_TuningSpace < 0 || Space == pCmdLine->m_TuningSpace)) {
 					const int Channel = pChannelList->Find(FindChannel, i == 0);
 					if (Channel >= 0) {
 						return SetChannel(Space, Channel, pCmdLine->m_ServiceID);
@@ -693,7 +721,8 @@ bool CAppCore::FollowChannelChange(WORD TransportStreamID, WORD ServiceID)
 			pChannelInfo = pChannelList->GetChannelInfo(Channel);
 			Space = m_App.ChannelManager.GetCurrentSpace();
 		}
-	} else {
+	}
+	if (pChannelInfo == nullptr) {
 		for (int i = 0; i < m_App.ChannelManager.NumSpaces(); i++) {
 			pChannelList = m_App.ChannelManager.GetChannelList(i);
 			if (pChannelList != nullptr) {
