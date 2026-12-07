@@ -42,14 +42,11 @@ VideoType GetVideoType(BYTE ComponentType)
 		case 0xD:
 		case 0xF:
 			return VideoType::SD;
+		case 0x9:
 		case 0xB:
 		case 0xC:
 		case 0xE:
 			return VideoType::HD;
-		case 0x9:
-			return VideoType::UHD4K;
-		case 0x8:
-			return VideoType::UHD8K;
 		}
 	}
 	return VideoType::Unknown;
@@ -916,22 +913,10 @@ unsigned int CEpgIcons::GetEventIcons(const LibISDB::EventInfo *pEventInfo)
 
 	if (!pEventInfo->VideoList.empty()) {
 		const EpgUtil::VideoType Video = EpgUtil::GetVideoType(pEventInfo->VideoList[0].ComponentType);
-		switch (Video) {
-		case EpgUtil::VideoType::HD:
+		if (Video == EpgUtil::VideoType::HD)
 			ShowIcons |= IconFlag(ICON_HD);
-			break;
-		case EpgUtil::VideoType::SD:
+		else if (Video == EpgUtil::VideoType::SD)
 			ShowIcons |= IconFlag(ICON_SD);
-			break;
-		case EpgUtil::VideoType::UHD4K:
-			ShowIcons |= IconFlag(ICON_4K);
-			break;
-		case EpgUtil::VideoType::UHD8K:
-			ShowIcons |= IconFlag(ICON_8K);
-			break;
-		default:
-			break;
-		}
 	}
 
 	if (!pEventInfo->AudioList.empty()) {
@@ -946,8 +931,6 @@ unsigned int CEpgIcons::GetEventIcons(const LibISDB::EventInfo *pEventInfo)
 		} else {
 			if (pAudioInfo->ComponentType == 0x09)
 				ShowIcons |= IconFlag(ICON_5_1CH);
-			else if (pAudioInfo->ComponentType == 0x11)
-				ShowIcons |= IconFlag(ICON_22_2CH);
 			if (pEventInfo->AudioList.size() >= 2
 					&& pEventInfo->AudioList[0].LanguageCode != 0
 					&& pEventInfo->AudioList[1].LanguageCode != 0) {
@@ -966,12 +949,6 @@ unsigned int CEpgIcons::GetEventIcons(const LibISDB::EventInfo *pEventInfo)
 		else
 			ShowIcons |= IconFlag(ICON_FREE);
 	}
-
-	// ARIB STD-B62 の HDR 外字は HD/SD のような component_descriptor の構造化情報を
-	// 持たないため、"[HDR]" のようなテキスト表記(dantto4k 等の変換ツールが出力する)
-	// で検出するしかない。
-	if (pEventInfo->EventName.find(L"[HDR]") != LibISDB::String::npos)
-		ShowIcons |= IconFlag(ICON_HDR);
 
 	return ShowIcons;
 }
