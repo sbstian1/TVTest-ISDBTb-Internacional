@@ -817,9 +817,15 @@ bool CCoreEngine::SetMinTimerResolution(bool fMin)
 			PowerThrottling.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
 			PowerThrottling.ControlMask = fMin ? ControlFlags : 0;
 			PowerThrottling.StateMask = 0;
-			pSetProcessInformation(
-				::GetCurrentProcess(), ProcessPowerThrottling,
-				&PowerThrottling, sizeof(PowerThrottling));
+			if (!pSetProcessInformation(
+					::GetCurrentProcess(), ProcessPowerThrottling,
+					&PowerThrottling, sizeof(PowerThrottling)) && fMin) {
+				// Fallback for Windows 10 where IGNORE_TIMER_RESOLUTION is unsupported
+				PowerThrottling.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+				pSetProcessInformation(
+					::GetCurrentProcess(), ProcessPowerThrottling,
+					&PowerThrottling, sizeof(PowerThrottling));
+			}
 		}
 	}
 	return true;
