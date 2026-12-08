@@ -803,6 +803,24 @@ bool CCoreEngine::SetMinTimerResolution(bool fMin)
 			m_TimerResolution = 0;
 			TRACE(TEXT("CCoreEngine::SetMinTimerResolution() Reset\n"));
 		}
+
+		// Prevent Windows 11 from ignoring timeBeginPeriod(1) and enabling EcoQoS
+		// power throttling when the window is in the background or occluded.
+		using SetProcessInformationFunc = BOOL (WINAPI *)(HANDLE, PROCESS_INFORMATION_CLASS, LPVOID, DWORD);
+		const auto pSetProcessInformation = reinterpret_cast<SetProcessInformationFunc>(
+			::GetProcAddress(::GetModuleHandle(TEXT("kernel32.dll")), "SetProcessInformation"));
+		if (pSetProcessInformation != nullptr) {
+			constexpr ULONG ControlFlags =
+				PROCESS_POWER_THROTTLING_EXECUTION_SPEED |
+				PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION;
+			PROCESS_POWER_THROTTLING_STATE PowerThrottling = {};
+			PowerThrottling.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+			PowerThrottling.ControlMask = fMin ? ControlFlags : 0;
+			PowerThrottling.StateMask = 0;
+			pSetProcessInformation(
+				::GetCurrentProcess(), ProcessPowerThrottling,
+				&PowerThrottling, sizeof(PowerThrottling));
+		}
 	}
 	return true;
 }

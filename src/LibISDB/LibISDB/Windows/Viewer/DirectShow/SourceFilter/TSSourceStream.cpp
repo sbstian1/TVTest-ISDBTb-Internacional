@@ -146,7 +146,89 @@ bool TSSourceStream::InputData(DataBuffer *pData)
 		}
 	}
 
-	AddData(pBytes);
+	if (!m_EnableSync || m_PacketPool.GetCapacity() == 0) {
+		AddData(pBytes);
+		return true;
+	}
+
+	if (m_SyncFor1Seg) {
+		long long AudioPTS = m_AudioPTS;
+		if (m_AudioPTSPrev >= 0) {
+			if (AudioPTS < m_AudioPTSPrev) {
+				LIBISDB_TRACE(LIBISDB_STR("Audio PTS wrap-around\n"));
+				AudioPTS += 0x200000000LL;
+			}
+			if (AudioPTS >= m_AudioPTSPrev + ERR_PTS_DIFF) {
+				LIBISDB_TRACE(
+					LIBISDB_STR("Reset Audio PTS : Adj={:X} Cur={:X} Prev={:X}\n"),
+					AudioPTS, m_AudioPTS, m_AudioPTSPrev);
+				AddPoolPackets();
+				ResetSync();
+				AudioPTS = -1;
+			}
+		}
+
+		if (bVideoPacket && m_VideoPTS >= 0) {
+			if (m_PacketPool.IsFull())
+				AddPoolPacket();
+			PacketPTSData *pPacketData = m_PacketPool.Push();
+			std::memcpy(pPacketData->Data, pBytes, TS_PACKET_SIZE);
+			pPacketData->PTS = m_VideoPTS;
+		} else {
+			AddData(pBytes);
+		}
+
+		while (!m_PacketPool.IsEmpty() && !m_PacketQueue.IsFull()) {
+			PacketPTSData *pPacketData = m_PacketPool.Front();
+			if (AudioPTS < 0
+					|| pPacketData->PTS <= AudioPTS + MAX_AUDIO_DELAY
+					|| pPacketData->PTS >= AudioPTS + ERR_PTS_DIFF) {
+				AddPacket(pPacketData);
+				m_PacketPool.Pop();
+			} else {
+				break;
+			}
+		}
+	} else {
+		long long VideoPTS = m_VideoPTS;
+		if (m_VideoPTSPrev >= 0 && std::llabs(VideoPTS - m_VideoPTSPrev) >= ERR_PTS_DIFF) {
+			if (VideoPTS < m_VideoPTSPrev) {
+				LIBISDB_TRACE(LIBISDB_STR("Video PTS wrap-around\n"));
+				VideoPTS += 0x200000000LL;
+			}
+			if (VideoPTS >= m_VideoPTSPrev + ERR_PTS_DIFF) {
+				LIBISDB_TRACE(
+					LIBISDB_STR("Reset Video PTS : Adj={:X} Cur={:X} Prev={:X}\n"),
+					VideoPTS, m_VideoPTS, m_VideoPTSPrev);
+				AddPoolPackets();
+				ResetSync();
+				VideoPTS = -1;
+			}
+		}
+
+		if (!bVideoPacket && m_AudioPTS >= 0) {
+			if (m_PacketPool.IsFull())
+				AddPoolPacket();
+			PacketPTSData *pPacketData = m_PacketPool.Push();
+			std::memcpy(pPacketData->Data, pBytes, TS_PACKET_SIZE);
+			pPacketData->PTS = m_AudioPTS;
+		} else {
+			AddData(pBytes);
+		}
+
+		while (!m_PacketPool.IsEmpty() && !m_PacketQueue.IsFull()) {
+			PacketPTSData *pPacketData = m_PacketPool.Front();
+			if (VideoPTS < 0
+					|| pPacketData->PTS + MIN_AUDIO_DELAY <= VideoPTS
+					|| pPacketData->PTS >= VideoPTS + ERR_PTS_DIFF) {
+				AddPacket(pPacketData);
+				m_PacketPool.Pop();
+			} else {
+				break;
+			}
+		}
+	}
+
 	return true;
 }
 

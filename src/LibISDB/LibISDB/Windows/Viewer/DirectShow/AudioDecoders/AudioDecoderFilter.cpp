@@ -359,16 +359,14 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 		hr = pIn->GetTime(&rtStart, &rtEnd);
 		if (FAILED(hr))
 			rtStart = -1;
+		const bool fHasTime = ((hr == S_OK) || (hr == VFW_S_NO_STOP_TIME)) && (rtStart >= 0);
 		if (pIn->IsDiscontinuity() == S_OK) {
 			m_Discontinuity = true;
-		}
-		if (((hr == S_OK) || (hr == VFW_S_NO_STOP_TIME)) && (rtStart >= 0)) {
-			// If no audio frame has been decoded yet (e.g. waiting for first LATM StreamMuxConfig),
-			// always update m_StartTime to the latest packet's PTS so we don't lock onto a
-			// discarded pre-StreamMuxConfig packet's timestamp.
-			if (m_StartTime < 0 || m_SampleCount == 0) {
+			m_InputDiscontinuity = true;
+		} else if (fHasTime) {
+			if (!m_JitterCorrection) {
 				m_StartTime = rtStart;
-			} else {
+			} else if ((m_StartTime >= 0) && (m_SampleCount > 0)) {
 				const REFERENCE_TIME Diff = rtStart - m_StartTime;
 				if (std::llabs(Diff) > MAX_JITTER) {
 					LIBISDB_TRACE(
@@ -379,6 +377,12 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 					m_Discontinuity = true;
 					m_InputDiscontinuity = true;
 				}
+			}
+		}
+		if (fHasTime) {
+			// Always sync to the latest PTS when starting, waiting for first LATM frame, or after a discontinuity.
+			if ((m_StartTime < 0) || (m_SampleCount == 0) || m_Discontinuity) {
+				m_StartTime = rtStart;
 			}
 		}
 	}
