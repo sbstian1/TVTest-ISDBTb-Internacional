@@ -81,7 +81,7 @@ bool VideoRenderer_MPCVideoRenderer::Initialize(
 		wc.hInstance = hinst;
 		wc.hIcon = nullptr;
 		wc.hCursor = nullptr;
-		wc.hbrBackground = ::CreateSolidBrush(RGB(0, 0, 0));
+		wc.hbrBackground = static_cast<HBRUSH>(::GetStockObject(BLACK_BRUSH));
 		wc.lpszMenuName = nullptr;
 		wc.lpszClassName = MPCVR_VIDEO_WINDOW_CLASS;
 		if (::RegisterClass(&wc) == 0) {
@@ -169,6 +169,7 @@ bool VideoRenderer_MPCVideoRenderer::GetDestPosition(ReturnArg<RECT> Rect)
 bool VideoRenderer_MPCVideoRenderer::ShowCursor(bool Show)
 {
 	m_ShowCursor = Show;
+	VideoRenderer_Basic::ShowCursor(Show);
 
 	return true;
 }
@@ -225,10 +226,12 @@ LRESULT CALLBACK VideoRenderer_MPCVideoRenderer::VideoWndProc(HWND hwnd, UINT uM
 	case WM_NCMBUTTONDOWN:
 	case WM_NCMBUTTONUP:
 	case WM_NCMOUSEMOVE:
+	case WM_MOUSEWHEEL:
+	case WM_MOUSEHWHEEL:
 		{
 			VideoRenderer_MPCVideoRenderer *pThis = GetThis(hwnd);
 
-			if (pThis->m_hwndMessageDrain) {
+			if (pThis != nullptr && pThis->m_hwndMessageDrain != nullptr) {
 				::PostMessage(pThis->m_hwndMessageDrain, uMsg, wParam, lParam);
 				return 0;
 			}
@@ -248,7 +251,7 @@ LRESULT CALLBACK VideoRenderer_MPCVideoRenderer::VideoWndProc(HWND hwnd, UINT uM
 		{
 			VideoRenderer_MPCVideoRenderer *pThis = GetThis(hwnd);
 
-			if (pThis->m_hwndMessageDrain) {
+			if (pThis != nullptr && pThis->m_hwndMessageDrain != nullptr) {
 				POINT pt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
 
 				::MapWindowPoints(hwnd, pThis->m_hwndMessageDrain, &pt, 1);
@@ -262,8 +265,10 @@ LRESULT CALLBACK VideoRenderer_MPCVideoRenderer::VideoWndProc(HWND hwnd, UINT uM
 		if (LOWORD(lParam) == HTCLIENT) {
 			VideoRenderer_MPCVideoRenderer *pThis = GetThis(hwnd);
 
-			::SetCursor(pThis->m_ShowCursor ? ::LoadCursor(nullptr, IDC_ARROW) : nullptr);
-			return TRUE;
+			if (pThis != nullptr) {
+				::SetCursor(pThis->m_ShowCursor ? ::LoadCursor(nullptr, IDC_ARROW) : nullptr);
+				return TRUE;
+			}
 		}
 		break;
 
@@ -271,7 +276,8 @@ LRESULT CALLBACK VideoRenderer_MPCVideoRenderer::VideoWndProc(HWND hwnd, UINT uM
 		{
 			VideoRenderer_MPCVideoRenderer *pThis = GetThis(hwnd);
 
-			pThis->m_hwndVideo = nullptr;
+			if (pThis != nullptr)
+				pThis->m_hwndVideo = nullptr;
 		}
 		return 0;
 	}
