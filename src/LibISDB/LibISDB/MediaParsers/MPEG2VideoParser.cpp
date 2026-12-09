@@ -62,12 +62,14 @@ bool MPEG2Sequence::ParseHeader()
 	m_Header.VBVBufferSize               = static_cast<uint16_t>(((m_pData[10] & 0x1F) << 5) | ((m_pData[11] & 0xF8) >> 3));
 	m_Header.ConstrainedParametersFlag   = (m_pData[11] & 0x04) != 0;
 	m_Header.LoadIntraQuantiserMatrix    = (m_pData[11] & 0x02) != 0;
-	m_Header.LoadNonIntraQuantiserMatrix = (m_pData[11] & 0x01) != 0;
 
 	if (m_Header.LoadIntraQuantiserMatrix) {
 		HeaderSize += 64;
 		if (m_DataSize < HeaderSize)
 			return false;
+		m_Header.LoadNonIntraQuantiserMatrix = (m_pData[11 + 64] & 0x01) != 0;
+	} else {
+		m_Header.LoadNonIntraQuantiserMatrix = (m_pData[11] & 0x01) != 0;
 	}
 	if (m_Header.LoadNonIntraQuantiserMatrix) {
 		HeaderSize += 64;
@@ -102,7 +104,7 @@ bool MPEG2Sequence::ParseHeader()
 				m_Header.Extension.Sequence.ChromaFormat    = (m_pData[i + 1] & 0x06) >> 1;
 				m_Header.HorizontalSize |= (((m_pData[i + 1] & 0x01) << 1) | ((m_pData[i + 2] & 0x80) >> 7)) << 12; // horizontal size extension
 				m_Header.VerticalSize   |= ((m_pData[i + 2] & 0x60) >> 5) << 12; // vertical size extension
-				m_Header.BitRate        |= (static_cast<uint32_t>(m_pData[i + 2] & 0x1F) << 7) |
+				m_Header.BitRate        |= (static_cast<uint32_t>(m_pData[i + 2] & 0x1F) << 25) |
 				                           (static_cast<uint32_t>(m_pData[i + 3] >> 1) << 18); // bit rate extension
 				if ((m_pData[i + 3] & 0x01) == 0) // marker bit
 					break;

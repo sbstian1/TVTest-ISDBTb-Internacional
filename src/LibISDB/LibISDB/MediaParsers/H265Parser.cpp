@@ -50,8 +50,11 @@ bool H265AccessUnit::ParseHeader()
 	size_t Pos = 3;
 
 	for (;;) {
+		if (Pos + 2 >= m_DataSize)
+			break;
+
 		uint32_t SyncState = 0xFFFFFFFF_u32;
-		size_t NextPos = Pos + 1;
+		size_t NextPos = Pos + 2;
 		bool FoundStartCode = false;
 		for (; NextPos < m_DataSize - 3; NextPos++) {
 			SyncState = (SyncState << 8) | m_pData[NextPos];
@@ -70,6 +73,8 @@ bool H265AccessUnit::ParseHeader()
 		// nuh_layer_id u(6)
 		// nuh_temporal_id_plus1 u(3)
 		Pos += 2;
+		if (NextPos - 3 < Pos)
+			break;
 		const size_t NALUnitSize = NextPos - 3 - Pos;
 
 		if (NALUnitType == 0x21) {
@@ -331,6 +336,8 @@ bool H265AccessUnit::ParseHeader()
 
 void H265AccessUnit::Reset() noexcept
 {
+	ClearSize();
+
 	m_FoundSPS = false;
 	m_Header = Header();
 }

@@ -360,9 +360,9 @@ template<typename T> void WriteChunk(Stream &File, uint8_t Tag, const T &Data)
 
 void WriteString(Stream &File, const String &Str)
 {
-	const uint16_t Length = static_cast<uint16_t>(Str.length());
-	if (Length > MAX_EPG_TEXT_LENGTH)
+	if (Str.length() > MAX_EPG_TEXT_LENGTH)
 		throw EPGDataFile::Exception::Internal;
+	const uint16_t Length = static_cast<uint16_t>(Str.length());
 
 	WriteData(File, Length);
 
@@ -724,6 +724,7 @@ void EPGDataFile::LoadEvent(Stream &File, const ServiceInfo *pServiceInfo, Event
 	pEvent->EventID = EventHeader.EventID;
 	pEvent->StartTime = EventHeader.StartTime;
 	pEvent->Duration = EventHeader.Duration;
+	pEvent->UpdatedTime = EventHeader.UpdatedTime;
 	pEvent->RunningStatus = EventHeader.Flags & EPGData::EventInfo::Flag_RunningStatus;
 	pEvent->FreeCAMode = !!(EventHeader.Flags & EPGData::EventInfo::Flag_FreeCAMode);
 	pEvent->Type = EventInfo::TypeFlag::Database;

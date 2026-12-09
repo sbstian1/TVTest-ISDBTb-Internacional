@@ -125,9 +125,9 @@ LIBISDB_PRAGMA_MSVC(warning(pop))
 		StringAppend(DstString, N, pAppend);
 	}
 
-	inline char ToUpper(char c) { return static_cast<char>(std::toupper(c)); }
+	inline char ToUpper(char c) { return static_cast<char>(std::toupper(static_cast<unsigned char>(c))); }
 	inline wchar_t ToUpper(wchar_t c) { return static_cast<wchar_t>(std::towupper(c)); }
-	inline char ToLower(char c) { return static_cast<char>(std::tolower(c)); }
+	inline char ToLower(char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); }
 	inline wchar_t ToLower(wchar_t c) { return static_cast<wchar_t>(std::towlower(c)); }
 
 	template<typename TChar, typename TTraits = std::char_traits<TChar>>

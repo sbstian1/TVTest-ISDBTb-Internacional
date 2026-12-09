@@ -156,11 +156,18 @@ size_t DataBuffer::AddData(const void *pData, size_t DataSize)
 		if (LIBISDB_TRACE_ERROR_IF(DataSize > std::numeric_limits<size_t>::max() - m_DataSize))
 			return m_DataSize;
 
+		const uint8_t *pSrc = static_cast<const uint8_t *>(pData);
+		const bool IsSelf = (m_pData != nullptr) && (pSrc >= m_pData) && (pSrc < m_pData + m_BufferSize);
+		const size_t SelfOffset = IsSelf ? static_cast<size_t>(pSrc - m_pData) : 0;
+
 		const size_t NewSize = m_DataSize + DataSize;
 		if (AllocateBuffer(NewSize) < NewSize)
 			return m_DataSize;
 
-		std::memcpy(&m_pData[m_DataSize], pData, DataSize);
+		if (IsSelf)
+			pSrc = m_pData + SelfOffset;
+
+		std::memcpy(&m_pData[m_DataSize], pSrc, DataSize);
 
 		m_DataSize += DataSize;
 	}

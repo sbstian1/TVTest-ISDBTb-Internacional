@@ -86,7 +86,7 @@ namespace LibISDB
 		TSPacket(TSPacket &&Src);
 		~TSPacket();
 
-		TSPacket & operator = (const TSPacket &) = default;
+		TSPacket & operator = (const TSPacket &Src);
 		TSPacket & operator = (TSPacket &&Src);
 
 		ParseResult ParsePacket(uint8_t *pContinuityCounter = nullptr);

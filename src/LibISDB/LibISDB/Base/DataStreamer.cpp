@@ -324,6 +324,8 @@ bool DataStreamer::RemoveEventListener(EventListener *pEventListener)
 bool DataStreamer::FillOutputCache()
 {
 	const size_t BufferSize = m_OutputCacheBuffer.GetBufferSize();
+	if (BufferSize == 0)
+		return false;
 	size_t BufferUsed = m_OutputCacheBuffer.GetSize();
 
 	if (BufferUsed < BufferSize) {

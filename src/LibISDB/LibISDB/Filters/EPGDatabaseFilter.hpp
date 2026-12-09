@@ -45,6 +45,7 @@ namespace LibISDB
 	{
 	public:
 		EPGDatabaseFilter();
+		~EPGDatabaseFilter();
 
 	// ObjectBase
 		const CharType * GetObjectName() const noexcept override { return LIBISDB_STR("EPGDatabaseFilter"); }

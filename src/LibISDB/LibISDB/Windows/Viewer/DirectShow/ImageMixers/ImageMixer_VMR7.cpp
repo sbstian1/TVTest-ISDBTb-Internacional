@@ -51,7 +51,7 @@ void ImageMixer_VMR7::Clear()
 		IVMRMixerBitmap *pMixerBitmap;
 
 		if (SUCCEEDED(m_Renderer.QueryInterface(&pMixerBitmap))) {
-			VMRALPHABITMAP ab;
+			VMRALPHABITMAP ab = {};
 
 			ab.dwFlags = VMRBITMAP_DISABLE;
 			ab.fAlpha = 0.0f;

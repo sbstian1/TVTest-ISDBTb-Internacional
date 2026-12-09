@@ -56,7 +56,7 @@ void ImageMixer_EVR::Clear()
 	if (m_hdc != nullptr) {
 		IMFGetService *pGetService;
 
-		if (SUCCEEDED(m_Renderer->QueryInterface(IID_PPV_ARGS(&pGetService)))) {
+		if (SUCCEEDED(m_Renderer.QueryInterface(&pGetService))) {
 			IMFVideoMixerBitmap *pMixerBitmap;
 
 			if (SUCCEEDED(pGetService->GetService(MR_VIDEO_MIXER_SERVICE, IID_PPV_ARGS(&pMixerBitmap)))) {
@@ -91,7 +91,7 @@ bool ImageMixer_EVR::SetBitmap(HBITMAP hbm, int Opacity, COLORREF TransColor, co
 			SIZE NativeSize;
 
 			hr = pDisplayControl->GetNativeVideoSize(&NativeSize, nullptr);
-			if (SUCCEEDED(hr)) {
+			if (SUCCEEDED(hr) && (NativeSize.cx > 0) && (NativeSize.cy > 0)) {
 				BITMAP bm;
 				MFVideoAlphaBitmap ab;
 

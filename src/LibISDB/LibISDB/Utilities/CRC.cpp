@@ -268,7 +268,7 @@ CRC32MPEG2::ValueType CRC32MPEG2::Calc(const uint8_t *pData, size_t DataSize, Va
 {
 	const uint8_t *pEnd = pData + DataSize;
 
-	while (const uint8_t *p = pData; p < pEnd; p++) {
+	for (const uint8_t *p = pData; p < pEnd; p++) {
 		CRC = (CRC << 8) ^ g_CRC32MPEG2Table[(CRC >> 24) ^ *p];
 	}
 
@@ -323,7 +323,7 @@ CRC32MPEG2::ValueType CRC32MPEG2::Calc(const uint8_t *pData, size_t DataSize, Va
 				Table[3][(Next >> 24) & 0xFF] ^
 				Table[2][(Next >> 16) & 0xFF] ^
 				Table[1][(Next >>  8) & 0xFF] ^
-				Table[0][(Next      )];
+				Table[0][(Next      ) & 0xFF];
 #else
 				Table[3][(Next      ) & 0xFF] ^
 				Table[2][(Next >>  8) & 0xFF] ^

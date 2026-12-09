@@ -246,12 +246,15 @@ OnError:
 
 bool VideoRenderer_EVR::Finalize()
 {
+#ifdef LIBISDB_EVR_USE_VIDEO_WINDOW
+	HWND hwndVideo = m_hwndVideo;
+#endif
+
 	VideoRenderer::Finalize();
 
 #ifdef LIBISDB_EVR_USE_VIDEO_WINDOW
-	if (m_hwndVideo != nullptr) {
-		::DestroyWindow(m_hwndVideo);
-		m_hwndVideo = nullptr;
+	if (hwndVideo != nullptr) {
+		::DestroyWindow(hwndVideo);
 	}
 #endif
 

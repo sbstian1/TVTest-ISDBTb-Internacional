@@ -28,6 +28,7 @@
 #include "../../../../LibISDBWindows.hpp"
 #include "H264ParserFilter.hpp"
 #include "../DirectShowUtilities.hpp"
+#include <dvdmedia.h>
 #include "../../../../Base/DebugDef.hpp"
 
 
@@ -543,14 +544,22 @@ void H264ParserFilter::ClearSampleDataQueue(SampleDataQueue *pQueue)
 HRESULT H264ParserFilter::AttachMediaType(IMediaSample *pSample, int Width, int Height)
 {
 	CMediaType MediaType(m_pOutput->CurrentMediaType());
-	VIDEOINFOHEADER *pVideoInfo = reinterpret_cast<VIDEOINFOHEADER *>(MediaType.Format());
+	BITMAPINFOHEADER *pBmiHeader = nullptr;
+	if ((*MediaType.FormatType() == FORMAT_VideoInfo) && (MediaType.FormatLength() >= sizeof(VIDEOINFOHEADER))) {
+		pBmiHeader = &reinterpret_cast<VIDEOINFOHEADER *>(MediaType.Format())->bmiHeader;
+	} else if ((*MediaType.FormatType() == FORMAT_VideoInfo2) && (MediaType.FormatLength() >= sizeof(VIDEOINFOHEADER2))) {
+		pBmiHeader = &reinterpret_cast<VIDEOINFOHEADER2 *>(MediaType.Format())->bmiHeader;
+	} else if ((*MediaType.FormatType() == FORMAT_MPEG2Video) && (MediaType.FormatLength() >= sizeof(MPEG2VIDEOINFO))) {
+		pBmiHeader = &reinterpret_cast<MPEG2VIDEOINFO *>(MediaType.Format())->hdr.bmiHeader;
+	}
+
 	HRESULT hr;
 
-	if (pVideoInfo
-			&& (pVideoInfo->bmiHeader.biWidth != Width ||
-				pVideoInfo->bmiHeader.biHeight != Height)) {
-		pVideoInfo->bmiHeader.biWidth = Width;
-		pVideoInfo->bmiHeader.biHeight = Height;
+	if (pBmiHeader
+			&& (pBmiHeader->biWidth != Width ||
+				pBmiHeader->biHeight != Height)) {
+		pBmiHeader->biWidth = Width;
+		pBmiHeader->biHeight = Height;
 		hr = pSample->SetMediaType(&MediaType);
 	} else {
 		hr = S_FALSE;

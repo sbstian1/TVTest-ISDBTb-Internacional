@@ -87,8 +87,9 @@ ErrorString & ErrorString::operator = (ErrorString &&Src) noexcept
 
 ErrorString & ErrorString::operator = (const CharType *pSrc) noexcept
 {
+	CharType *pNew = DuplicateString(pSrc);
 	clear();
-	m_pString = DuplicateString(pSrc);
+	m_pString = pNew;
 	return *this;
 }
 

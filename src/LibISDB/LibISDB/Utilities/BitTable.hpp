@@ -112,7 +112,7 @@ namespace LibISDB
 			LIBISDB_ASSERT(Index < m_Size);
 
 			if (m_Size <= ScalarBits)
-				m_Bits |= 1_u32 << Index;
+				m_Bits |= static_cast<ScalarType>(1) << Index;
 			else
 				m_Table[Index >> 3] |= 1 << (Index & 0x07);
 		}
@@ -124,7 +124,7 @@ namespace LibISDB
 			LIBISDB_ASSERT(Index < m_Size);
 
 			if (m_Size <= ScalarBits)
-				m_Bits &= ~(1_u32 << Index);
+				m_Bits &= ~(static_cast<ScalarType>(1) << Index);
 			else
 				m_Table[Index >> 3] &= ~(1 << (Index & 0x07));
 		}

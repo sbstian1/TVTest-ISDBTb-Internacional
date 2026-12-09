@@ -173,6 +173,8 @@ bool AsyncStreamingFilter::SetBuffer(const std::shared_ptr<StreamBuffer> &Buffer
 
 std::shared_ptr<StreamBuffer> AsyncStreamingFilter::GetBuffer() const
 {
+	BlockLock Lock(m_FilterLock);
+
 	return m_StreamBuffer;
 }
 
@@ -275,15 +277,21 @@ void AsyncStreamingFilter::StreamingLoop()
 
 bool AsyncStreamingFilter::ProcessStream()
 {
-	if (m_StreamReader.IsDataAvailable()) {
-		const size_t ReadSize = m_StreamReader.Read(
-			m_OutputBuffer.GetBuffer(), m_OutputBuffer.GetBufferSize());
+	size_t ReadSize = 0;
 
-		if (ReadSize > 0) {
-			m_OutputBuffer.SetSize(ReadSize);
-			OutputData(&m_OutputBuffer);
-			return true;
+	{
+		BlockLock Lock(m_FilterLock);
+
+		if (m_StreamReader.IsDataAvailable()) {
+			ReadSize = m_StreamReader.Read(
+				m_OutputBuffer.GetBuffer(), m_OutputBuffer.GetBufferSize());
 		}
+	}
+
+	if (ReadSize > 0) {
+		m_OutputBuffer.SetSize(ReadSize);
+		OutputData(&m_OutputBuffer);
+		return true;
 	}
 
 	return false;
@@ -306,7 +314,15 @@ AsyncStreamingFilter::PullSourceThread::~PullSourceThread()
 
 bool AsyncStreamingFilter::PullSourceThread::ProcessStream()
 {
-	const size_t FreeSpace = m_pFilter->m_StreamBuffer->GetFreeSpace();
+	std::shared_ptr<StreamBuffer> Buffer;
+	{
+		BlockLock Lock(m_pFilter->m_FilterLock);
+		Buffer = m_pFilter->m_StreamBuffer;
+	}
+	if (!Buffer)
+		return false;
+
+	const size_t FreeSpace = Buffer->GetFreeSpace();
 	if (FreeSpace == 0)
 		return false;
 

@@ -632,14 +632,18 @@ bool NITTable::OnTableUpdate(const PSISection *pCurSection, const PSISection *pO
 	m_NetworkDescriptorBlock.ParseBlock(&pData[Pos], DescriptorLength);
 	Pos += DescriptorLength;
 
+	if (Pos + 2 > DataSize)
+		return false;
 	const uint16_t StreamLoopLength = Load16(&pData[Pos]) & 0x0FFF;
 	Pos += 2;
 	if (Pos + StreamLoopLength > DataSize)
 		return false;
 
 	for (size_t i = 0; i < StreamLoopLength; i += 6 + DescriptorLength) {
+		if (i + 6 > StreamLoopLength)
+			return false;
 		DescriptorLength = Load16(&pData[Pos + 4]) & 0x0FFF;
-		if (Pos + 6 + DescriptorLength > DataSize)
+		if ((i + 6 + DescriptorLength > StreamLoopLength) || (Pos + 6 + DescriptorLength > DataSize))
 			return false;
 
 		NITItem &Item = m_TransportStreamList.emplace_back();
@@ -1035,6 +1039,8 @@ BITTable::BITTable()
 
 void BITTable::Reset()
 {
+	PSISingleTable::Reset();
+
 	m_OriginalNetworkID = NETWORK_ID_INVALID;
 	m_BroadcastViewPropriety = false;
 	m_DescriptorBlock.Reset();
@@ -1439,7 +1445,7 @@ bool SDTTTable::OnTableUpdate(const PSISection *pCurSection)
 
 		const size_t ContentDescLength  = (pData[Pos + 4] << 4) | (pData[Pos + 5] >> 4);
 		const size_t ScheduleDescLength = (pData[Pos + 6] << 4) | (pData[Pos + 7] >> 4);
-		if ((ContentDescLength < ScheduleDescLength) || (Pos + ContentDescLength > DataSize))
+		if ((ContentDescLength < ScheduleDescLength) || (Pos + 8 + ContentDescLength > DataSize))
 			break;
 
 		ContentInfo &Content = m_ContentList.emplace_back();

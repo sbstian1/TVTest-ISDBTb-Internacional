@@ -164,7 +164,9 @@ bool FileStreamPOSIX::Open(const String &FileName, OpenFlag Flags)
 		OFlags |= _O_CREAT | _O_EXCL;
 	else if (!!(Flags & OpenFlag::Truncate))
 		OFlags |= _O_CREAT | _O_TRUNC;
-	else if (!!(Flags & OpenFlag::Append))
+	else if (!!(Flags & OpenFlag::Create))
+		OFlags |= _O_CREAT;
+	if (!!(Flags & OpenFlag::Append))
 		OFlags |= _O_APPEND;
 	if (!!(Flags & OpenFlag::SequentialRead))
 		OFlags |= _O_SEQUENTIAL;
@@ -221,14 +223,16 @@ bool FileStreamPOSIX::Open(const String &FileName, OpenFlag Flags)
 		OFlags |= O_CREAT | O_EXCL;
 	else if (!!(Flags & OpenFlag::Truncate))
 		OFlags |= O_CREAT | O_TRUNC;
-	else if (!!(Flags & OpenFlag::Append))
+	else if (!!(Flags & OpenFlag::Create))
+		OFlags |= O_CREAT;
+	if (!!(Flags & OpenFlag::Append))
 		OFlags |= O_APPEND;
 
 	LIBISDB_TRACE(
 		LIBISDB_STR("FileStreamPOSIX::Open() : Open file \"{}\" {:x}\n"),
 		FileName, OFlags);
 
-	m_File = ::open(FileName.c_str(), OFlags);
+	m_File = ::open(FileName.c_str(), OFlags, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
 	if (m_File < 0) {
 		SetError(static_cast<std::errc>(errno));
 		return false;
@@ -364,7 +368,7 @@ bool FileStreamPOSIX::SetPos(OffsetType Pos, SetPosType Type)
 
 	m_EOF = false;
 
-	return lseek64(m_File, Pos, Origin) == 0;
+	return lseek64(m_File, Pos, Origin) != -1;
 }
 
 

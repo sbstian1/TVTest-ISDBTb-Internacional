@@ -91,6 +91,8 @@ uint32_t ADTSFrame::GetSamplingFreq() const noexcept
 	static const uint32_t FreqTable[] = {
 		96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000
 	};
+	if (m_Header.SamplingFreqIndex >= std::size(FreqTable))
+		return 0;
 	return FreqTable[m_Header.SamplingFreqIndex];
 }
 
@@ -235,9 +237,9 @@ bool ADTSParser::SyncFrame(uint8_t Data)
 
 	case 1:
 		// syncword(下位4ビット)、ID、layer、protection_absent
-		if ((Data & 0xF6) == 0xF0) m_ADTSFrame.AddByte(Data); else if (Data == 0xFF) return false; else if (false)
+		if ((Data & 0xF6) == 0xF0)
 			m_ADTSFrame.AddByte(Data);
-		else
+		else if (Data != 0xFF)
 			m_ADTSFrame.ClearSize();
 		break;
 

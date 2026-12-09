@@ -228,7 +228,7 @@ bool ARIBStringDecoder::DecodeInternal(
 		if (Length > 0) {
 			DstString->resize(Length);
 			::WideCharToMultiByte(
-				CP_ACP, 0, String.data(), static_cast<int>(String.length()), DstString.data(), Length, nullptr, nullptr);
+				CP_ACP, 0, String.data(), static_cast<int>(String.length()), DstString->data(), Length, nullptr, nullptr);
 		}
 	}
 	return Result;
@@ -261,10 +261,12 @@ bool ARIBStringDecoder::DecodeString(const uint8_t *pSrcData, size_t SrcLength, 
 					// U+EC00以降の私用領域はDRCS
 					PutDRCSChar(static_cast<uint16_t>(CodePoint), pDstString);
 #ifdef LIBISDB_ARIB_STR_IS_WCHAR
+#if WCHAR_MAX == 0xFFFF
 				} else if (CodePoint >= 0x10000) {
 					// サロゲートペア
 					*pDstString += static_cast<InternalChar>(0xD800 | ((CodePoint - 0x10000) >> 10));
 					*pDstString += static_cast<InternalChar>(0xDC00 | ((CodePoint - 0x10000) & 0x03FF));
+#endif
 				} else {
 					*pDstString += static_cast<InternalChar>(CodePoint);
 #else
@@ -395,7 +397,9 @@ bool ARIBStringDecoder::DecodeString(const uint8_t *pSrcData, size_t SrcLength, 
 					if (++SrcPos >= SrcLength)
 						return false;
 					if (pSrcData[SrcPos] == 0x20) {
-						m_DefPalette = pSrcData[++SrcPos] & 0x0F;
+						if (++SrcPos >= SrcLength)
+							return false;
+						m_DefPalette = pSrcData[SrcPos] & 0x0F;
 					} else {
 						switch (pSrcData[SrcPos] & 0xF0) {
 						case 0x40:
@@ -558,7 +562,7 @@ void ARIBStringDecoder::DecodeChar(uint16_t Code, CodeSet Set, InternalString *p
 	}
 
 	if ((m_RPC > 1) && (pDstString->length() > OldLength)) {
-		const String Str = pDstString->substr(OldLength, pDstString->length() - OldLength);
+		const InternalString Str = pDstString->substr(OldLength, pDstString->length() - OldLength);
 		int Count = m_RPC;
 		while (--Count > 0)
 			*pDstString += Str;
@@ -644,7 +648,7 @@ void ARIBStringDecoder::PutKanjiChar(uint16_t Code, InternalString *pDstString)
 
 #ifdef LIBISDB_ARIB_STR_IS_UTF8
 	// JIS -> UTF-8 漢字コード変換
-	char Buffer[4];
+	char Buffer[8];
 	const size_t Length = JISX0213KanjiToUTF8(1, Code, Buffer, std::size(Buffer));
 	if (Length > 0)
 		pDstString->append(Buffer, Length);
@@ -668,7 +672,7 @@ void ARIBStringDecoder::PutKanjiPlane2Char(uint16_t Code, InternalString *pDstSt
 {
 #ifdef LIBISDB_ARIB_STR_IS_UTF8
 	// JIS X 0213 漢字集合2面 -> UTF-8
-	char Buffer[4];
+	char Buffer[8];
 	const size_t Length = JISX0213KanjiToUTF8(2, Code, Buffer, std::size(Buffer));
 	if (Length > 0)
 		pDstString->append(Buffer, Length);
@@ -1157,7 +1161,7 @@ void ARIBStringDecoder::ProcessEscapeSeq(uint8_t Code)
 
 		switch (Code) {
 		case 0x20: m_IsESCSeqDRCS = true;  break;
-		case 0x28: m_IsESCSeqDRCS = true;  m_ESCSeqIndex = 0; break;
+		case 0x28: m_IsESCSeqDRCS = false; m_ESCSeqIndex = 0; break;
 		case 0x29: m_IsESCSeqDRCS = false; m_ESCSeqIndex = 1; break;
 		case 0x2A: m_IsESCSeqDRCS = false; m_ESCSeqIndex = 2; break;
 		case 0x2B: m_IsESCSeqDRCS = false; m_ESCSeqIndex = 3; break;

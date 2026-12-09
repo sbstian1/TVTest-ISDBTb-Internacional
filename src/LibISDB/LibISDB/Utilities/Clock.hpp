@@ -109,8 +109,11 @@ namespace LibISDB
 		{
 			if (m_Frequency.QuadPart != 0) {
 				::LARGE_INTEGER Count;
-				if (::QueryPerformanceCounter(&Count))
-					return Count.QuadPart * 1000000_i64 / m_Frequency.QuadPart;
+				if (::QueryPerformanceCounter(&Count)) {
+					const uint64_t Freq = static_cast<uint64_t>(m_Frequency.QuadPart);
+					const uint64_t Ticks = static_cast<uint64_t>(Count.QuadPart);
+					return (Ticks / Freq) * 1000000_u64 + (Ticks % Freq) * 1000000_u64 / Freq;
+				}
 			}
 
 			// Fallback

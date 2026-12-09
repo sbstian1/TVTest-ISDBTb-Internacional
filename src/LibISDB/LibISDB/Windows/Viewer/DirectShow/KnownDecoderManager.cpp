@@ -169,16 +169,23 @@ bool KnownDecoderManager::SaveVideoDecoderSettings(IBaseFilter *pFilter)
 			if (SUCCEEDED(hr)) {
 				std::vector<VARIANT> Values(Count);
 				std::vector<HRESULT> Errors(Count);
+				for (VARIANT &Val : Values)
+					::VariantInit(&Val);
 
 				hr = pPropertyBag2->Read(Count, PropBag2.data(), nullptr, Values.data(), Errors.data());
 				if (SUCCEEDED(hr)) {
+					m_VideoDecoderSettings.Properties.clear();
 					m_VideoDecoderSettings.Properties.resize(Count);
 
 					for (ULONG i = 0; i < Count; i++) {
 						VideoDecoderProperty &Property = m_VideoDecoderSettings.Properties[i];
 						Property.Name = PropBag2[i].pstrName;
 						Property.Value = Values[i];
+						::VariantInit(&Values[i]);
 					}
+				} else {
+					for (VARIANT &Val : Values)
+						::VariantClear(&Val);
 				}
 
 				for (PROPBAG2 &Prop : PropBag2)

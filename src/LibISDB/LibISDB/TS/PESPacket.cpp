@@ -140,7 +140,7 @@ void PESPacket::Reset() noexcept
 
 int64_t PESPacket::GetPTSCount() const
 {
-	if (m_Header.PTSDTSFlags != 0)
+	if ((m_Header.PTSDTSFlags != 0) && (m_DataSize >= 14) && (m_Header.HeaderDataLength >= 5))
 		return GetPTS(&m_pData[9]);
 
 	return -1;
@@ -270,8 +270,13 @@ uint8_t PESParser::StoreHeader(const uint8_t *pPayload, uint8_t Remain)
 		if (m_PESPacket.ParseHeader()) {
 			// ヘッダフォーマットOK
 			m_StoreSize = m_PESPacket.GetPacketLength();
-			if (m_StoreSize != 0)
+			if (m_StoreSize != 0) {
 				m_StoreSize += 6;
+				if (m_StoreSize < m_PESPacket.GetSize()) {
+					m_PESPacket.Reset();
+					return Remain;
+				}
+			}
 			m_IsStoring = true;
 			return HeaderRemain;
 		} else {

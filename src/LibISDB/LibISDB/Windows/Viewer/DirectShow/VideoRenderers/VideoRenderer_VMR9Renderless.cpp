@@ -400,6 +400,8 @@ STDMETHODIMP VMR9Allocator::AdviseNotify(IVMRSurfaceAllocatorNotify9 *lpIVMRSurf
 	HRESULT hr;
 
 	m_SurfaceAllocatorNotify = lpIVMRSurfAllocNotify;
+	if (!m_SurfaceAllocatorNotify)
+		return S_OK;
 
 	//HMONITOR hMonitor = m_D3D->GetAdapterMonitor(D3DADAPTER_DEFAULT);
 	HMONITOR hMonitor = ::MonitorFromWindow(m_window, MONITOR_DEFAULTTOPRIMARY);
@@ -788,6 +790,13 @@ bool VideoRenderer_VMR9Renderless::Initialize(
 		return false;
 	}
 	m_Allocator.Attach(new VMR9Allocator(&hr, hwndRender));
+	if (FAILED(hr)) {
+		m_Allocator.Release();
+		pSurfaceAllocatorNotify->Release();
+		m_Renderer.Release();
+		SetHRESULTError(hr, LIBISDB_STR("No se pudo inicializar el asignador VMR9."));
+		return false;
+	}
 	m_Allocator->SetCrop1088To1080(m_Crop1088To1080);
 	pSurfaceAllocatorNotify->AdviseSurfaceAllocator(12345, m_Allocator.Get());
 	m_Allocator->AdviseNotify(pSurfaceAllocatorNotify);
@@ -796,12 +805,14 @@ bool VideoRenderer_VMR9Renderless::Initialize(
 	IFilterGraph2 *pFilterGraph2;
 	hr = pGraphBuilder->QueryInterface(IID_PPV_ARGS(&pFilterGraph2));
 	if (FAILED(hr)) {
+		Finalize();
 		SetHRESULTError(hr, LIBISDB_STR("No se pudo obtener IFilterGraph2."));
 		return false;
 	}
 	hr = pFilterGraph2->RenderEx(pInputPin, AM_RENDEREX_RENDERTOEXISTINGRENDERERS, nullptr);
 	pFilterGraph2->Release();
 	if (FAILED(hr)) {
+		Finalize();
 		SetHRESULTError(hr, LIBISDB_STR("No se pudo construir el renderizador de video."));
 		return false;
 	}
@@ -819,7 +830,17 @@ bool VideoRenderer_VMR9Renderless::Initialize(
 
 bool VideoRenderer_VMR9Renderless::Finalize()
 {
-	m_Allocator.Release();
+	if (m_Renderer) {
+		IVMRSurfaceAllocatorNotify9 *pSurfaceAllocatorNotify;
+		if (SUCCEEDED(m_Renderer.QueryInterface(&pSurfaceAllocatorNotify))) {
+			pSurfaceAllocatorNotify->AdviseSurfaceAllocator(12345, nullptr);
+			pSurfaceAllocatorNotify->Release();
+		}
+	}
+	if (m_Allocator) {
+		m_Allocator->AdviseNotify(nullptr);
+		m_Allocator.Release();
+	}
 
 	VideoRenderer::Finalize();
 

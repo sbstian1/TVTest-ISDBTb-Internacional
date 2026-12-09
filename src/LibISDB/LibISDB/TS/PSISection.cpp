@@ -202,19 +202,19 @@ void PSISectionParser::StorePacket(const TSPacket *pPacket)
 
 	if (pPacket->GetPayloadUnitStartIndicator()) {
 		// [ヘッダ断片 | ペイロード断片] + [スタッフィングバイト] + ヘッダ先頭 + [ヘッダ断片] + [ペイロード断片] + [スタッフィングバイト]
-		const uint8_t UnitStartPos = pData[0] + 1;
+		const uint16_t UnitStartPos = static_cast<uint16_t>(pData[0]) + 1;
 		if (UnitStartPos >= PayloadSize)
 			return;
 
 		if (UnitStartPos > 1) {
 			Pos = 1;
-			Size = UnitStartPos - Pos;
+			Size = static_cast<uint8_t>(UnitStartPos - Pos);
 			if (m_IsPayloadStoring) {
 				StorePayload(&pData[Pos], &Size);
 			} else if ((m_PSISection.GetSize() > 0)
 					&& StoreHeader(&pData[Pos], &Size)) {
 				Pos += Size;
-				Size = UnitStartPos - Pos;
+				Size = static_cast<uint8_t>(UnitStartPos - Pos);
 				StorePayload(&pData[Pos], &Size);
 			}
 		}
@@ -222,7 +222,7 @@ void PSISectionParser::StorePacket(const TSPacket *pPacket)
 		m_PSISection.Reset();
 		m_IsPayloadStoring = false;
 
-		Pos = UnitStartPos;
+		Pos = static_cast<uint8_t>(UnitStartPos);
 		while (Pos < PayloadSize) {
 			Size = PayloadSize - Pos;
 			if (!m_IsPayloadStoring) {

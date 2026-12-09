@@ -468,14 +468,12 @@ namespace LibISDB::DirectShow
 
 		STDMETHODIMP_(ULONG) AddRef() override
 		{
-			//return m_pParent->AddRef();
-			return 1;
+			return m_pParent->AddRef();
 		}
 
 		STDMETHODIMP_(ULONG) Release() override
 		{
-			//return m_pParent->Release();
-			return 1;
+			return m_pParent->Release();
 		}
 
 		STDMETHODIMP GetParameters(DWORD *pdwFlags, DWORD *pdwQueue) override

@@ -377,7 +377,7 @@ bool AC3Decoder::DecodeFrame(const uint8_t *pData, size_t *pDataSize, ReturnArg<
 					}
 					if (m_FrameBuffer[i + 1] == 0x77) {
 						m_FramePos = 7 - i;
-						std::memcpy(&m_FrameBuffer[0], &m_FrameBuffer[i], m_FramePos);
+						std::memmove(&m_FrameBuffer[0], &m_FrameBuffer[i], m_FramePos);
 						break;
 					}
 				}
@@ -474,6 +474,11 @@ bool AC3Decoder::DecodeFrame(const uint8_t *pData, size_t *pDataSize, ReturnArg<
 			ChannelMap[j] = j;
 	}
 
+	const bool SplitMonoSurround =
+		(OutChannels == 6) &&
+		(((FrameFlags & A52_CHANNEL_MASK) == A52_2F1R) ||
+		 ((FrameFlags & A52_CHANNEL_MASK) == A52_3F1R));
+
 	// Disable dynamic range compression
 	a52_dynrng(m_pA52State, nullptr, nullptr);
 
@@ -493,8 +498,17 @@ bool AC3Decoder::DecodeFrame(const uint8_t *pData, size_t *pDataSize, ReturnArg<
 
 		for (int j = 0; j < A52Channels; j++) {
 			const int Dst = ChannelMap[j];
-			for (int k = 0; k < 256; k++) {
-				pOutBuffer[k * OutChannels + Dst] = SampleToInt16(*p++);
+			if (SplitMonoSurround && (Dst == AudioDecoder::CHANNEL_6_BL)) {
+				constexpr sample_t MonoSurroundGain = static_cast<sample_t>(0.7071067811865475);
+				for (int k = 0; k < 256; k++) {
+					const int16_t Sample = SampleToInt16((*p++) * MonoSurroundGain);
+					pOutBuffer[k * OutChannels + AudioDecoder::CHANNEL_6_BL] = Sample;
+					pOutBuffer[k * OutChannels + AudioDecoder::CHANNEL_6_BR] = Sample;
+				}
+			} else {
+				for (int k = 0; k < 256; k++) {
+					pOutBuffer[k * OutChannels + Dst] = SampleToInt16(*p++);
+				}
 			}
 		}
 	}

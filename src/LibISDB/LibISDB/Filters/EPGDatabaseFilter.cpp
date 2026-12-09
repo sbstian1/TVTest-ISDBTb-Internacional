@@ -43,6 +43,12 @@ EPGDatabaseFilter::EPGDatabaseFilter()
 }
 
 
+EPGDatabaseFilter::~EPGDatabaseFilter()
+{
+	SetEPGDatabase(nullptr);
+}
+
+
 void EPGDatabaseFilter::Reset()
 {
 	BlockLock Lock(m_FilterLock);

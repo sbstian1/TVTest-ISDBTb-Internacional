@@ -257,6 +257,8 @@ bool H264AccessUnit::ParseHeader()
 
 void H264AccessUnit::Reset() noexcept
 {
+	ClearSize();
+
 	m_FoundSPS = false;
 	m_Header = Header();
 }

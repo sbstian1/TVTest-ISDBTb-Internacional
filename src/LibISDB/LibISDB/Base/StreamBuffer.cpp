@@ -226,10 +226,10 @@ size_t StreamBuffer::PushBack(const uint8_t *pData, size_t DataSize)
 	if ((pData == nullptr) || (DataSize == 0))
 		return 0;
 
+	BlockLock Lock(m_Lock);
+
 	if (m_BlockSize == 0)
 		return 0;
-
-	BlockLock Lock(m_Lock);
 
 	size_t Pos = 0;
 

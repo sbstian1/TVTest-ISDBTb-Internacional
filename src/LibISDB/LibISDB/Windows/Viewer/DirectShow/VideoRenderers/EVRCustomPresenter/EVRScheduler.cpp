@@ -64,6 +64,7 @@ EVRScheduler::EVRScheduler()
 
 EVRScheduler::~EVRScheduler()
 {
+	StopScheduler();
 }
 
 
@@ -273,16 +274,17 @@ HRESULT EVRScheduler::ProcessSample(IMFSample *pSample, LONG *pNextSleep)
 		if (hnsDelta < -m_PerFrameInterval * 6) {
 			bDrop = true;
 		} else if (hnsDelta > 3 * m_PerFrame_1_4th) {
-			NextSleep = MFTimeToMsec(hnsDelta - (3 * m_PerFrame_1_4th));
-
-			NextSleep = static_cast<LONG>(static_cast<float>(NextSleep) / std::fabs(m_Rate));
-
-			bPresentNow = false;
+			if (m_Rate != 0.0f) {
+				NextSleep = MFTimeToMsec(hnsDelta - (3 * m_PerFrame_1_4th));
+				NextSleep = static_cast<LONG>(static_cast<float>(NextSleep) / std::fabs(m_Rate));
+				bPresentNow = false;
+			}
 		}
 	}
 
 	if (!bDrop) {
 		if (bPresentNow) {
+			m_LastSampleTime = hnsPresentationTime;
 			hr = m_pCallback->PresentSample(pSample, hnsPresentationTime);
 		} else {
 			hr = m_ScheduledSamples.PutBack(pSample);

@@ -473,48 +473,53 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 
 			m_SampleCount += static_cast<LONGLONG>(SampleInfo.SampleCount);
 
-			if (m_StartTime >= 0) {
-				const int OutFrequency = m_Passthrough ? FrameInfo.Info.Frequency : FREQUENCY;
-				REFERENCE_TIME rtDuration, rtStart, rtEnd;
-				rtDuration = REFERENCE_TIME_SECOND * static_cast<REFERENCE_TIME>(SampleInfo.SampleCount) / OutFrequency;
-				rtStart = m_StartTime;
-				m_StartTime += rtDuration;
-				// 音ずれ補正用時間シフト
-				if (m_DelayAdjustment > 0) {
-					// 最大2倍まで時間を遅らせる
-					if (rtDuration >= m_DelayAdjustment) {
-						rtDuration += m_DelayAdjustment;
-						m_DelayAdjustment = 0;
+			{
+				CAutoLock PropLock(&m_cPropLock);
+
+				if (m_StartTime >= 0) {
+					const int OutFrequency = m_Passthrough ? FrameInfo.Info.Frequency : FREQUENCY;
+					REFERENCE_TIME rtDuration, rtStart, rtEnd;
+					rtDuration = REFERENCE_TIME_SECOND * static_cast<REFERENCE_TIME>(SampleInfo.SampleCount) / OutFrequency;
+					rtStart = m_StartTime;
+					m_StartTime += rtDuration;
+					// 音ずれ補正用時間シフト
+					if (m_DelayAdjustment > 0) {
+						// 最大2倍まで時間を遅らせる
+						if (rtDuration >= m_DelayAdjustment) {
+							rtDuration += m_DelayAdjustment;
+							m_DelayAdjustment = 0;
+						} else {
+							m_DelayAdjustment -= rtDuration;
+							rtDuration *= 2;
+						}
+					} else if (m_DelayAdjustment < 0) {
+						// 最短1/2まで時間を早める
+						if (rtDuration >= -m_DelayAdjustment * 2) {
+							rtDuration += m_DelayAdjustment;
+							m_DelayAdjustment = 0;
+						} else {
+							const REFERENCE_TIME Adjust = rtDuration - rtDuration / 2;
+							m_DelayAdjustment += Adjust;
+							rtDuration -= Adjust;
+						}
 					} else {
-						m_DelayAdjustment -= rtDuration;
-						rtDuration *= 2;
+						rtStart += m_Delay;
 					}
-				} else if (m_DelayAdjustment < 0) {
-					// 最短1/2まで時間を早める
-					if (rtDuration >= -m_DelayAdjustment * 2) {
-						rtDuration += m_DelayAdjustment;
-						m_DelayAdjustment = 0;
-					} else {
-						m_DelayAdjustment += rtDuration;
-						rtDuration /= 2;
-					}
-				} else {
-					rtStart += m_Delay;
+					rtEnd = rtStart + rtDuration;
+					pOutSample->SetTime(&rtStart, &rtEnd);
 				}
-				rtEnd = rtStart + rtDuration;
-				pOutSample->SetTime(&rtStart, &rtEnd);
-			}
-			pOutSample->SetMediaTime(nullptr, nullptr);
-			pOutSample->SetPreroll(FALSE);
+				pOutSample->SetMediaTime(nullptr, nullptr);
+				pOutSample->SetPreroll(FALSE);
 #if 0
-			// Discontinuityを設定すると倍速再生がおかしくなる模様
-			pOutSample->SetDiscontinuity(m_Discontinuity);
+				// Discontinuityを設定すると倍速再生がおかしくなる模様
+				pOutSample->SetDiscontinuity(m_Discontinuity);
 #else
-			pOutSample->SetDiscontinuity(m_InputDiscontinuity);
+				pOutSample->SetDiscontinuity(m_InputDiscontinuity);
 #endif
-			m_Discontinuity = false;
-			m_InputDiscontinuity = false;
-			pOutSample->SetSyncPoint(TRUE);
+				m_Discontinuity = false;
+				m_InputDiscontinuity = false;
+				pOutSample->SetSyncPoint(TRUE);
+			}
 
 			hr = m_pOutput->Deliver(pOutSample);
 			if (FAILED(hr)) {

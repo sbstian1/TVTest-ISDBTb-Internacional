@@ -65,6 +65,7 @@ bool MemoryDataStorage::Allocate(SizeType Size)
 void MemoryDataStorage::Free() noexcept
 {
 	m_Buffer.FreeBuffer();
+	m_Pos = 0;
 }
 
 

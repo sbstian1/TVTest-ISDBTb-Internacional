@@ -1067,16 +1067,6 @@ namespace LibISDB
 					uint16_t TableCycle;      /**< table_cycle */
 				} CDT;
 
-				// H-EIT[p/f], M-EIT, L-EIT
-				struct {
-					bool Valid;
-					uint8_t HEITTableCycle;   /**< table_cycle(H-EIT[p/f]) */
-					uint8_t MEITTableCycle;   /**< table_cycle(M-EIT) */
-					uint8_t LEITTableCycle;   /**< table_cycle(L-EIT) */
-					uint8_t NumOfMEITEvent;   /**< num_of_M-EIT_event */
-					uint8_t NumOfLEITEvent;   /**< num_of_L-EIT_event */
-				} HMLEIT;
-
 				// EIT[schedule]
 				struct {
 					uint8_t MediaTypeCount;
@@ -1094,6 +1084,16 @@ namespace LibISDB
 					} MediaTypeList[3];
 				} EIT_Schedule;
 			};
+
+			// H-EIT[p/f], M-EIT, L-EIT
+			struct {
+				bool Valid;
+				uint8_t HEITTableCycle;   /**< table_cycle(H-EIT[p/f]) */
+				uint8_t MEITTableCycle;   /**< table_cycle(M-EIT) */
+				uint8_t LEITTableCycle;   /**< table_cycle(L-EIT) */
+				uint8_t NumOfMEITEvent;   /**< num_of_M-EIT_event */
+				uint8_t NumOfLEITEvent;   /**< num_of_L-EIT_event */
+			} HMLEIT;
 		};
 
 		SIParameterDescriptor() noexcept;

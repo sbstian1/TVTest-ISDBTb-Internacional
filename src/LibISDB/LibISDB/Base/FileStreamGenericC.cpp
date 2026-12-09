@@ -89,10 +89,7 @@ bool FileStreamGenericC::Open(const String &FileName, OpenFlag Flags)
 			StringCopy(Mode, LIBISDB_STR("wb"));
 	} else {
 		// Read only
-		if (!!(Flags & OpenFlag::Create))
-			StringCopy(Mode, LIBISDB_STR("rb"));
-		else
-			StringCopy(Mode, LIBISDB_STR("r+b"));
+		StringCopy(Mode, LIBISDB_STR("rb"));
 	}
 
 	std::FILE *pFile;

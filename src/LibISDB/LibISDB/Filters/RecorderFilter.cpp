@@ -135,18 +135,22 @@ std::shared_ptr<RecorderFilter::RecordingTask> RecorderFilter::CreateTask(
 
 bool RecorderFilter::DeleteTask(std::shared_ptr<RecordingTask> &Task)
 {
-	auto it = FindTask(Task.get());
+	std::shared_ptr<RecordingTask> LocalTask;
 
-	if (it == m_TaskList.end())
-		return false;
+	{
+		BlockLock Lock(m_FilterLock);
 
-	(*it)->Stop();
+		auto it = FindTask(Task.get());
+		if (it == m_TaskList.end())
+			return false;
+
+		LocalTask = std::move(*it);
+		m_TaskList.erase(it);
+	}
+
+	LocalTask->Stop();
 
 	Task.reset();
-
-	BlockLock Lock(m_FilterLock);
-
-	m_TaskList.erase(it);
 
 	return true;
 }
@@ -162,18 +166,24 @@ void RecorderFilter::DeleteAllTasks()
 
 bool RecorderFilter::IsTaskValid(const std::shared_ptr<RecordingTask> &Task) const
 {
+	BlockLock Lock(m_FilterLock);
+
 	return FindTask(Task.get()) != m_TaskList.end();
 }
 
 
 int RecorderFilter::GetTaskCount() const
 {
+	BlockLock Lock(m_FilterLock);
+
 	return static_cast<int>(m_TaskList.size());
 }
 
 
 std::shared_ptr<RecorderFilter::RecordingTask> RecorderFilter::GetTaskByIndex(int Index) const
 {
+	BlockLock Lock(m_FilterLock);
+
 	if (static_cast<unsigned int>(Index) >= m_TaskList.size())
 		return std::shared_ptr<RecordingTask>();
 

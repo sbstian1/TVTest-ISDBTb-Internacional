@@ -31,6 +31,7 @@
 #include "RingBuffer.hpp"
 #include "../../../../Base/DataBuffer.hpp"
 #include "../../../../Utilities/Lock.hpp"
+#include <atomic>
 
 
 namespace LibISDB::DirectShow
@@ -64,7 +65,7 @@ namespace LibISDB::DirectShow
 		void SetAudioPID(uint16_t PID);
 		void SetPCRPID(uint16_t PID);
 		void MapAudioPID(uint16_t AudioPID, uint16_t MapPID);
-		long long GetPTSDuration() const noexcept { return m_PTSDuration; }
+		long long GetPTSDuration() const noexcept { return m_PTSDuration.load(std::memory_order_acquire); }
 
 	private:
 		struct PacketPTSData {
@@ -95,7 +96,7 @@ namespace LibISDB::DirectShow
 		long long m_VideoPTSPrev;
 		long long m_AudioPTS;
 		long long m_AudioPTSPrev;
-		long long m_PTSDuration;
+		std::atomic<long long> m_PTSDuration;
 		uint16_t m_VideoPID;
 		uint16_t m_AudioPID;
 		uint16_t m_MapAudioPID;

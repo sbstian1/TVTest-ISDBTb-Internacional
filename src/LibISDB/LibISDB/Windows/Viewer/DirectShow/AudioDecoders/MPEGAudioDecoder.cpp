@@ -174,6 +174,11 @@ bool MPEGAudioDecoder::DecodeFrame(const uint8_t *pData, size_t *pDataSize, Retu
 
 		if (m_MadStream.next_frame != nullptr) {
 			Remain = m_MadStream.bufend - m_MadStream.next_frame;
+			if (Remain >= INPUT_BUFFER_SIZE) {
+				ResetDecoder();
+				*pDataSize = 0;
+				return false;
+			}
 			// next_frame は m_InputBuffer 内を指しているので領域が重なる
 			std::memmove(m_InputBuffer, m_MadStream.next_frame, Remain);
 			ReadSize = INPUT_BUFFER_SIZE - Remain;

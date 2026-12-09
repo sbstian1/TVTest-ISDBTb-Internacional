@@ -102,7 +102,7 @@ namespace LibISDB
 #define LIBISDB_TRACE_ERROR_IF_NOT(Condition) \
 	(!LibISDB::TraceIf(LibISDB::TraceType::Error, !(Condition), "!(" #Condition ")"))
 #else
-#define LIBISDB_TRACE_IF(Condition)             (Condition)
+#define LIBISDB_TRACE_IF(Type, Condition)       (Condition)
 #define LIBISDB_TRACE_WARNING_IF(Condition)     (Condition)
 #define LIBISDB_TRACE_WARNING_IF_NOT(Condition) (Condition)
 #define LIBISDB_TRACE_ERROR_IF(Condition)       (Condition)

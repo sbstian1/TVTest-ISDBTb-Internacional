@@ -40,7 +40,10 @@ DataModule::DataModule(uint32_t DownloadID, uint16_t BlockSize, uint16_t ModuleI
 	, m_ModuleID(ModuleID)
 	, m_ModuleSize(ModuleSize)
 	, m_ModuleVersion(ModuleVersion)
-	, m_NumBlocks(static_cast<uint16_t>((ModuleSize - 1) / BlockSize + 1))
+	, m_NumBlocks(
+		((ModuleSize > 0) && (BlockSize > 0) && (((ModuleSize - 1) / BlockSize + 1) <= 0xFFFF_u32))
+			? static_cast<uint16_t>((ModuleSize - 1) / BlockSize + 1)
+			: 0_u16)
 	, m_NumDownloadedBlocks(0)
 	, m_pData(nullptr)
 {
@@ -57,7 +60,7 @@ DataModule::~DataModule()
 
 bool DataModule::StoreBlock(uint16_t BlockNumber, const void *pData, uint16_t DataSize)
 {
-	if (BlockNumber >= m_NumBlocks)
+	if ((m_ModuleSize == 0) || (BlockNumber >= m_NumBlocks))
 		return false;
 
 	if (IsBlockDownloaded(BlockNumber))
@@ -127,7 +130,7 @@ bool DownloadInfoIndicationParser::ParseData(const uint8_t *pData, uint16_t Data
 
 	const uint8_t AdaptationLength = pData[9];
 	//const uint16_t MessageLength   = Load16(&pData[10]);
-	if (12 + static_cast<uint16_t>(AdaptationLength) > DataSize)
+	if (12 + static_cast<size_t>(AdaptationLength) + 18 > DataSize)
 		return false;
 	uint16_t Pos = 12 + AdaptationLength;
 

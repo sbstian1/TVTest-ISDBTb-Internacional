@@ -65,7 +65,7 @@ bool VideoRenderer_VMR7::Initialize(
 		SetHRESULTError(hr, LIBISDB_STR("No se pudo obtener IVMRFilterConfig."));
 		return false;
 	}
-#ifdef IMAGE_MIXER_VMR7_SUPPORTED
+#ifdef LIBISDB_IMAGE_MIXER_VMR7_SUPPORT
 	pFilterConfig->SetNumberOfStreams(1);
 #endif
 	pFilterConfig->SetRenderingMode(VMRMode_Windowless);

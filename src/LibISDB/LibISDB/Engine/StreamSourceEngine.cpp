@@ -51,20 +51,26 @@ bool StreamSourceEngine::WaitForEndOfStream(const std::chrono::milliseconds &Tim
 
 void StreamSourceEngine::OnSourceClosed(SourceFilter *pSource)
 {
+	BlockLock Lock(m_EndLock);
+
 	m_IsSourceEnd.store(true, std::memory_order_release);
-	m_EndCondition.NotifyOne();
+	m_EndCondition.NotifyAll();
 }
 
 
 void StreamSourceEngine::OnSourceEnd(SourceFilter *pSource)
 {
+	BlockLock Lock(m_EndLock);
+
 	m_IsSourceEnd.store(true, std::memory_order_release);
-	m_EndCondition.NotifyOne();
+	m_EndCondition.NotifyAll();
 }
 
 
 void StreamSourceEngine::OnStreamingStart(SourceFilter *pSource)
 {
+	BlockLock Lock(m_EndLock);
+
 	m_IsSourceEnd.store(false, std::memory_order_release);
 }
 

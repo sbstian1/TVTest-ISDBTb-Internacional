@@ -47,10 +47,25 @@ namespace LibISDB
 		: public DataBuffer
 	{
 	public:
+		AlignedDataBuffer() = default;
+		AlignedDataBuffer(const AlignedDataBuffer &Src)
+			: DataBuffer()
+		{
+			*this = Src;
+		}
+		AlignedDataBuffer(AlignedDataBuffer &&Src) noexcept = default;
+
 		~AlignedDataBuffer()
 		{
 			FreeBuffer();
 		}
+
+		AlignedDataBuffer & operator = (const AlignedDataBuffer &Src)
+		{
+			DataBuffer::operator=(Src);
+			return *this;
+		}
+		AlignedDataBuffer & operator = (AlignedDataBuffer &&Src) noexcept = default;
 
 	protected:
 		void * Allocate(size_t Size) override

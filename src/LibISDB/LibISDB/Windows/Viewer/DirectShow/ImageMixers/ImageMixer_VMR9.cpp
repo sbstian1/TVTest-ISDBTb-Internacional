@@ -53,7 +53,7 @@ void ImageMixer_VMR9::Clear()
 		IVMRMixerBitmap9 *pMixerBitmap;
 
 		if (SUCCEEDED(m_Renderer.QueryInterface(&pMixerBitmap))) {
-			VMR9AlphaBitmap ab;
+			VMR9AlphaBitmap ab = {};
 
 			ab.dwFlags = VMR9AlphaBitmap_Disable;
 			ab.fAlpha = 0.0f;

@@ -48,17 +48,23 @@ TSPacket::TSPacket()
 
 
 TSPacket::TSPacket(const TSPacket &Src)
+	: m_Header()
+	, m_AdaptationField()
 {
 	m_TypeID = TypeID;
 
+	AllocateBuffer(TS_PACKET_SIZE);
 	*this = Src;
 }
 
 
 TSPacket::TSPacket(TSPacket &&Src)
+	: m_Header()
+	, m_AdaptationField()
 {
 	m_TypeID = TypeID;
 
+	AllocateBuffer(TS_PACKET_SIZE);
 	*this = std::move(Src);
 }
 
@@ -66,6 +72,17 @@ TSPacket::TSPacket(TSPacket &&Src)
 TSPacket::~TSPacket()
 {
 	FreeBuffer();
+}
+
+
+TSPacket & TSPacket::operator = (const TSPacket &Src)
+{
+	if (&Src != this) {
+		DataBuffer::operator=(Src);
+		m_Header = Src.m_Header;
+		m_AdaptationField = Src.m_AdaptationField;
+	}
+	return *this;
 }
 
 
@@ -246,7 +263,7 @@ void * TSPacket::Allocate(size_t Size)
 	if (Size <= TS_PACKET_SIZE) {
 		return reinterpret_cast<void *>(
 			((reinterpret_cast<uintptr_t>(m_Data) + (4 + LIBISDB_TS_PACKET_PAYLOAD_ALIGN - 1)) &
-			 ~reinterpret_cast<uintptr_t>(LIBISDB_TS_PACKET_PAYLOAD_ALIGN - 1)) - 4);
+			 ~static_cast<uintptr_t>(LIBISDB_TS_PACKET_PAYLOAD_ALIGN - 1)) - 4);
 	}
 
 	return AlignedAlloc(Size, LIBISDB_TS_PACKET_PAYLOAD_ALIGN, 4);

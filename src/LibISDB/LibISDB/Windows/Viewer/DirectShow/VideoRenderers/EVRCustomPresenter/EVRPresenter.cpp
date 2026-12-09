@@ -439,12 +439,17 @@ HRESULT EVRPresenter::ReleaseServicePointers()
 	}
 
 	Flush();
+	m_Scheduler.StopScheduler();
 
-	SetMediaType(nullptr);
+	{
+		BlockLock Lock(m_ObjectLock);
 
-	m_Clock.Release();
-	m_Mixer.Release();
-	m_MediaEventSink.Release();
+		SetMediaType(nullptr);
+
+		m_Clock.Release();
+		m_Mixer.Release();
+		m_MediaEventSink.Release();
+	}
 
 	return S_OK;
 }
@@ -1288,12 +1293,15 @@ HRESULT EVRPresenter::CreateOptimalVideoType(IMFMediaType *pProposedType, IMFMed
 		}
 	}
 
-	hr = mtOptimal.SetFrameDimensions(rcOutput.right, rcOutput.bottom);
+	const LONG OutputWidth = rcOutput.right - rcOutput.left;
+	const LONG OutputHeight = rcOutput.bottom - rcOutput.top;
+
+	hr = mtOptimal.SetFrameDimensions(OutputWidth, OutputHeight);
 	if (FAILED(hr)) {
 		return hr;
 	}
 
-	MFVideoArea DisplayArea = MakeArea(0, 0, rcOutput.right, rcOutput.bottom);
+	MFVideoArea DisplayArea = MakeArea(0, 0, OutputWidth, OutputHeight);
 
 	hr = mtOptimal.SetPanScanEnabled(FALSE);
 	if (FAILED(hr)) {
@@ -1725,6 +1733,8 @@ HRESULT EVRPresenter::OnSampleFree(IMFAsyncResult *pResult)
 		hr = pObject->QueryInterface(IID_PPV_ARGS(&pSample));
 
 		if (SUCCEEDED(hr)) {
+			BlockLock Lock(m_ObjectLock);
+
 			if (m_FrameStep.State == FrameStepState::Scheduled)  {
 				IUnknown *pUnk = nullptr;
 
@@ -1738,17 +1748,15 @@ HRESULT EVRPresenter::OnSampleFree(IMFAsyncResult *pResult)
 					pUnk->Release();
 				}
 			}
-		}
-	}
-
-	if (SUCCEEDED(hr)) {
-		BlockLock Lock(m_ObjectLock);
-
-		if (::MFGetAttributeUINT32(pSample, SampleAttribute_Counter, (UINT32)-1) == m_TokenCounter) {
-			hr = m_SamplePool.ReturnSample(pSample);
 
 			if (SUCCEEDED(hr)) {
-				ProcessOutputLoop();
+				if (::MFGetAttributeUINT32(pSample, SampleAttribute_Counter, (UINT32)-1) == m_TokenCounter) {
+					hr = m_SamplePool.ReturnSample(pSample);
+
+					if (SUCCEEDED(hr)) {
+						ProcessOutputLoop();
+					}
+				}
 			}
 		}
 	}

@@ -345,6 +345,11 @@ bool EPGDatabase::EnumEventsSortedByTime(
 	if (pService == nullptr)
 		return false;
 
+	if ((pEarliest != nullptr) && (pLatest != nullptr)
+			&& pEarliest->IsValid() && pLatest->IsValid()
+			&& (*pEarliest > *pLatest))
+		return true;
+
 	TimeEventMap::const_iterator itTime, itEnd;
 
 	if ((pEarliest != nullptr) && pEarliest->IsValid()) {
@@ -366,7 +371,7 @@ bool EPGDatabase::EnumEventsSortedByTime(
 		itEnd = pService->TimeMap.end();
 	}
 
-	for (;itTime != itEnd; ++itTime) {
+	for (; (itTime != itEnd) && (itTime != pService->TimeMap.end()); ++itTime) {
 		auto itEvent = pService->EventMap.find(itTime->EventID);
 		if (itEvent != pService->EventMap.end()) {
 			if (!Callback(itEvent->second))
@@ -406,10 +411,11 @@ bool EPGDatabase::Merge(
 	EPGDatabase *pSrcDatabase,
 	MergeFlag Flags, std::optional<EventInfo::SourceIDType> SourceID)
 {
-	if (LIBISDB_TRACE_ERROR_IF(pSrcDatabase == nullptr))
+	if (LIBISDB_TRACE_ERROR_IF((pSrcDatabase == nullptr) || (pSrcDatabase == this)))
 		return false;
 
-	BlockLock Lock(m_Lock);
+	BlockLock Lock1((this < pSrcDatabase) ? m_Lock : pSrcDatabase->m_Lock);
+	BlockLock Lock2((this < pSrcDatabase) ? pSrcDatabase->m_Lock : m_Lock);
 
 	for (auto &SrcService : pSrcDatabase->m_ServiceMap) {
 		MergeEventMap(SrcService.first, SrcService.second, Flags, SourceID);
@@ -424,15 +430,16 @@ bool EPGDatabase::MergeService(
 	uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
 	MergeFlag Flags, std::optional<EventInfo::SourceIDType> SourceID)
 {
-	if (LIBISDB_TRACE_ERROR_IF(pSrcDatabase == nullptr))
+	if (LIBISDB_TRACE_ERROR_IF((pSrcDatabase == nullptr) || (pSrcDatabase == this)))
 		return false;
+
+	BlockLock Lock1((this < pSrcDatabase) ? m_Lock : pSrcDatabase->m_Lock);
+	BlockLock Lock2((this < pSrcDatabase) ? pSrcDatabase->m_Lock : m_Lock);
 
 	const ServiceInfo Key(NetworkID, TransportStreamID, ServiceID);
 	auto itSrcService = pSrcDatabase->m_ServiceMap.find(Key);
 	if (itSrcService == pSrcDatabase->m_ServiceMap.end())
 		return false;
-
-	BlockLock Lock(m_Lock);
 
 	MergeEventMap(itSrcService->first, itSrcService->second, Flags, SourceID);
 
@@ -688,7 +695,7 @@ bool EPGDatabase::UpdateSection(
 				pEvent->Type =
 					EventInfo::TypeFlag::Basic |
 					EventInfo::TypeFlag::Extended |
-					((TableID == 0x4E) ? EventInfo::TypeFlag::Present : EventInfo::TypeFlag::Following);
+					((pEITTable->GetSectionNumber() == 0) ? EventInfo::TypeFlag::Present : EventInfo::TypeFlag::Following);
 			}
 
 			// extended のみが ServiceEventMap::EventMap に追加されることは無い
@@ -925,6 +932,8 @@ bool EPGDatabase::UpdateTOT(const TOTTable *pTOTTable)
 
 void EPGDatabase::ResetTOTTime()
 {
+	BlockLock Lock(m_Lock);
+
 	m_CurTOTTime.Reset();
 	m_CurTOTSeconds = 0;
 }

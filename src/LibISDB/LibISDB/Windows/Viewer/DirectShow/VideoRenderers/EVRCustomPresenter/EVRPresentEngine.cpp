@@ -247,6 +247,7 @@ void EVRPresentEngine::ReleaseResources()
 {
 	OnReleaseResources();
 
+	BlockLock Lock(m_RepaintSurfaceLock);
 	m_SurfaceRepaint.Release();
 }
 
@@ -307,9 +308,12 @@ HRESULT EVRPresentEngine::PresentSample(IMFSample *pSample, LONGLONG llTarget)
 
 			pBuffer->Release();
 		}
-	} else if (m_SurfaceRepaint) {
-		pSurface = m_SurfaceRepaint.Get();
-		pSurface->AddRef();
+	} else {
+		BlockLock Lock(m_RepaintSurfaceLock);
+		if (m_SurfaceRepaint) {
+			pSurface = m_SurfaceRepaint.Get();
+			pSurface->AddRef();
+		}
 	}
 
 	if (pSurface != nullptr) {
@@ -361,9 +365,10 @@ HRESULT EVRPresentEngine::GetCurrentImage(
 
 	LIBISDB_TRACE(LIBISDB_STR("EVRPresentEngine::GetCurrentImage()\n"));
 
+	BlockLock ObjectLock(m_ObjectLock);
 	BlockLock Lock(m_RepaintSurfaceLock);
 
-	if (!m_SurfaceRepaint) {
+	if (!m_SurfaceRepaint || !m_Device) {
 		return E_FAIL;
 	}
 
@@ -656,12 +661,12 @@ HRESULT EVRPresentEngine::GetSwapChainPresentParameters(IMFMediaType *pType, D3D
 
 	hr = videoType.GetFrameDimensions(&Width, &Height);
 	if (FAILED(hr)) {
-		return S_OK;
+		return hr;
 	}
 
 	hr = videoType.GetFourCC(&Format);
 	if (FAILED(hr)) {
-		return S_OK;
+		return hr;
 	}
 
 	InitPresentParameters(pPP, m_hwnd, Width, Height, static_cast<D3DFORMAT>(Format));

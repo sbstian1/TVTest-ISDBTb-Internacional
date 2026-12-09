@@ -310,13 +310,20 @@ void MPEG2ParserFilter::OnMPEG2Sequence(const MPEG2VideoParser *pParser, const M
 				&& (m_VideoInfo.OriginalWidth != OrigWidth ||
 					m_VideoInfo.OriginalHeight != OrigHeight)) {
 			CMediaType MediaType(m_pOutput->CurrentMediaType());
-			MPEG2VIDEOINFO *pVideoInfo = reinterpret_cast<MPEG2VIDEOINFO *>(MediaType.Format());
+			BITMAPINFOHEADER *pBmiHeader = nullptr;
+			if ((*MediaType.FormatType() == FORMAT_MPEG2Video) && (MediaType.FormatLength() >= sizeof(MPEG2VIDEOINFO))) {
+				pBmiHeader = &reinterpret_cast<MPEG2VIDEOINFO *>(MediaType.Format())->hdr.bmiHeader;
+			} else if ((*MediaType.FormatType() == FORMAT_VideoInfo2) && (MediaType.FormatLength() >= sizeof(VIDEOINFOHEADER2))) {
+				pBmiHeader = &reinterpret_cast<VIDEOINFOHEADER2 *>(MediaType.Format())->bmiHeader;
+			} else if ((*MediaType.FormatType() == FORMAT_VideoInfo) && (MediaType.FormatLength() >= sizeof(VIDEOINFOHEADER))) {
+				pBmiHeader = &reinterpret_cast<VIDEOINFOHEADER *>(MediaType.Format())->bmiHeader;
+			}
 
-			if (pVideoInfo
-					&& (pVideoInfo->hdr.bmiHeader.biWidth != OrigWidth ||
-						pVideoInfo->hdr.bmiHeader.biHeight != OrigHeight)) {
-				pVideoInfo->hdr.bmiHeader.biWidth = OrigWidth;
-				pVideoInfo->hdr.bmiHeader.biHeight = OrigHeight;
+			if (pBmiHeader
+					&& (pBmiHeader->biWidth != OrigWidth ||
+						pBmiHeader->biHeight != OrigHeight)) {
+				pBmiHeader->biWidth = OrigWidth;
+				pBmiHeader->biHeight = OrigHeight;
 				m_pOutSample->SetMediaType(&MediaType);
 			}
 		}

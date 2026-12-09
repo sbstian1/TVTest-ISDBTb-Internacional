@@ -49,9 +49,44 @@ namespace LibISDB::DirectShow
 				::VariantInit(&Value);
 			}
 
+			VideoDecoderProperty(const VideoDecoderProperty &Src)
+				: Name(Src.Name)
+			{
+				::VariantInit(&Value);
+				::VariantCopy(&Value, &Src.Value);
+			}
+
+			VideoDecoderProperty(VideoDecoderProperty &&Src) noexcept
+				: Name(std::move(Src.Name))
+				, Value(Src.Value)
+			{
+				::VariantInit(&Src.Value);
+			}
+
 			~VideoDecoderProperty()
 			{
 				::VariantClear(&Value);
+			}
+
+			VideoDecoderProperty & operator = (const VideoDecoderProperty &Src)
+			{
+				if (&Src != this) {
+					Name = Src.Name;
+					::VariantClear(&Value);
+					::VariantCopy(&Value, &Src.Value);
+				}
+				return *this;
+			}
+
+			VideoDecoderProperty & operator = (VideoDecoderProperty &&Src) noexcept
+			{
+				if (&Src != this) {
+					Name = std::move(Src.Name);
+					::VariantClear(&Value);
+					Value = Src.Value;
+					::VariantInit(&Src.Value);
+				}
+				return *this;
 			}
 		};
 

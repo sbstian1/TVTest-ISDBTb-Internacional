@@ -108,6 +108,8 @@ namespace LibISDB
 
 		template<typename TPred> void WalkGraph(FilterBase *pFilter, TPred Pred) const
 		{
+			if (pFilter == nullptr)
+				return;
 			Pred(pFilter);
 			const int OutputCount = pFilter->GetOutputCount();
 			for (int i = 0; i < OutputCount; i++) {
