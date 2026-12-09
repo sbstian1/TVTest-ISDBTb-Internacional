@@ -1416,6 +1416,7 @@ INT_PTR COrganizeFavoritesDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, L
 		if (m_fItemDragging) {
 			const HWND hwndTree = ::GetDlgItem(hDlg, IDC_FAVORITES_FOLDERTREE);
 
+			m_fItemDragging = false;
 			ImageList_DragLeave(nullptr);
 			ImageList_EndDrag();
 			if (m_himlDrag != nullptr) {
@@ -1424,7 +1425,6 @@ INT_PTR COrganizeFavoritesDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, L
 			}
 			if (::GetCapture() == hDlg)
 				::ReleaseCapture();
-			m_fItemDragging = false;
 			if (m_hDropTargetItem != nullptr) {
 				TreeView_SelectDropTarget(hwndTree, nullptr);
 				TreeView_SetInsertMark(hwndTree, nullptr, FALSE);
@@ -1437,6 +1437,7 @@ INT_PTR COrganizeFavoritesDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, L
 		if (m_fItemDragging) {
 			const HWND hwndTree = ::GetDlgItem(hDlg, IDC_FAVORITES_FOLDERTREE);
 
+			m_fItemDragging = false;
 			ImageList_DragLeave(nullptr);
 			ImageList_EndDrag();
 			if (m_himlDrag != nullptr) {
@@ -1444,7 +1445,6 @@ INT_PTR COrganizeFavoritesDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, L
 				m_himlDrag = nullptr;
 			}
 			::ReleaseCapture();
-			m_fItemDragging = false;
 			if (m_hDropTargetItem != nullptr) {
 				TreeView_SelectDropTarget(hwndTree, nullptr);
 				TreeView_SetInsertMark(hwndTree, nullptr, FALSE);

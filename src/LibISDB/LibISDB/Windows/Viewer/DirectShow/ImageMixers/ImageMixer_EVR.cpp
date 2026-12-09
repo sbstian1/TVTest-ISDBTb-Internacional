@@ -119,6 +119,8 @@ bool ImageMixer_EVR::SetBitmap(HBITMAP hbm, int Opacity, COLORREF TransColor, co
 
 				if (FAILED(hr))
 					::SelectObject(m_hdc, m_hbmOld);
+			} else if (SUCCEEDED(hr)) {
+				hr = E_FAIL;
 			}
 
 			pDisplayControl->Release();

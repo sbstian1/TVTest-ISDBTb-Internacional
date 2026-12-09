@@ -57,6 +57,7 @@ namespace LibISDB::DirectShow
 
 		bool GetChannelMap(int Channels, int *pMap) const override;
 		bool GetDownmixInfo(ReturnArg<DownmixInfo> Info) const override;
+		bool IsSPDIFSupported() const override { return !UseStreamDecode() && AACDecoder::IsSPDIFSupported(); }
 
 	// AACDecoder_FDK
 		static void GetVersion(std::string *pVersion);

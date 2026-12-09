@@ -170,6 +170,12 @@ bool MPEGAudioDecoder::DecodeFrame(const uint8_t *pData, size_t *pDataSize, Retu
 	}
 
 	if ((m_MadStream.buffer == nullptr) || (m_MadStream.error == MAD_ERROR_BUFLEN)) {
+		if ((pData == nullptr) || (*pDataSize == 0)) {
+			Info->SampleCount = 0;
+			*pDataSize = 0;
+			return true;
+		}
+
 		size_t ReadSize, Remain;
 
 		if (m_MadStream.next_frame != nullptr) {
@@ -191,7 +197,8 @@ bool MPEGAudioDecoder::DecodeFrame(const uint8_t *pData, size_t *pDataSize, Retu
 			ReadSize = *pDataSize;
 		*pDataSize = ReadSize;
 
-		std::memcpy(&m_InputBuffer[Remain], pData, ReadSize);
+		if (ReadSize > 0)
+			std::memcpy(&m_InputBuffer[Remain], pData, ReadSize);
 
 		mad_stream_buffer(&m_MadStream, m_InputBuffer, static_cast<unsigned long>(ReadSize + Remain));
 		m_MadStream.error = MAD_ERROR_NONE;

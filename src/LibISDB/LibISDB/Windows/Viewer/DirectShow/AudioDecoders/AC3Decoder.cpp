@@ -326,6 +326,10 @@ bool AC3Decoder::DecodeFrame(const uint8_t *pData, size_t *pDataSize, ReturnArg<
 	Info->SampleCount = 0;
 
 	const size_t DataSize = *pDataSize;
+	if ((pData == nullptr) || (DataSize == 0)) {
+		*pDataSize = 0;
+		return true;
+	}
 	size_t Pos = 0;
 
 	if (m_FramePos == m_FrameLength)
@@ -338,6 +342,7 @@ bool AC3Decoder::DecodeFrame(const uint8_t *pData, size_t *pDataSize, ReturnArg<
 		while (Pos < DataSize) {
 			SyncWord = (SyncWord << 8) | pData[Pos++];
 			if (SyncWord == 0x0B77) {
+				m_SyncWord = 0;
 				m_FrameLength = 0;
 				m_FramePos = 2;
 				m_FrameBuffer[0] = 0x0B;
@@ -355,7 +360,8 @@ bool AC3Decoder::DecodeFrame(const uint8_t *pData, size_t *pDataSize, ReturnArg<
 	if (m_FramePos < 7) {
 		// a52_syncinfo に7バイト必要
 		const int Remain = std::min(static_cast<int>(DataSize - Pos), 7 - m_FramePos);
-		std::memcpy(&m_FrameBuffer[m_FramePos], &pData[Pos], Remain);
+		if (Remain > 0)
+			std::memcpy(&m_FrameBuffer[m_FramePos], &pData[Pos], Remain);
 		m_FramePos += Remain;
 		if (m_FramePos < 7)
 			return true;
@@ -367,6 +373,7 @@ bool AC3Decoder::DecodeFrame(const uint8_t *pData, size_t *pDataSize, ReturnArg<
 			LIBISDB_TRACE(LIBISDB_STR("a52_syncinfo() error\n"));
 
 			m_FramePos = 0;
+			m_SyncWord = 0;
 
 			// syncword再検索
 			for (int i = 2; i < 7; i++) {
@@ -390,7 +397,8 @@ bool AC3Decoder::DecodeFrame(const uint8_t *pData, size_t *pDataSize, ReturnArg<
 	}
 
 	const int Remain = std::min(static_cast<int>(DataSize - Pos), m_FrameLength - m_FramePos);
-	std::memcpy(&m_FrameBuffer[m_FramePos], &pData[Pos], Remain);
+	if (Remain > 0)
+		std::memcpy(&m_FrameBuffer[m_FramePos], &pData[Pos], Remain);
 	m_FramePos += Remain;
 	if (m_FramePos < m_FrameLength)
 		return true;
@@ -501,7 +509,7 @@ bool AC3Decoder::DecodeFrame(const uint8_t *pData, size_t *pDataSize, ReturnArg<
 			if (SplitMonoSurround && (Dst == AudioDecoder::CHANNEL_6_BL)) {
 				constexpr sample_t MonoSurroundGain = static_cast<sample_t>(0.7071067811865475);
 				for (int k = 0; k < 256; k++) {
-					const int16_t Sample = SampleToInt16((*p++) * MonoSurroundGain);
+					const int16_t Sample = SampleToInt16(384.0f + ((*p++) - 384.0f) * MonoSurroundGain);
 					pOutBuffer[k * OutChannels + AudioDecoder::CHANNEL_6_BL] = Sample;
 					pOutBuffer[k * OutChannels + AudioDecoder::CHANNEL_6_BR] = Sample;
 				}

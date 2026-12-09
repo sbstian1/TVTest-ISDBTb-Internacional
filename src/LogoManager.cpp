@@ -119,6 +119,7 @@ void CLogoManager::Clear()
 	m_RetiredLogoList.clear();
 	m_CustomLogoMap.clear();
 	m_ChannelLogoMap.clear();
+	m_RetiredCustomLogoList.clear();
 }
 
 
@@ -126,8 +127,20 @@ bool CLogoManager::SetLogoDirectory(LPCTSTR pszDirectory)
 {
 	BlockLock Lock(m_Lock);
 
-	m_LogoDirectory = pszDirectory;
+	const CFilePath NewDirectory(pszDirectory != nullptr ? pszDirectory : TEXT(""));
+	if (::lstrcmpi(m_LogoDirectory.c_str(), NewDirectory.c_str()) == 0)
+		return true;
+
+	m_LogoDirectory = NewDirectory;
+	for (auto &Entry : m_CustomLogoMap) {
+		if (Entry.second)
+			m_RetiredCustomLogoList.push_back(std::move(Entry.second));
+	}
 	m_CustomLogoMap.clear();
+	for (auto &Entry : m_ChannelLogoMap) {
+		if (Entry.second)
+			m_RetiredCustomLogoList.push_back(std::move(Entry.second));
+	}
 	m_ChannelLogoMap.clear();
 	return true;
 }
@@ -298,6 +311,7 @@ bool CLogoManager::LoadLogoFile(LPCTSTR pszFileName)
 		LogoMap::iterator itr = m_LogoMap.find(Key);
 		if (itr != m_LogoMap.end()) {
 			if (CompareLogoVersion(itr->second->GetLogoVersion(), Data.LogoVersion) < 0) {
+				m_RetiredLogoList.push_back(std::move(itr->second));
 				itr->second = std::make_unique<CLogoData>(&Data);
 			}
 		} else {

@@ -175,7 +175,7 @@ LONG WINAPI CDebugHelper::ExceptionFilter(EXCEPTION_POINTERS *ExceptionInfo)
 
 		s.Length = ::wsprintfA(
 			s.szText,
-			APP_NAME_A "で例外が発生しました。\r\n\r\n"
+			APP_NAME_A " encountered an exception.\r\n\r\n"
 			"Code %08x (%s) / Address %p\r\n"
 #if defined(_M_IX86)
 			"EAX %08x / EBX %08x / ECX %08x / EDX %08x\r\n"
@@ -317,8 +317,8 @@ LONG WINAPI CDebugHelper::ExceptionFilter(EXCEPTION_POINTERS *ExceptionInfo)
 			} else {
 				::lstrcpyA(
 					s.szText + s.Length,
-					"\r\n再試行しますか？\r\n"
-					"[いいえ] を選択するとプログラムが終了します。");
+					"\r\nRetry?\r\n"
+					"Selecting [No] will terminate the program.");
 				if (::MessageBoxA(nullptr, s.szText, nullptr, MB_YESNO | MB_ICONSTOP | MB_DEFBUTTON2) == IDYES)
 					s.fContinueExecution = true;
 			}

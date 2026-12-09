@@ -150,6 +150,7 @@ namespace TVTest
 		std::vector<std::unique_ptr<CLogoData>> m_RetiredLogoList;
 		mutable CustomLogoMap m_CustomLogoMap;
 		mutable ChannelLogoMap m_ChannelLogoMap;
+		std::vector<std::unique_ptr<CustomLogoEntry>> m_RetiredCustomLogoList;
 		CImageCodec m_ImageCodec;
 		mutable MutexLock m_Lock;
 		bool m_fLogoUpdated = false;

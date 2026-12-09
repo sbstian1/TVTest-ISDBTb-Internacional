@@ -488,13 +488,36 @@ bool AACDecoder_FDK::DecodeStream(const uint8_t *pData, size_t *pDataSize, Retur
 				continue;
 			}
 
-			int OutChannels = pStreamInfo->numChannels;
+			const uint8_t *pOutPCM = m_PCMBuffer.GetBuffer();
+			const int OrigChannels = pStreamInfo->numChannels;
+			int OutChannels = OrigChannels;
 
-			// If stream has 3/4/5/7/8 channels (which AudioDecoderFilter doesn't map directly),
-			// ask FDK-AAC to downmix subsequent frames to 2 channels using ABNT NBR 15602-2 profile,
-			// and downmix the current transition frame to 2 channels so no channels or frames are lost.
+			// Expand 3-5ch surround layouts to canonical 6ch so AudioDecoderFilter can apply
+			// its surround/downmix matrix cleanly without locking FDK-AAC to 2ch.
+			if ((OutChannels >= 3) && (OutChannels <= 5)
+					&& (pStreamInfo->pChannelType != nullptr) && (pStreamInfo->pChannelIndices != nullptr)) {
+				int Types[5];
+				for (int i = 0; i < OutChannels; ++i)
+					Types[i] = pStreamInfo->pChannelType[i];
+				const size_t Samples = static_cast<size_t>(pStreamInfo->frameSize);
+				bool Allocated = true;
+				try {
+					m_ExpandBuffer.resize(Samples * 6);
+				} catch (...) {
+					Allocated = false;
+				}
+				if (Allocated
+						&& ExpandTo6Channels(
+							reinterpret_cast<const int16_t *>(pOutPCM), OutChannels,
+							Types, pStreamInfo->pChannelIndices, Samples, m_ExpandBuffer.data())) {
+					pOutPCM = reinterpret_cast<const uint8_t *>(m_ExpandBuffer.data());
+					OutChannels = 6;
+				}
+			}
+
+			// Fallback for 7/8ch or unmappable multi-channel layouts: downmix frame in-place to 2ch
+			// using ABNT NBR 15602-2 coefficients without mutating AAC_PCM_MAX_OUTPUT_CHANNELS.
 			if (OutChannels != 1 && OutChannels != 2 && OutChannels != 6) {
-				::aacDecoder_SetParam(m_hDecoder, AAC_PCM_MAX_OUTPUT_CHANNELS, 2);
 				int16_t *pPCM = reinterpret_cast<int16_t *>(m_PCMBuffer.GetBuffer());
 				const int FrameSize = pStreamInfo->frameSize;
 				int FrontCount = 0;
@@ -546,17 +569,16 @@ bool AACDecoder_FDK::DecodeStream(const uint8_t *pData, size_t *pDataSize, Retur
 					pPCM[i * 2 + 0] = static_cast<int16_t>(std::clamp(static_cast<int>(std::lround(L)), -32768, 32767));
 					pPCM[i * 2 + 1] = static_cast<int16_t>(std::clamp(static_cast<int>(std::lround(R)), -32768, 32767));
 				}
+				pOutPCM = m_PCMBuffer.GetBuffer();
 				OutChannels = 2;
 			}
 
 			m_AudioInfo.Frequency = pStreamInfo->sampleRate;
 			m_AudioInfo.ChannelCount = static_cast<uint8_t>(OutChannels);
-			m_AudioInfo.OriginalChannelCount = (pStreamInfo->channelConfig > 0 && pStreamInfo->channelConfig <= 6)
-				? static_cast<uint8_t>(pStreamInfo->channelConfig)
-				: static_cast<uint8_t>(OutChannels);
+			m_AudioInfo.OriginalChannelCount = static_cast<uint8_t>(OrigChannels);
 			m_AudioInfo.DualMono = (OutChannels == 2) && (pStreamInfo->channelConfig == 0);
 
-			Info->pData = m_PCMBuffer.GetBuffer();
+			Info->pData = pOutPCM;
 			Info->SampleCount = pStreamInfo->frameSize;
 			Info->Info = m_AudioInfo;
 			Info->Discontinuity = m_DecodeError;

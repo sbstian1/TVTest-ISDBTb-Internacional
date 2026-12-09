@@ -554,7 +554,7 @@ bool ComponentDescriptor::StoreContents(const uint8_t *pPayload)
 		return false;
 
 	m_StreamContent = pPayload[0] & 0x0F;
-	if (m_StreamContent != 0x01)
+	if ((m_StreamContent != 0x01) && (m_StreamContent != 0x05))
 		return false;
 	m_ComponentType = pPayload[1];
 	m_ComponentTag  = pPayload[2];

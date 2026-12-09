@@ -436,14 +436,16 @@ HRESULT EVRPresenter::ReleaseServicePointers()
 	{
 		BlockLock Lock(m_ObjectLock);
 		m_RenderState = RenderState::Shutdown;
+		m_Prerolled = false;
 	}
 
-	Flush();
+	m_Scheduler.Flush();
 	m_Scheduler.StopScheduler();
 
 	{
 		BlockLock Lock(m_ObjectLock);
 
+		m_FrameStep.Samples.Clear();
 		SetMediaType(nullptr);
 
 		m_Clock.Release();
@@ -457,6 +459,18 @@ HRESULT EVRPresenter::ReleaseServicePointers()
 
 HRESULT EVRPresenter::ProcessMessage(MFVP_MESSAGE_TYPE eMessage, ULONG_PTR ulParam)
 {
+	if (eMessage == MFVP_MESSAGE_ENDSTREAMING) {
+		{
+			BlockLock Lock(m_ObjectLock);
+			const HRESULT hr = CheckShutdown();
+			if (FAILED(hr)) {
+				return hr;
+			}
+		}
+		LIBISDB_TRACE(LIBISDB_STR("MFVP_MESSAGE_ENDSTREAMING\n"));
+		return EndStreaming();
+	}
+
 	BlockLock Lock(m_ObjectLock);
 
 	HRESULT hr;

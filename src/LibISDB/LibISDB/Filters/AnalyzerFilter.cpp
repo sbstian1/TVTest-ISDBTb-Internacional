@@ -1980,6 +1980,7 @@ void AnalyzerFilter::OnPATSection(const PSITableBase *pTable, const PSISection *
 		Info.ServiceName.clear();
 		Info.ServiceType = SERVICE_TYPE_INVALID;
 		Info.LogoID = LOGO_ID_INVALID;
+		Info.Emergency = {};
 
 		// PMT の PID をマップ
 		m_PIDMapManager.MapTarget(
@@ -2416,8 +2417,12 @@ void AnalyzerFilter::OnNITSection(const PSITableBase *pTable, const PSISection *
 							const int Index = GetServiceIndexByID(Info.ServiceID);
 							if (Index >= 0) {
 								ServiceInfo &Service = m_ServiceList[Index];
-								if (Service.ServiceType == SERVICE_TYPE_INVALID)
-									Service.ServiceType = Info.ServiceType;
+								if (Service.ServiceType == SERVICE_TYPE_INVALID) {
+									uint8_t ServiceType = Info.ServiceType;
+									if (ServiceType == 0x16 || ServiceType == 0x19 || ServiceType == 0x1F)
+										ServiceType = SERVICE_TYPE_DIGITAL_TV;
+									Service.ServiceType = ServiceType;
+								}
 							}
 						}
 					}

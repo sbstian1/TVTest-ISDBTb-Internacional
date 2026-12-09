@@ -129,11 +129,12 @@ bool VideoRenderer_FrankyRenderer::Initialize(
 
 bool VideoRenderer_FrankyRenderer::Finalize()
 {
+	HWND hwndVideo = m_hwndVideo;
+
 	VideoRenderer_Basic::Finalize();
 
-	if (m_hwndVideo != nullptr) {
-		::DestroyWindow(m_hwndVideo);
-		m_hwndVideo = nullptr;
+	if (hwndVideo != nullptr) {
+		::DestroyWindow(hwndVideo);
 	}
 
 	return true;

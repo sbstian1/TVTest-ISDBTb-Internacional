@@ -718,6 +718,7 @@ CPlugin::CAudioSampleCallback CPlugin::m_AudioSampleCallback;
 std::vector<CPlugin::CVideoStreamCallbackInfo> CPlugin::m_VideoStreamCallbackList;
 CPlugin::CVideoStreamCallback CPlugin::m_VideoStreamCallback;
 MutexLock CPlugin::m_VideoStreamLock;
+MutexLock CPlugin::m_VideoCallbackRegisterLock;
 
 
 CPlugin::~CPlugin()
@@ -835,24 +836,54 @@ void CPlugin::Free()
 	}
 	m_GrabberLock.Unlock();
 
-	m_AudioStreamLock.Lock();
-	for (std::vector<CAudioStreamCallbackInfo>::iterator i = m_AudioStreamCallbackList.begin();
-			i != m_AudioStreamCallbackList.end(); i++) {
-		if (i->m_pPlugin == this) {
-			m_AudioStreamCallbackList.erase(i);
-			break;
-		}
-	}
-	m_AudioStreamLock.Unlock();
+	{
+		BlockLock RegisterLock(m_AudioCallbackRegisterLock);
+		bool fWasEmpty, fIsEmpty;
 
-	m_VideoStreamLock.Lock();
-	for (auto it = m_VideoStreamCallbackList.begin(); it != m_VideoStreamCallbackList.end(); ++it) {
-		if (it->m_pPlugin == this) {
-			m_VideoStreamCallbackList.erase(it);
-			break;
+		{
+			BlockLock Lock(m_AudioStreamLock);
+			fWasEmpty = m_AudioStreamCallbackList.empty();
+			for (std::vector<CAudioStreamCallbackInfo>::iterator i = m_AudioStreamCallbackList.begin();
+					i != m_AudioStreamCallbackList.end(); i++) {
+				if (i->m_pPlugin == this) {
+					m_AudioStreamCallbackList.erase(i);
+					break;
+				}
+			}
+			fIsEmpty = m_AudioStreamCallbackList.empty();
+		}
+
+		if (!fWasEmpty && fIsEmpty) {
+			LibISDB::ViewerFilter *pViewer =
+				App.CoreEngine.GetFilter<LibISDB::ViewerFilter>();
+			if (pViewer != nullptr)
+				pViewer->SetAudioSampleCallback(nullptr);
 		}
 	}
-	m_VideoStreamLock.Unlock();
+
+	{
+		BlockLock RegisterLock(m_VideoCallbackRegisterLock);
+		bool fWasEmpty, fIsEmpty;
+
+		{
+			BlockLock Lock(m_VideoStreamLock);
+			fWasEmpty = m_VideoStreamCallbackList.empty();
+			for (auto it = m_VideoStreamCallbackList.begin(); it != m_VideoStreamCallbackList.end(); ++it) {
+				if (it->m_pPlugin == this) {
+					m_VideoStreamCallbackList.erase(it);
+					break;
+				}
+			}
+			fIsEmpty = m_VideoStreamCallbackList.empty();
+		}
+
+		if (!fWasEmpty && fIsEmpty) {
+			LibISDB::ViewerFilter *pViewer =
+				App.CoreEngine.GetFilter<LibISDB::ViewerFilter>();
+			if (pViewer != nullptr)
+				pViewer->SetVideoStreamCallback(nullptr);
+		}
+	}
 
 	m_CommandList.clear();
 	m_ProgramGuideCommandList.clear();
@@ -2849,27 +2880,20 @@ LRESULT CPlugin::OnCallback(PluginParam *pParam, MessageCode Message, LPARAM lPa
 
 	case MESSAGE_SETVIDEOSTREAMCALLBACK:
 		{
-			VideoStreamCallbackFunc pCallback =
+			const VideoStreamCallbackFunc pCallback =
 				reinterpret_cast<VideoStreamCallbackFunc>(lParam1);
 			LibISDB::ViewerFilter *pViewer =
 				GetAppClass().CoreEngine.GetFilter<LibISDB::ViewerFilter>();
 			if (pViewer == nullptr)
 				return FALSE;
-			BlockLock Lock(m_VideoStreamLock);
 
-			if (pCallback != nullptr) {
-				if (m_VideoStreamCallbackList.empty()) {
-					pViewer->SetVideoStreamCallback(&m_VideoStreamCallback);
-				} else {
-					for (auto it = m_VideoStreamCallbackList.begin(); it != m_VideoStreamCallbackList.end(); ++it) {
-						if (it->m_pPlugin == this) {
-							m_VideoStreamCallbackList.erase(it);
-							break;
-						}
-					}
-				}
-				m_VideoStreamCallbackList.emplace_back(this, pCallback, reinterpret_cast<void*>(lParam2));
-			} else {
+			BlockLock RegisterLock(m_VideoCallbackRegisterLock);
+			bool fWasEmpty, fIsEmpty;
+
+			{
+				BlockLock Lock(m_VideoStreamLock);
+
+				fWasEmpty = m_VideoStreamCallbackList.empty();
 				bool fFound = false;
 				for (auto it = m_VideoStreamCallbackList.begin(); it != m_VideoStreamCallbackList.end(); ++it) {
 					if (it->m_pPlugin == this) {
@@ -2878,11 +2902,17 @@ LRESULT CPlugin::OnCallback(PluginParam *pParam, MessageCode Message, LPARAM lPa
 						break;
 					}
 				}
-				if (!fFound)
+				if (pCallback != nullptr)
+					m_VideoStreamCallbackList.emplace_back(this, pCallback, reinterpret_cast<void*>(lParam2));
+				else if (!fFound)
 					return FALSE;
-				if (m_VideoStreamCallbackList.empty())
-					pViewer->SetVideoStreamCallback(nullptr);
+				fIsEmpty = m_VideoStreamCallbackList.empty();
 			}
+
+			if (fWasEmpty && !fIsEmpty)
+				pViewer->SetVideoStreamCallback(&m_VideoStreamCallback);
+			else if (!fWasEmpty && fIsEmpty)
+				pViewer->SetVideoStreamCallback(nullptr);
 		}
 		return TRUE;
 

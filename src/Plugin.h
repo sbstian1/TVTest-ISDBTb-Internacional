@@ -342,6 +342,7 @@ namespace TVTest
 		static std::vector<CVideoStreamCallbackInfo> m_VideoStreamCallbackList;
 		static CVideoStreamCallback m_VideoStreamCallback;
 		static MutexLock m_VideoStreamLock;
+		static MutexLock m_VideoCallbackRegisterLock;
 
 		class CAudioSampleCallback
 			: public LibISDB::DirectShow::AudioDecoderFilter::SampleCallback

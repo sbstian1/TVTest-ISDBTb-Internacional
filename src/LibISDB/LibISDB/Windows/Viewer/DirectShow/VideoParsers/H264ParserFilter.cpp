@@ -413,7 +413,9 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 			m_pStreamCallback->OnStream(MAKEFOURCC('H','2','6','4'), pInData, InDataSize);
 	}
 
+	bool bDeliveredQueue = false;
 	if (!m_OutSampleQueue.empty()) {
+		bDeliveredQueue = true;
 		do {
 			SampleData *pSampleData = m_OutSampleQueue.front();
 			m_OutSampleQueue.pop_front();
@@ -455,13 +457,11 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 				break;
 		} while (!m_OutSampleQueue.empty());
 
-		pOut->SetActualDataLength(0);
-
 		ClearSampleDataQueue(&m_OutSampleQueue);
 	}
 
 	if (SUCCEEDED(hr)) {
-		if (pOut->GetActualDataLength() > 0) {
+		if (!bDeliveredQueue && pOut->GetActualDataLength() > 0) {
 			if (m_ChangeSize)
 				AttachMediaType(pOut, m_VideoInfo.OriginalWidth, m_VideoInfo.OriginalHeight);
 			hr = S_OK;

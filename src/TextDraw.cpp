@@ -40,6 +40,7 @@ const LPCWSTR CTextDraw::m_pszEndProhibitChars =
 
 CTextDraw::~CTextDraw()
 {
+	End();
 	if (m_hfontOwned != nullptr) {
 		::DeleteObject(m_hfontOwned);
 		m_hfontOwned = nullptr;

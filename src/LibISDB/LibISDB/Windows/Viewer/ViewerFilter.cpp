@@ -357,7 +357,9 @@ void ViewerFilter::SetActiveAudioPID(uint16_t PID, bool ServiceChanged)
 
 void ViewerFilter::SetActivePCRPID(uint16_t PID, bool ServiceChanged)
 {
-	BlockLock Lock(m_FilterLock);
+	TryBlockLock Lock(m_FilterLock);
+	if (!Lock.TryLock(LOCK_TIMEOUT))
+		return;
 
 	m_PCRPID = PID;
 	if (m_SourceFilter)

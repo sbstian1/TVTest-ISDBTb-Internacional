@@ -436,10 +436,13 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 					LIBISDB_TRACE(LIBISDB_STR("出力メディアタイプを設定できません。({:08x})\n"), hr);
 					break;
 				}
-				m_MediaType = SampleInfo.MediaType;
-				m_Discontinuity = true;
-				m_InputDiscontinuity = true;
-	m_HasPrevResamplePCM = false;
+				{
+					CAutoLock PropLock(&m_cPropLock);
+					m_MediaType = SampleInfo.MediaType;
+					m_Discontinuity = true;
+					m_InputDiscontinuity = true;
+					m_HasPrevResamplePCM = false;
+				}
 			}
 
 			IMediaSample *pOutSample = nullptr;
@@ -450,7 +453,7 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 			}
 
 			if (SampleInfo.MediaTypeChanged)
-				pOutSample->SetMediaType(&m_MediaType);
+				pOutSample->SetMediaType(&SampleInfo.MediaType);
 
 			// 出力ポインタ取得
 			BYTE *pOutBuff = nullptr;
@@ -471,10 +474,10 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 			std::memcpy(pOutBuff, m_OutData.GetData(), m_OutData.GetSize());
 			pOutSample->SetActualDataLength(static_cast<long>(m_OutData.GetSize()));
 
-			m_SampleCount += static_cast<LONGLONG>(SampleInfo.SampleCount);
-
 			{
 				CAutoLock PropLock(&m_cPropLock);
+
+				m_SampleCount += static_cast<LONGLONG>(SampleInfo.SampleCount);
 
 				if (m_StartTime >= 0) {
 					const int OutFrequency = m_Passthrough ? FrameInfo.Info.Frequency : FREQUENCY;
@@ -524,10 +527,16 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 			hr = m_pOutput->Deliver(pOutSample);
 			if (FAILED(hr)) {
 				LIBISDB_TRACE(LIBISDB_STR("サンプルを送信できません。({:08x})\n"), hr);
-				if (m_Passthrough && !m_PassthroughError) {
-					m_PassthroughError = true;
-					m_EventListenerList.CallEventListener(&EventListener::OnSPDIFPassthroughError, hr);
+				bool NotifyError = false;
+				{
+					CAutoLock PropLock(&m_cPropLock);
+					if (m_Passthrough && !m_PassthroughError) {
+						m_PassthroughError = true;
+						NotifyError = true;
+					}
 				}
+				if (NotifyError)
+					m_EventListenerList.CallEventListener(&EventListener::OnSPDIFPassthroughError, hr);
 			}
 			pOutSample->Release();
 			if (FAILED(hr))
@@ -1444,11 +1453,7 @@ AudioDecoder * AudioDecoderFilter::CreateDecoder(DecoderType Type)
 {
 	switch (Type) {
 	case DecoderType::AAC:
-#ifdef LIBISDB_HAS_FDK_AAC
-		return new AACDecoder_FDK;
-#else
 		return new AACDecoder_FAAD2;
-#endif
 
 	case DecoderType::MPEGAudio:
 		return new MPEGAudioDecoder;

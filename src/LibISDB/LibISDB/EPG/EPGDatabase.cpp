@@ -1233,9 +1233,11 @@ bool EPGDatabase::SetCommonEventInfo(EventInfo *pInfo) const
 			pInfo->EventText     = pCommonEvent->EventText;
 			pInfo->ExtendedText  = pCommonEvent->ExtendedText;
 			pInfo->FreeCAMode    = pCommonEvent->FreeCAMode;
-			pInfo->VideoList     = pCommonEvent->VideoList;
-			pInfo->AudioList     = pCommonEvent->AudioList;
-			pInfo->ContentNibble = pCommonEvent->ContentNibble;
+			pInfo->VideoList                 = pCommonEvent->VideoList;
+			pInfo->AudioList                 = pCommonEvent->AudioList;
+			pInfo->ContentNibble             = pCommonEvent->ContentNibble;
+			pInfo->ParentalRating            = pCommonEvent->ParentalRating;
+			pInfo->ParentalRatingCountryCode = pCommonEvent->ParentalRatingCountryCode;
 
 			return true;
 		}
