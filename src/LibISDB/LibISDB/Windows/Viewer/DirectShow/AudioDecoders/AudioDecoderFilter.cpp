@@ -905,7 +905,7 @@ HRESULT AudioDecoderFilter::ProcessPCM(
 	uint8_t *pOutBuff = pSampleInfo->pData->GetData();
 
 	if (pData != nullptr) {
-		size_t OutSize;
+		size_t OutSize = 0;
 
 		// ダウンミックス
 		switch (Info.ChannelCount) {
@@ -936,11 +936,15 @@ HRESULT AudioDecoderFilter::ProcessPCM(
 					Samples);
 			}
 			break;
+
+		default:
+			return E_UNEXPECTED;
 		}
 
 		// 48kHz 以外 (24kHz, 32kHz, 44.1kHz 等) の場合は 48kHz に線形補間リサンプリング
 		if (OutSamples != Samples && Samples > 0 && OutSamples > 0) {
-			if (!m_HasPrevResamplePCM || m_PrevResampleFreq != Info.Frequency || m_Discontinuity) {
+			if (!m_HasPrevResamplePCM || m_PrevResampleFreq != Info.Frequency
+					|| m_OutChannelNum != static_cast<uint8_t>(OutChannels) || m_Discontinuity) {
 				for (int ch = 0; ch < OutChannels; ch++)
 					m_PrevResamplePCM[ch] = reinterpret_cast<const int16_t *>(pOutBuff)[ch];
 				m_HasPrevResamplePCM = true;

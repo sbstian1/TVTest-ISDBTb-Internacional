@@ -262,6 +262,7 @@ void CEventInfoOSD::Draw(Graphics::CCanvas &Canvas, const RECT &Rect) const
 	LOGFONT lf = m_TitleFont;
 	lf.lfHeight = -FontSize;
 	lf.lfWidth = 0;
+	const LOGFONT lfTitle = lf;
 	Graphics::CFont Font(lf);
 
 	const float OutlineWidth = static_cast<float>(m_Style.TextOutline.Value * FontSize) / 100.0f;
@@ -526,7 +527,7 @@ void CEventInfoOSD::Draw(Graphics::CCanvas &Canvas, const RECT &Rect) const
 			lf = m_Font;
 			lf.lfHeight = -FontSize;
 			lf.lfWidth = 0;
-			if (!CompareLogFont(&lf, &m_Font))
+			if (!CompareLogFont(&lf, &lfTitle))
 				Font.Create(lf);
 
 			Brush.CreateSolidBrush(GraphicsColorFromThemeColor(m_ColorScheme.Text));

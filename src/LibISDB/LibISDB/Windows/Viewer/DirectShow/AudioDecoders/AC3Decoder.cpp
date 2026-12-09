@@ -469,8 +469,8 @@ bool AC3Decoder::DecodeFrame(const uint8_t *pData, size_t *pDataSize, ReturnArg<
 			return false;
 		}
 	} else {
-		A52Channels = OutChannels;
-		for (int j = 0; j < OutChannels; j++)
+		A52Channels = std::min<int>(OutChannels, 6);
+		for (int j = 0; j < A52Channels; j++)
 			ChannelMap[j] = j;
 	}
 

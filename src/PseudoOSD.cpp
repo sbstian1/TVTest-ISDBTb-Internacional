@@ -473,14 +473,16 @@ void CPseudoOSD::Draw(HDC hdc, const RECT &PaintRect) const
 				IconWidth = m_IconWidth * (m_AnimationCount + 1) / ANIMATION_FRAMES;
 			else
 				IconWidth = m_IconWidth;
-			BITMAP bmIcon;
-			::GetObject(m_hbmIcon, sizeof(BITMAP), &bmIcon);
-			const RECT rcIconSrc = {0, 0, bmIcon.bmWidth, bmIcon.bmHeight};
-			DrawUtil::DrawBitmap(
-				hdc,
-				0, (rc.bottom - m_IconHeight) / 2,
-				IconWidth, m_IconHeight,
-				m_hbmIcon, &rcIconSrc);
+			BITMAP bmIcon = {};
+			if (::GetObject(m_hbmIcon, sizeof(BITMAP), &bmIcon) != 0
+					&& bmIcon.bmWidth > 0 && bmIcon.bmHeight > 0) {
+				const RECT rcIconSrc = {0, 0, bmIcon.bmWidth, bmIcon.bmHeight};
+				DrawUtil::DrawBitmap(
+					hdc,
+					0, (rc.bottom - m_IconHeight) / 2,
+					IconWidth, m_IconHeight,
+					m_hbmIcon, &rcIconSrc);
+			}
 			RECT rcIcon;
 			rcIcon.left = 0;
 			rcIcon.top = (rc.bottom - m_IconHeight) / 2;
