@@ -147,6 +147,7 @@ namespace TVTest
 		bool m_fForceUpdate = false;
 		LogoMap m_LogoMap;
 		LogoIDMap m_LogoIDMap;
+		std::vector<std::unique_ptr<CLogoData>> m_RetiredLogoList;
 		mutable CustomLogoMap m_CustomLogoMap;
 		mutable ChannelLogoMap m_ChannelLogoMap;
 		CImageCodec m_ImageCodec;
@@ -159,6 +160,7 @@ namespace TVTest
 		bool SetLogoIDMap(WORD NetworkID, WORD ServiceID, WORD LogoID, bool fUpdate = true);
 		CLogoData *FindLogoData(WORD NetworkID, WORD LogoID, BYTE LogoType);
 		CLogoData *LoadLogoData(WORD NetworkID, WORD LogoID, BYTE LogoType);
+		HBITMAP GetAssociatedLogoBitmapUnlocked(WORD NetworkID, WORD ServiceID, BYTE LogoType);
 		CustomLogoEntry *FindOrLoadCustomLogo(WORD NetworkID, WORD ServiceID) const;
 		CustomLogoEntry *FindOrLoadCustomLogoByChannel(const CChannelInfo &Channel) const;
 

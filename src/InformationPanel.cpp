@@ -1574,7 +1574,8 @@ bool CInformationPanel::CProgramInfoItem::Update()
 
 	const LibISDB::AnalyzerFilter *pAnalyzer = CoreEngine.GetFilter<LibISDB::AnalyzerFilter>();
 	LibISDB::AnalyzerFilter::EventSeriesInfo SeriesInfo;
-	if (pAnalyzer->GetEventSeriesInfo(CoreEngine.GetServiceIndex(), &SeriesInfo, m_fNext)
+	if (pAnalyzer != nullptr
+			&& pAnalyzer->GetEventSeriesInfo(CoreEngine.GetServiceIndex(), &SeriesInfo, m_fNext)
 			&& SeriesInfo.EpisodeNumber != 0 && SeriesInfo.LastEpisodeNumber != 0) {
 		Formatter.Append(TEXT("\r\n\r\n(Serie"));
 		if (SeriesInfo.RepeatLabel != 0)

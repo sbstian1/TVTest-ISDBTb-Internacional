@@ -204,6 +204,14 @@ CAppMain::CAppMain()
 
 CAppMain::~CAppMain()
 {
+	// EPGDatabase は CoreEngine より後に宣言されているので先に破棄される。
+	// EPGDatabaseFilter (CoreEngine のフィルタグラフが持つ) は破棄時に
+	// データベースからリスナーの登録を解除するため、EPGDatabase が
+	// 生きているうちにここで外しておく
+	LibISDB::EPGDatabaseFilter *pEPGDatabaseFilter = CoreEngine.GetFilter<LibISDB::EPGDatabaseFilter>();
+	if (pEPGDatabaseFilter != nullptr)
+		pEPGDatabaseFilter->SetEPGDatabase(nullptr);
+
 	if (m_hicoApp != nullptr) {
 		::DestroyIcon(m_hicoApp);
 		m_hicoApp = nullptr;
@@ -1346,7 +1354,7 @@ CAppMain::CreateDirectoryResult CAppMain::CreateDirectory(
 			StringFormat(
 				szMessage,
 				TEXT("フォルダ \"{}\" を作成できません。(エラーコード {:#x})"), szPath, Result);
-			AddLog(CLogItem::LogType::Error, szMessage);
+			AddLogRaw(CLogItem::LogType::Error, szMessage);
 			::MessageBox(hwnd, szMessage, nullptr, MB_OK | MB_ICONEXCLAMATION);
 			return CreateDirectoryResult::Error;
 		}
@@ -1375,21 +1383,34 @@ bool CAppMain::SendInterprocessMessage(HWND hwnd, UINT Message, const void *pPar
 
 LRESULT CAppMain::ReceiveInterprocessMessage(HWND hwnd, WPARAM wParam, LPARAM lParam)
 {
+	const COPYDATASTRUCT *pcds = reinterpret_cast<const COPYDATASTRUCT*>(lParam);
+	if (pcds == nullptr)
+		return FALSE;
+
+	const ULONG_PTR Data = pcds->dwData;
+	String CommandLine;
+	bool fHasCommandLine = false;
+
+	if (Data == PROCESS_MESSAGE_EXECUTE
+			&& pcds->cbData >= sizeof(TCHAR) && pcds->lpData != nullptr) {
+		LPCTSTR pszCommandLine = static_cast<LPCTSTR>(pcds->lpData);
+		const size_t Length = pcds->cbData / sizeof(TCHAR);
+		if (pszCommandLine[Length - 1] == _T('\0')) {
+			CommandLine = pszCommandLine;
+			fHasCommandLine = true;
+		}
+	}
+
 	::ReplyMessage(TRUE);
 
-	const COPYDATASTRUCT *pcds = reinterpret_cast<const COPYDATASTRUCT*>(lParam);
-
-	switch (pcds->dwData) {
+	switch (Data) {
 	case PROCESS_MESSAGE_EXECUTE:
-		if (pcds->cbData >= sizeof(TCHAR) && pcds->lpData != nullptr) {
-			LPCTSTR pszCommandLine = static_cast<LPCTSTR>(pcds->lpData);
-			if (pszCommandLine[pcds->cbData / sizeof(TCHAR) - 1] == _T('\0'))
-				ProcessCommandLine(pszCommandLine);
-		}
+		if (fHasCommandLine)
+			ProcessCommandLine(CommandLine.c_str());
 		break;
 
 	default:
-		AddLog(CLogItem::LogType::Warning, TEXT("Mensaje desconocido {} recibido."), pcds->dwData);
+		AddLog(CLogItem::LogType::Warning, TEXT("Mensaje desconocido {} recibido."), Data);
 		break;
 	}
 

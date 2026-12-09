@@ -116,6 +116,7 @@ void CLogoManager::Clear()
 	BlockLock Lock(m_Lock);
 
 	m_LogoMap.clear();
+	m_RetiredLogoList.clear();
 	m_CustomLogoMap.clear();
 	m_ChannelLogoMap.clear();
 }
@@ -391,14 +392,16 @@ HBITMAP CLogoManager::GetLogoBitmap(WORD NetworkID, WORD LogoID, BYTE LogoType)
 }
 
 
-HBITMAP CLogoManager::GetAssociatedLogoBitmap(WORD NetworkID, WORD ServiceID, BYTE LogoType)
+HBITMAP CLogoManager::GetAssociatedLogoBitmapUnlocked(WORD NetworkID, WORD ServiceID, BYTE LogoType)
 {
-	BlockLock Lock(m_Lock);
 	LogoIDMap::iterator itr = m_LogoIDMap.find(GetIDMapKey(NetworkID, ServiceID));
 	if (itr != m_LogoIDMap.end()) {
-		HBITMAP hbm = GetLogoBitmap(NetworkID, itr->second, LogoType);
-		if (hbm != nullptr)
-			return hbm;
+		CLogoData *pLogoData = FindLogoData(NetworkID, itr->second, LogoType);
+		if (pLogoData != nullptr) {
+			HBITMAP hbm = pLogoData->GetBitmap(&m_ImageCodec);
+			if (hbm != nullptr)
+				return hbm;
+		}
 	}
 	CustomLogoEntry *pCustom = FindOrLoadCustomLogo(NetworkID, ServiceID);
 	if (pCustom != nullptr) {
@@ -410,6 +413,13 @@ HBITMAP CLogoManager::GetAssociatedLogoBitmap(WORD NetworkID, WORD ServiceID, BY
 		return pCustom->Bitmap.GetHandle();
 	}
 	return nullptr;
+}
+
+
+HBITMAP CLogoManager::GetAssociatedLogoBitmap(WORD NetworkID, WORD ServiceID, BYTE LogoType)
+{
+	BlockLock Lock(m_Lock);
+	return GetAssociatedLogoBitmapUnlocked(NetworkID, ServiceID, LogoType);
 }
 
 
@@ -486,7 +496,9 @@ HICON CLogoManager::CreateLogoIcon(WORD NetworkID, WORD ServiceID, int Width, in
 	if (Width < 1 || Height < 1)
 		return nullptr;
 
-	const HBITMAP hbm = GetAssociatedLogoBitmap(
+	BlockLock Lock(m_Lock);
+
+	const HBITMAP hbm = GetAssociatedLogoBitmapUnlocked(
 		NetworkID, ServiceID,
 		(Width <= 36 && Height <= 24) ? LOGOTYPE_SMALL : LOGOTYPE_BIG);
 	if (hbm == nullptr)
@@ -509,7 +521,9 @@ bool CLogoManager::SaveLogoIcon(
 	if (Width < 1 || Height < 1 || IsStringEmpty(pszFileName))
 		return false;
 
-	const HBITMAP hbm = GetAssociatedLogoBitmap(NetworkID, ServiceID, LogoType);
+	BlockLock Lock(m_Lock);
+
+	const HBITMAP hbm = GetAssociatedLogoBitmapUnlocked(NetworkID, ServiceID, LogoType);
 	if (hbm == nullptr)
 		return false;
 
@@ -525,7 +539,10 @@ bool CLogoManager::SaveLogoIcon(
 bool CLogoManager::IsLogoAvailable(WORD NetworkID, WORD ServiceID, BYTE LogoType) const
 {
 	BlockLock Lock(m_Lock);
-	LogoMap::const_iterator itr = m_LogoMap.find(GetMapKey(NetworkID, ServiceID, LogoType));
+	LogoIDMap::const_iterator itrID = m_LogoIDMap.find(GetIDMapKey(NetworkID, ServiceID));
+	if (itrID == m_LogoIDMap.end())
+		return false;
+	LogoMap::const_iterator itr = m_LogoMap.find(GetMapKey(NetworkID, itrID->second, LogoType));
 	return itr != m_LogoMap.end();
 }
 
@@ -609,6 +626,7 @@ void CLogoManager::OnLogoDownloaded(const LibISDB::LogoDownloaderFilter::LogoDat
 					TEXT("Update logo data : NID {:04x} / Logo ID {:03x} / Type {:02x} / Version {:03x} -> {:03x}\n"),
 					Data.NetworkID, Data.LogoID, Data.LogoType, itr->second->GetLogoVersion(), Data.LogoVersion);
 				pLogoData = new CLogoData(&Data);
+				m_RetiredLogoList.push_back(std::move(itr->second));
 				itr->second.reset(pLogoData);
 				fUpdated = true;
 				fDataUpdated = true;
@@ -1098,8 +1116,8 @@ CLogoManager::CLogoData::CLogoData(const CLogoData &Src)
 CLogoManager::CLogoData &CLogoManager::CLogoData::operator=(const CLogoData &Src)
 {
 	if (&Src != this) {
-		m_Bitmap.Destroy();
 		m_Image.Free();
+		m_Bitmap.Destroy();
 		m_NetworkID = Src.m_NetworkID;
 		m_LogoID = Src.m_LogoID;
 		m_LogoVersion = Src.m_LogoVersion;

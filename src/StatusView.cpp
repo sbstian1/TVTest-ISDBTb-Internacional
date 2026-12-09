@@ -155,7 +155,8 @@ bool CStatusItem::GetMenuPos(POINT *pPos, UINT *pFlags, RECT *pExcludeRect)
 
 	if (pExcludeRect != nullptr) {
 		*pExcludeRect = rc;
-		*pFlags |= TPM_VERTICAL;
+		if (pFlags != nullptr)
+			*pFlags |= TPM_VERTICAL;
 	}
 
 	return true;
@@ -658,8 +659,7 @@ void CStatusView::RedrawItem(int ID)
 	if (m_hwnd != nullptr) {
 		RECT rc;
 
-		GetItemRect(ID, &rc);
-		if (rc.right > rc.left)
+		if (GetItemRect(ID, &rc) && rc.right > rc.left)
 			Invalidate(&rc);
 	}
 }
@@ -1222,7 +1222,7 @@ void CStatusView::CalcLayout()
 	GetClientRect(&rc);
 	Theme::BorderStyle Border = m_Theme.Border;
 	ConvertBorderWidthsInPixels(&Border);
-	Theme::SubtractBorderRect(m_Theme.Border, &rc);
+	Theme::SubtractBorderRect(Border, &rc);
 	const int MaxRowWidth = rc.right - rc.left;
 
 	m_Rows = CalcRows(ItemList, MaxRowWidth);

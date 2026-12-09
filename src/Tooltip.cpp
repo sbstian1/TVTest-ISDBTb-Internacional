@@ -179,7 +179,7 @@ bool CTooltip::DeleteTool(UINT ID)
 	if (m_hwndTooltip == nullptr)
 		return false;
 
-	TOOLINFO ti;
+	TOOLINFO ti = {};
 
 	ti.cbSize = TTTOOLINFO_V2_SIZE;
 	ti.hwnd = m_hwndParent;
@@ -194,7 +194,7 @@ bool CTooltip::SetToolRect(UINT ID, const RECT &Rect)
 	if (m_hwndTooltip == nullptr)
 		return false;
 
-	TOOLINFO ti;
+	TOOLINFO ti = {};
 
 	ti.cbSize = TTTOOLINFO_V2_SIZE;
 	ti.hwnd = m_hwndParent;
@@ -213,7 +213,7 @@ bool CTooltip::SetText(UINT ID, LPCTSTR pszText)
 	if (pszText != nullptr && pszText != LPSTR_TEXTCALLBACK)
 		pszText = GetAppClass().LanguageManager.Translate(pszText);
 
-	TOOLINFO ti;
+	TOOLINFO ti = {};
 
 	ti.cbSize = TTTOOLINFO_V2_SIZE;
 	ti.hwnd = m_hwndParent;
@@ -252,7 +252,7 @@ bool CTooltip::TrackActivate(UINT ID, bool fActivate)
 	if (m_hwndTooltip == nullptr)
 		return false;
 
-	TOOLINFO ti;
+	TOOLINFO ti = {};
 
 	ti.cbSize = TTTOOLINFO_V2_SIZE;
 	ti.hwnd = m_hwndParent;
@@ -334,7 +334,7 @@ bool CBalloonTip::Show(LPCTSTR pszText, LPCTSTR pszTitle, const POINT *pPos, int
 {
 	if (m_hwndToolTips == nullptr || pszText == nullptr)
 		return false;
-	TOOLINFO ti;
+	TOOLINFO ti = {};
 	ti.cbSize = TTTOOLINFO_V1_SIZE;
 	ti.hwnd = m_hwndOwner;
 	ti.uId = 0;
@@ -358,7 +358,10 @@ bool CBalloonTip::Show(LPCTSTR pszText, LPCTSTR pszTitle, const POINT *pPos, int
 
 bool CBalloonTip::Hide()
 {
-	TOOLINFO ti;
+	if (m_hwndToolTips == nullptr)
+		return false;
+
+	TOOLINFO ti = {};
 
 	ti.cbSize = TTTOOLINFO_V1_SIZE;
 	ti.hwnd = m_hwndOwner;
