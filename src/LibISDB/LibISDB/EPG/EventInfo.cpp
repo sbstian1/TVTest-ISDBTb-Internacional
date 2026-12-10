@@ -27,6 +27,7 @@
 #include "../LibISDBPrivate.hpp"
 #include "EventInfo.hpp"
 #include "../Utilities/Sort.hpp"
+#include <atomic>
 #include "../Base/DebugDef.hpp"
 
 
@@ -267,16 +268,50 @@ const EventInfo::AudioInfo * EventInfo::GetMainAudioInfo() const
 
 
 
-// EPGの日時(ローカル日時)からUTCに変換する
+namespace
+{
+
+std::atomic<int> g_EPGTimeOffsetMinutes{EPG_TIME_OFFSET_AUTO};
+
+} // namespace
+
+
+void SetEPGTimeOffsetMinutes(int OffsetMinutes) noexcept
+{
+	if ((OffsetMinutes == EPG_TIME_OFFSET_AUTO)
+			|| ((OffsetMinutes >= -14 * 60) && (OffsetMinutes <= 14 * 60))) {
+		g_EPGTimeOffsetMinutes.store(OffsetMinutes, std::memory_order_release);
+	}
+}
+
+
+int GetEPGTimeOffsetMinutes() noexcept
+{
+	return g_EPGTimeOffsetMinutes.load(std::memory_order_acquire);
+}
+
+
+// EPGの日時(放送基準時刻)からUTCに変換する
 bool EPGTimeToUTCTime(const DateTime &EPGTime, ReturnArg<DateTime> UTCTime)
 {
 	if (!UTCTime)
 		return false;
 
+	if (!EPGTime.IsValid()) {
+		UTCTime->Reset();
+		return false;
+	}
+
 	UTCTime = EPGTime;
 
-	if (UTCTime->ToUTC())
-		return true;
+	const int OffsetMinutes = g_EPGTimeOffsetMinutes.load(std::memory_order_acquire);
+	if (OffsetMinutes != EPG_TIME_OFFSET_AUTO) {
+		if (UTCTime->OffsetSeconds(-static_cast<long>(OffsetMinutes) * 60L))
+			return true;
+	} else {
+		if (UTCTime->ToUTC())
+			return true;
+	}
 
 	UTCTime->Reset();
 
@@ -284,16 +319,27 @@ bool EPGTimeToUTCTime(const DateTime &EPGTime, ReturnArg<DateTime> UTCTime)
 }
 
 
-// UTCからEPGの日時(ローカル日時)に変換する
+// UTCからEPGの日時(放送基準時刻)に変換する
 bool UTCTimeToEPGTime(const DateTime &UTCTime, ReturnArg<DateTime> EPGTime)
 {
 	if (!EPGTime)
 		return false;
 
+	if (!UTCTime.IsValid()) {
+		EPGTime->Reset();
+		return false;
+	}
+
 	EPGTime = UTCTime;
 
-	if (EPGTime->ToLocal())
-		return true;
+	const int OffsetMinutes = g_EPGTimeOffsetMinutes.load(std::memory_order_acquire);
+	if (OffsetMinutes != EPG_TIME_OFFSET_AUTO) {
+		if (EPGTime->OffsetSeconds(static_cast<long>(OffsetMinutes) * 60L))
+			return true;
+	} else {
+		if (EPGTime->ToLocal())
+			return true;
+	}
 
 	EPGTime->Reset();
 
@@ -301,13 +347,21 @@ bool UTCTimeToEPGTime(const DateTime &UTCTime, ReturnArg<DateTime> EPGTime)
 }
 
 
-// EPGの日時(ローカル日時)からローカル日時に変換する
+// EPGの日時(放送基準時刻)からPCローカル日時に変換する
 bool EPGTimeToLocalTime(const DateTime &EPGTime, ReturnArg<DateTime> LocalTime)
 {
 	if (!LocalTime)
 		return false;
 
 	if (EPGTime.IsValid()) {
+		const int OffsetMinutes = g_EPGTimeOffsetMinutes.load(std::memory_order_acquire);
+		if (OffsetMinutes != EPG_TIME_OFFSET_AUTO) {
+			DateTime UTCTime;
+			if (EPGTimeToUTCTime(EPGTime, &UTCTime) && UTCTime.ToLocal()) {
+				LocalTime = UTCTime;
+				return true;
+			}
+		}
 		LocalTime = EPGTime;
 		return true;
 	}
@@ -318,11 +372,18 @@ bool EPGTimeToLocalTime(const DateTime &EPGTime, ReturnArg<DateTime> LocalTime)
 }
 
 
-// 現在の日時をEPGの日時(ローカル日時)で取得する
+// 現在の日時をEPGの日時(放送基準時刻)で取得する
 bool GetCurrentEPGTime(ReturnArg<DateTime> Time)
 {
 	if (!Time)
 		return false;
+
+	const int OffsetMinutes = g_EPGTimeOffsetMinutes.load(std::memory_order_acquire);
+	if (OffsetMinutes != EPG_TIME_OFFSET_AUTO) {
+		DateTime NowUTC;
+		if (NowUTC.NowUTC() && UTCTimeToEPGTime(NowUTC, Time))
+			return true;
+	}
 
 	if (Time->NowLocal())
 		return true;

@@ -582,9 +582,12 @@ INT_PTR CAudioOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lPara
 
 void CAudioOptions::GetLanguageText(DWORD Language, bool fSub, LPTSTR pszText, int MaxText) const
 {
-	LibISDB::GetLanguageText_ja(Language, pszText, MaxText);
+	TCHAR szLang[LibISDB::MAX_LANGUAGE_TEXT_LENGTH];
+	LibISDB::GetLanguageText_ja(Language, szLang, lengthof(szLang));
+	const auto &LangMgr = GetAppClass().LanguageManager;
+	StringCopy(pszText, LangMgr.Translate(szLang), MaxText);
 	if (fSub)
-		::StrCatBuff(pszText, TEXT(" (Audio sec.)"), MaxText);
+		::StrCatBuff(pszText, LangMgr.Translate(TEXT(" (Audio sec.)")), MaxText);
 }
 
 

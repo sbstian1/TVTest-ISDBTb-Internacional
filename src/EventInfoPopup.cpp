@@ -305,19 +305,20 @@ void CEventInfoPopup::FormatAudioInfo(
 		szAudioComponent[i + 0] = _T(']');
 		szAudioComponent[i + 1] = _T('\0');
 	} else if (fBilingual) {
+		const auto &LangMgr = GetAppClass().LanguageManager;
 		TCHAR szLang1[LibISDB::MAX_LANGUAGE_TEXT_LENGTH];
 		TCHAR szLang2[LibISDB::MAX_LANGUAGE_TEXT_LENGTH];
 		LibISDB::GetLanguageText_ja(pAudioInfo->LanguageCode, szLang1, lengthof(szLang1));
 		LibISDB::GetLanguageText_ja(pAudioInfo->LanguageCode2, szLang2, lengthof(szLang2));
 		StringFormat(
 			szAudioComponent,
-			TEXT(" [{}/{}]"), szLang1, szLang2);
+			TEXT(" [{}/{}]"), LangMgr.Translate(szLang1), LangMgr.Translate(szLang2));
 	} else {
 		TCHAR szLang[LibISDB::MAX_LANGUAGE_TEXT_LENGTH];
 		LibISDB::GetLanguageText_ja(pAudioInfo->LanguageCode, szLang, lengthof(szLang));
 		StringFormat(
 			szAudioComponent,
-			TEXT(" [{}]"), szLang);
+			TEXT(" [{}]"), GetAppClass().LanguageManager.Translate(szLang));
 	}
 
 	StringFormat(

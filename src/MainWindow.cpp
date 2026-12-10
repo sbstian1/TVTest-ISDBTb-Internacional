@@ -3221,12 +3221,15 @@ bool CMainWindow::OnInitMenuPopup(HMENU hmenu)
 					if (!Info.Text.empty()) {
 						Length = CopyToMenuText(Info.Text.c_str(), pszText, MaxText);
 					} else if (Info.Language != 0 && (!Info.IsDualMono() || Info.fMultiLingual)) {
-						LibISDB::GetLanguageText_ja(Info.Language, pszText, MaxText);
+						const auto &LangMgr = GetAppClass().LanguageManager;
+						TCHAR szLang1[LibISDB::MAX_LANGUAGE_TEXT_LENGTH];
+						LibISDB::GetLanguageText_ja(Info.Language, szLang1, lengthof(szLang1));
+						StringCopy(pszText, LangMgr.Translate(szLang1), MaxText);
 						Length = ::lstrlen(pszText);
 						if (Info.DualMono == CAudioManager::DualMonoMode::Both) {
 							TCHAR szLang2[LibISDB::MAX_LANGUAGE_TEXT_LENGTH];
 							LibISDB::GetLanguageText_ja(Info.Language2, szLang2, lengthof(szLang2));
-							Length += StringFormat(pszText + Length, MaxText - Length, TEXT("+{}"), szLang2);
+							Length += StringFormat(pszText + Length, MaxText - Length, TEXT("+{}"), LangMgr.Translate(szLang2));
 						}
 					} else if (Info.IsDualMono()) {
 						Length = StringVFormat(

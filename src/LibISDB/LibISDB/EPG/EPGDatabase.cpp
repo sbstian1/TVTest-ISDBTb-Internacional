@@ -471,6 +471,32 @@ bool EPGDatabase::HasSchedule(uint16_t NetworkID, uint16_t TransportStreamID, ui
 }
 
 
+bool EPGDatabase::IsPresentScheduleComplete(
+	uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID, bool Extended) const
+{
+	BlockLock Lock(m_Lock);
+
+	auto itService = m_ServiceMap.find(ServiceInfo(NetworkID, TransportStreamID, ServiceID));
+	if (itService == m_ServiceMap.end())
+		return false;
+
+	return itService->second.Schedule.IsPresentSegmentsComplete(Extended);
+}
+
+
+uint32_t EPGDatabase::GetScheduleUpdateCount(
+	uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID) const
+{
+	BlockLock Lock(m_Lock);
+
+	auto itService = m_ServiceMap.find(ServiceInfo(NetworkID, TransportStreamID, ServiceID));
+	if (itService == m_ServiceMap.end())
+		return 0;
+
+	return itService->second.Schedule.GetSectionUpdateCount();
+}
+
+
 void EPGDatabase::ResetScheduleStatus()
 {
 	LIBISDB_TRACE(LIBISDB_STR("EPGDatabase::ResetScheduleStatus()\n"));
@@ -903,6 +929,21 @@ bool EPGDatabase::UpdateTOT(const TOTTable *pTOTTable)
 
 	if (!pTOTTable->GetDateTime(&Time))
 		return false;
+
+	// Verify TOT LocalTimeOffsetDescriptor (ABNT NBR 15603-2) against real UTC clock
+	// before applying, so misconfigured encoders (e.g. leftover +09:00) cannot shift EPG times.
+	int OffsetMinutes = 0;
+	if (pTOTTable->GetFirstLocalTimeOffset(&OffsetMinutes)) {
+		DateTime CandidateUTC = Time;
+		DateTime NowUTC;
+		if (CandidateUTC.OffsetSeconds(-static_cast<long>(OffsetMinutes) * 60L) && NowUTC.NowUTC()) {
+			const long long Diff = static_cast<long long>(CandidateUTC.GetLinearSeconds())
+				- static_cast<long long>(NowUTC.GetLinearSeconds());
+			if (Diff >= -15 * 60 && Diff <= 15 * 60) {
+				SetEPGTimeOffsetMinutes(OffsetMinutes);
+			}
+		}
+	}
 
 	BlockLock Lock(m_Lock);
 
@@ -1342,6 +1383,32 @@ void EPGDatabase::ScheduleInfo::Reset()
 {
 	m_Basic.TableCount = 0;
 	m_Extended.TableCount = 0;
+	m_SectionUpdateCount = 0;
+}
+
+
+bool EPGDatabase::ScheduleInfo::IsPresentSegmentsComplete(bool Extended) const
+{
+	const TableList &List = (Extended ? m_Extended : m_Basic);
+
+	if (List.TableCount == 0)
+		return false;
+
+	bool HasAnySegment = false;
+
+	for (int t = 0; t < List.TableCount; t++) {
+		const TableInfo &Table = List.Table[t];
+		for (int s = 0; s < 32; s++) {
+			const SegmentInfo &Segment = Table.SegmentList[s];
+			if (Segment.SectionCount > 0) {
+				HasAnySegment = true;
+				if (Segment.SectionFlags != (1 << Segment.SectionCount) - 1)
+					return false;
+			}
+		}
+	}
+
+	return HasAnySegment;
 }
 
 
@@ -1448,6 +1515,7 @@ bool EPGDatabase::ScheduleInfo::OnSection(const EITTable *pTable, int Hour)
 
 	if ((Segment.SectionFlags & SectionFlag) == 0) {
 		Segment.SectionFlags |= SectionFlag;
+		m_SectionUpdateCount++;
 
 		LIBISDB_ASSERT(!Table.IsComplete);
 		if (Segment.SectionFlags == (1 << Segment.SectionCount) - 1) {

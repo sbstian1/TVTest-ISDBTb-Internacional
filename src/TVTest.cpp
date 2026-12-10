@@ -63,11 +63,13 @@ bool CTotTimeAdjuster::AdjustTime()
 		GetAppClass().CoreEngine.GetFilter<LibISDB::AnalyzerFilter>();
 	if (pAnalyzer == nullptr)
 		return false;
-	LibISDB::DateTime TOTTime;
+	LibISDB::DateTime TOTTime, LocalTOTTime;
 	if (!pAnalyzer->GetTOTTime(&TOTTime))
 		return false;
+	if (!LibISDB::EPGTimeToLocalTime(TOTTime, &LocalTOTTime))
+		LocalTOTTime = TOTTime;
 
-	SYSTEMTIME st = TOTTime.ToSYSTEMTIME();
+	SYSTEMTIME st = LocalTOTTime.ToSYSTEMTIME();
 	if (m_PrevTime.wYear == 0) {
 		m_PrevTime = st;
 		return false;

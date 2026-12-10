@@ -577,10 +577,6 @@ namespace
 		if (pszText == nullptr || MaxText < 1)
 			return false;
 
-		if (::lstrcmpi(LangMgr.GetCurrentLanguage(), TEXT("ja-JP")) == 0) {
-			return LibISDB::GetLanguageText_ja(LanguageCode, pszText, MaxText, Type);
-		}
-
 		LPCTSTR pszName = nullptr;
 		switch (LanguageCode) {
 		case 0x737061: // spa
@@ -619,6 +615,18 @@ namespace
 			break;
 		case 0x716164: // qad (Audio description)
 			pszName = (Type == LibISDB::LanguageTextType::Short) ? TEXT("AD") : TEXT("Audiodescripción");
+			break;
+		case 0x716161: // qaa (Original / local)
+			pszName = (Type == LibISDB::LanguageTextType::Short) ? TEXT("ORIG") : TEXT("Audio original");
+			break;
+		case 0x756E64: // und
+			pszName = (Type == LibISDB::LanguageTextType::Short) ? TEXT("UND") : TEXT("Sin definir");
+			break;
+		case 0x6D756C: // mul
+			pszName = (Type == LibISDB::LanguageTextType::Short) ? TEXT("MUL") : TEXT("Múltiple");
+			break;
+		case 0x657463: // etc
+			pszName = (Type == LibISDB::LanguageTextType::Short) ? TEXT("OTR") : TEXT("Otro");
 			break;
 		}
 

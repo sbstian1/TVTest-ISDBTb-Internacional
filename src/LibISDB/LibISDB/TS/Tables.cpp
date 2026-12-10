@@ -1226,6 +1226,37 @@ int TOTTable::GetLocalTimeOffset(uint32_t CountryCode, uint8_t CountryRegionID) 
 }
 
 
+bool TOTTable::GetFirstLocalTimeOffset(int *pOffsetMinutes) const
+{
+	if (pOffsetMinutes == nullptr)
+		return false;
+
+	const LocalTimeOffsetDescriptor *pLocalTimeOffset =
+		m_DescriptorBlock.GetDescriptor<LocalTimeOffsetDescriptor>();
+
+	if ((pLocalTimeOffset == nullptr) || !pLocalTimeOffset->IsValid())
+		return false;
+
+	for (int i = 0; i < pLocalTimeOffset->GetTimeOffsetInfoCount(); i++) {
+		LocalTimeOffsetDescriptor::TimeOffsetInfo Info;
+
+		if (pLocalTimeOffset->GetTimeOffsetInfo(i, &Info)) {
+			const uint16_t ActiveOffset =
+				(Info.TimeOfChange.IsValid() && m_DateTime.IsValid() && (m_DateTime >= Info.TimeOfChange))
+					? Info.NextTimeOffset
+					: Info.LocalTimeOffset;
+			const int Offset = Info.LocalTimeOffsetPolarity ? -static_cast<int>(ActiveOffset) : ActiveOffset;
+			if (Offset >= -14 * 60 && Offset <= 14 * 60) {
+				*pOffsetMinutes = Offset;
+				return true;
+			}
+		}
+	}
+
+	return false;
+}
+
+
 const DescriptorBlock * TOTTable::GetTOTDescriptorBlock() const
 {
 	return &m_DescriptorBlock;

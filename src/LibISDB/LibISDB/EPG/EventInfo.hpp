@@ -178,6 +178,11 @@ namespace LibISDB
 		const AudioInfo * GetMainAudioInfo() const;
 	};
 
+	constexpr int EPG_TIME_OFFSET_AUTO = INT_MIN;
+
+	void SetEPGTimeOffsetMinutes(int OffsetMinutes) noexcept;
+	int GetEPGTimeOffsetMinutes() noexcept;
+
 	bool EPGTimeToUTCTime(const DateTime &EPGTime, ReturnArg<DateTime> UTCTime);
 	bool UTCTimeToEPGTime(const DateTime &UTCTime, ReturnArg<DateTime> EPGTime);
 	bool EPGTimeToLocalTime(const DateTime &EPGTime, ReturnArg<DateTime> LocalTime);

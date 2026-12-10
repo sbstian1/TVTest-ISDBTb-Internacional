@@ -710,7 +710,7 @@ LRESULT CCaptionPanel::CEditSubclass::OnMessage(
 						szText, lengthof(szText));
 					if (szText[0] == _T('\0'))
 						StringFormat(szText, TEXT("Idioma {}"), i + 1);
-					Menu.Append(CM_CAPTIONPANEL_LANGUAGE_FIRST + i, szText);
+					Menu.Append(CM_CAPTIONPANEL_LANGUAGE_FIRST + i, GetAppClass().LanguageManager.Translate(szText));
 				}
 				Menu.CheckRadioItem(
 					CM_CAPTIONPANEL_LANGUAGE_FIRST,

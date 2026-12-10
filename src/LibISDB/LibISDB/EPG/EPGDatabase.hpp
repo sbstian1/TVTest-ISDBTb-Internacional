@@ -177,6 +177,11 @@ namespace LibISDB
 		bool IsScheduleComplete(
 			uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
 			bool Extended = false) const;
+		bool IsPresentScheduleComplete(
+			uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+			bool Extended = false) const;
+		uint32_t GetScheduleUpdateCount(
+			uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID) const;
 		bool HasSchedule(
 			uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
 			bool Extended = false) const;
@@ -209,8 +214,10 @@ namespace LibISDB
 		public:
 			void Reset();
 			bool IsComplete(int Hour, bool Extended) const;
+			bool IsPresentSegmentsComplete(bool Extended) const;
 			bool IsTableComplete(int TableIndex, int Hour, bool Extended) const;
 			bool HasSchedule(bool Extended) const;
+			uint32_t GetSectionUpdateCount() const noexcept { return m_SectionUpdateCount; }
 			bool OnSection(const EITTable *pTable, int Hour);
 
 		private:
@@ -232,6 +239,7 @@ namespace LibISDB
 
 			TableList m_Basic;
 			TableList m_Extended;
+			uint32_t m_SectionUpdateCount = 0;
 		};
 
 		typedef std::unordered_map<uint16_t, EventInfo> EventMapType;

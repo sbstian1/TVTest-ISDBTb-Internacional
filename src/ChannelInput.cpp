@@ -101,11 +101,8 @@ CChannelInput::KeyDownResult CChannelInput::OnKeyDown(WPARAM wParam)
 
 			m_fInputting = true;
 			m_MaxDigits = 0;
-			if (Number == 0)
-				m_Number = 10;
-			else
-				m_Number = Number;
-			m_CurDigits = m_Number <= 9 ? 1 : 2;
+			m_Number = Number;
+			m_CurDigits = 1;
 			return KeyDownResult::Begin;
 		}
 
@@ -145,6 +142,8 @@ CChannelInput::KeyDownResult CChannelInput::OnKeyDown(WPARAM wParam)
 		case VK_RETURN:
 			if (m_CurDigits < 1)
 				return KeyDownResult::Cancelled;
+			if (m_Number == 0 && !m_fHasSubChannel)
+				m_Number = 10;
 			return KeyDownResult::Completed;
 
 		case VK_BACK:

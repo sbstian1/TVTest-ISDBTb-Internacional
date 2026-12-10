@@ -1780,6 +1780,7 @@ void CProgramGuide::DrawEventBackground(
 	if (rcText.bottom > rcTitle.bottom) {
 		const unsigned int ShowIcons =
 			CEpgIcons::GetEventIcons(pEventInfo) & m_VisibleEventIcons;
+		int DrawnIconCount = 0;
 		if (ShowIcons != 0) {
 			m_EpgIcons.DrawIcons(
 				ShowIcons, hdc,
@@ -1790,6 +1791,54 @@ void CProgramGuide::DrawEventBackground(
 				0, m_Style.EventIconSize.Height + m_Style.EventIconMargin.Bottom,
 				(!fCurrent && (fCommonEvent || fFiltered)) ? 128 : 255,
 				&Rect);
+			for (unsigned int Bits = ShowIcons; Bits != 0; Bits &= Bits - 1)
+				DrawnIconCount++;
+		}
+
+		// ISDB-Tb Parental Rating badge (ABNT NBR 15603-2) in left icon column
+		if (pEventInfo->ParentalRating != 0) {
+			const uint8_t AgeCode = pEventInfo->ParentalRating & 0x0F;
+			LPCTSTR pszRating = nullptr;
+			COLORREF BadgeBack = RGB(0, 0, 0);
+			COLORREF BadgeText = RGB(255, 255, 255);
+			switch (AgeCode) {
+			case 0x01: pszRating = TEXT("L");  BadgeBack = RGB(0, 166, 81);   break;
+			case 0x02: pszRating = TEXT("10"); BadgeBack = RGB(0, 174, 239);  break;
+			case 0x03: pszRating = TEXT("12"); BadgeBack = RGB(255, 210, 0);  BadgeText = RGB(20, 20, 20); break;
+			case 0x04: pszRating = TEXT("14"); BadgeBack = RGB(247, 148, 29); break;
+			case 0x05: pszRating = TEXT("16"); BadgeBack = RGB(237, 28, 36);  break;
+			case 0x06: pszRating = TEXT("18"); BadgeBack = RGB(25, 25, 25);   break;
+			}
+			const int BadgeW = m_Style.EventIconSize.Width;
+			const int BadgeH = m_Style.EventIconSize.Height;
+			const int BadgeX = Rect.left + m_Style.EventIconMargin.Left;
+			const int BadgeY = rcText.top + m_Style.EventIconMargin.Top
+				+ DrawnIconCount * (BadgeH + m_Style.EventIconMargin.Bottom);
+			if (pszRating != nullptr
+					&& BadgeW >= 8 && BadgeH >= 8
+					&& (BadgeX + BadgeW <= rcText.left)
+					&& (BadgeY + BadgeH <= Rect.bottom)) {
+				if (!fCurrent && (fCommonEvent || fFiltered))
+					BadgeBack = MixColor(BadgeBack, BackColor, 140);
+				RECT rcBadge = {BadgeX, BadgeY, BadgeX + BadgeW, BadgeY + BadgeH};
+				DrawUtil::Fill(hdc, &rcBadge, BadgeBack);
+				LOGFONT lfBadge = {};
+				lfBadge.lfHeight = -std::max(BadgeH - 2, 7);
+				lfBadge.lfWeight = FW_BOLD;
+				lfBadge.lfCharSet = DEFAULT_CHARSET;
+				StringCopy(lfBadge.lfFaceName, TEXT("Segoe UI"));
+				HFONT hfontBadge = ::CreateFontIndirect(&lfBadge);
+				if (hfontBadge != nullptr) {
+					const HFONT hfontOld = static_cast<HFONT>(::SelectObject(hdc, hfontBadge));
+					const int OldBkMode = ::SetBkMode(hdc, TRANSPARENT);
+					const COLORREF OldTextColor = ::SetTextColor(hdc, BadgeText);
+					::DrawText(hdc, pszRating, -1, &rcBadge, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+					::SetTextColor(hdc, OldTextColor);
+					::SetBkMode(hdc, OldBkMode);
+					::SelectObject(hdc, hfontOld);
+					::DeleteObject(hfontBadge);
+				}
+			}
 		}
 	}
 }

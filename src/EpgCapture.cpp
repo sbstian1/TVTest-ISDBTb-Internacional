@@ -182,7 +182,8 @@ bool CEpgCaptureManager::ProcessCapture()
 		return true;
 	}
 
-	bool fComplete = true, fBasic = false, fNoBasic = false;
+	bool fComplete = true, fPresentComplete = true, fBasic = false, fNoBasic = false;
+	uint32_t TotalUpdateCount = 0;
 	ChannelGroup &CurChGroup = m_ChannelList[m_CurChannel];
 	for (int i = 0; i < CurChGroup.ChannelList.NumChannels(); i++) {
 		const CChannelInfo *pChannelInfo = CurChGroup.ChannelList.GetChannelInfo(i);
@@ -192,19 +193,24 @@ bool CEpgCaptureManager::ProcessCapture()
 		const CNetworkDefinition::NetworkType Network =
 			App.NetworkDefinition.GetNetworkType(NetworkID);
 
+		TotalUpdateCount += EPGDatabase.GetScheduleUpdateCount(NetworkID, TSID, ServiceID);
+
 		if (EPGDatabase.HasSchedule(NetworkID, TSID, ServiceID, false)) {
 			fBasic = true;
 			if (!EPGDatabase.IsScheduleComplete(NetworkID, TSID, ServiceID, false)) {
 				fComplete = false;
-				break;
+			}
+			if (!EPGDatabase.IsPresentScheduleComplete(NetworkID, TSID, ServiceID, false)) {
+				fPresentComplete = false;
 			}
 			if ((Network != CNetworkDefinition::NetworkType::BS && Network != CNetworkDefinition::NetworkType::CS)
 					|| (Network == CNetworkDefinition::NetworkType::BS && App.EpgOptions.GetUpdateBSExtended())
 					|| (Network == CNetworkDefinition::NetworkType::CS && App.EpgOptions.GetUpdateCSExtended())) {
-				if (EPGDatabase.HasSchedule(NetworkID, TSID, ServiceID, true)
-						&& !EPGDatabase.IsScheduleComplete(NetworkID, TSID, ServiceID, true)) {
-					fComplete = false;
-					break;
+				if (EPGDatabase.HasSchedule(NetworkID, TSID, ServiceID, true)) {
+					if (!EPGDatabase.IsScheduleComplete(NetworkID, TSID, ServiceID, true))
+						fComplete = false;
+					if (!EPGDatabase.IsPresentScheduleComplete(NetworkID, TSID, ServiceID, true))
+						fPresentComplete = false;
 				}
 			}
 		} else {
@@ -212,8 +218,22 @@ bool CEpgCaptureManager::ProcessCapture()
 		}
 	}
 
+	if (TotalUpdateCount != m_LastScheduleUpdateCount) {
+		m_LastScheduleUpdateCount = TotalUpdateCount;
+		m_IdleClock.Start();
+	}
+
+	// ISDB-Tb (LATAM) often transmits sparse 24-48h EPG schedules rather than dense 32-segment ARIB tables.
+	// Once all received segments are complete and no new schedule sections arrive for 15s (after >= 20s), finish early.
+	if (!fComplete && fBasic && fPresentComplete
+			&& m_AccumulateClock.GetSpan() >= 20000
+			&& m_IdleClock.GetSpan() >= 15000) {
+		fComplete = true;
+	}
+
 	if (fComplete && fBasic && fNoBasic
-			&& m_AccumulateClock.GetSpan() < 60000)
+			&& m_AccumulateClock.GetSpan() < 60000
+			&& m_IdleClock.GetSpan() < 15000)
 		fComplete = false;
 
 	if (fComplete) {
@@ -278,6 +298,8 @@ bool CEpgCaptureManager::NextChannel()
 		if (fOK) {
 			m_CurChannel = static_cast<int>(i);
 			m_AccumulateClock.Start();
+			m_IdleClock.Start();
+			m_LastScheduleUpdateCount = 0;
 			if (m_pEventHandler != nullptr)
 				m_pEventHandler->OnChannelChanged();
 			return true;

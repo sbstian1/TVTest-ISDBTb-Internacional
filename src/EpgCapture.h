@@ -91,6 +91,8 @@ namespace TVTest
 		int m_CurChannel = -1;
 		std::vector<ChannelGroup> m_ChannelList;
 		Util::CClock m_AccumulateClock;
+		Util::CClock m_IdleClock;
+		uint32_t m_LastScheduleUpdateCount = 0;
 		bool m_fChannelChanging = false;
 		CEventHandler *m_pEventHandler = nullptr;
 	};

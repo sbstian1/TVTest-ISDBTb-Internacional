@@ -428,6 +428,7 @@ namespace LibISDB
 		bool GetDateTime(ReturnArg<DateTime> Time) const;
 		bool GetOffsetDateTime(ReturnArg<DateTime> Time, uint32_t CountryCode, uint8_t CountryRegionID = 0) const;
 		int GetLocalTimeOffset(uint32_t CountryCode, uint8_t CountryRegionID = 0) const;
+		bool GetFirstLocalTimeOffset(int *pOffsetMinutes) const;
 		const DescriptorBlock * GetTOTDescriptorBlock() const;
 
 	protected:

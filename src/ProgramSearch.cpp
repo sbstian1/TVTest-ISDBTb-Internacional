@@ -684,8 +684,20 @@ int CEventSearcher::FindKeyword(LPCTSTR pszText, LPCTSTR pKeyword, int KeywordLe
 		return -1;
 
 	UINT Flags = 0;
-	if (m_Settings.fIgnoreCase)
+	if (m_Settings.fIgnoreCase) {
 		Flags |= NORM_IGNORECASE;
+		// Ignore Spanish/Portuguese diacritics (á/a, é/e, ñ/n, ç/c, ã/a) unless searching Japanese kana
+		bool fHasKana = false;
+		const int CheckLen = KeywordLength >= 0 ? KeywordLength : ::lstrlen(pKeyword);
+		for (int i = 0; i < CheckLen; i++) {
+			if (pKeyword[i] >= 0x3040 && pKeyword[i] <= 0x30FF) {
+				fHasKana = true;
+				break;
+			}
+		}
+		if (!fHasKana)
+			Flags |= NORM_IGNORENONSPACE;
+	}
 	if (m_Settings.fIgnoreWidth)
 		Flags |= NORM_IGNOREWIDTH;
 
