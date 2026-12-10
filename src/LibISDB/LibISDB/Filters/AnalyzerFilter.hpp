@@ -76,6 +76,7 @@ namespace LibISDB
 			uint8_t ComponentTag = COMPONENT_TAG_INVALID;
 			uint8_t QualityLevel = 0xFF_u8;
 			uint16_t HierarchicalReferencePID = PID_INVALID;
+			uint32_t LanguageCode = LANGUAGE_CODE_INVALID;
 		};
 
 		typedef std::vector<ESInfo> ESInfoList;
@@ -123,14 +124,6 @@ namespace LibISDB
 			String ServiceName;
 			uint8_t ServiceType;
 			uint16_t LogoID;
-
-			struct EmergencyInfo {
-				bool IsActive = false;
-				bool SignalLevel = false;
-				uint16_t ServiceID = SERVICE_ID_INVALID;
-				std::vector<uint16_t> AreaCodeList;
-			};
-			EmergencyInfo Emergency;
 		};
 
 		typedef std::vector<SDTServiceInfo> SDTServiceList;

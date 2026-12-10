@@ -100,7 +100,7 @@ INT_PTR CChannelPropDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM 
 			::SetProp(hDlg, TEXT("ChannelInfo"), m_pChannelInfo);
 			::SendDlgItemMessage(hDlg, IDC_CHANNELPROP_NAME, EM_LIMITTEXT, MAX_CHANNEL_NAME - 1, 0);
 			::SetDlgItemText(hDlg, IDC_CHANNELPROP_NAME, m_pChannelInfo->GetName());
-			for (int i = 1; i <= 12; i++) {
+			for (int i = 1; i <= 99; i++) {
 				StringFormat(szText, TEXT("{}"), i);
 				DlgComboBox_AddString(hDlg, IDC_CHANNELPROP_CONTROLKEY, szText);
 			}
@@ -554,7 +554,10 @@ void CChannelScan::InsertChannelInfo(int Index, const CChannelInfo *pChInfo, boo
 	lvi.pszText = szText;
 	if (fServiceType) {
 		switch (pChInfo->GetServiceType()) {
-		case LibISDB::SERVICE_TYPE_DIGITAL_TV:      StringCopy(szText, TEXT("TV"));                 break;
+		case LibISDB::SERVICE_TYPE_DIGITAL_TV:
+		case 0x16:
+		case 0x19:
+		case 0x1F:                                  StringCopy(szText, TEXT("TV"));                 break;
 		case LibISDB::SERVICE_TYPE_DIGITAL_AUDIO:   StringCopy(szText, TEXT("Audio"));               break;
 		case LibISDB::SERVICE_TYPE_PROMOTION_VIDEO: StringCopy(szText, TEXT("Video promo")); break;
 		case LibISDB::SERVICE_TYPE_DATA:            StringCopy(szText, TEXT("Datos/1Seg"));    break;
@@ -1740,15 +1743,14 @@ void CChannelScan::Scan()
 							if (!m_fDetectDataService)
 								continue;
 						}
+					} else if (ServiceIndex >= 0 && pAnalyzer->Is1SegService(ServiceIndex) && !m_fDetect1SegService) {
+						continue;
 					}
 
 					int RemoteControlKeyID = pAnalyzer->GetRemoteControlKeyID();
-					if (RemoteControlKeyID == 0) {
-						RemoteControlKeyID =
-							App.NetworkDefinition.GetRemoteControlKeyID(NetworkID, ServiceID);
-					}
 
-					// ISDB-Tb Internacional: si no viene RemoteControlKeyID, intentar deducir el canal mayor
+					// ISDB-Tb Internacional: si no viene RemoteControlKeyID, deducir el canal mayor desde BonDriver
+					// antes de recurrir a reglas satelitales de NetworkDefinition (evita que SID < 1000 fabrique canales 1.2 / 501.6)
 					int MajorChannel = RemoteControlKeyID;
 					if (MajorChannel == 0 && m_ScanChannel >= 0 && m_ScanChannel < static_cast<int>(m_BonDriverChannelList.size())) {
 						const String &BonChName = m_BonDriverChannelList[m_ScanChannel];
@@ -1767,27 +1769,48 @@ void CChannelScan::Scan()
 							}
 						}
 					}
+					if (MajorChannel == 0 && App.NetworkDefinition.IsSatelliteNetworkID(NetworkID)) {
+						MajorChannel = App.NetworkDefinition.GetRemoteControlKeyID(NetworkID, ServiceID);
+					}
 
 					String Name = ServiceInfo.ServiceName;
 					// ハイフンの代わりにマイナス記号(U+2212)が使われている局がある
 					StringUtility::Replace(Name, L'\u2212', L'\uff0d');
 
+					const bool bIs1Seg = (ServiceInfo.ServiceType == LibISDB::SERVICE_TYPE_DATA)
+						|| (ServiceIndex >= 0 && pAnalyzer->Is1SegService(ServiceIndex))
+						|| (::StrStrI(Name.c_str(), TEXT("1Seg")) != nullptr)
+						|| (::StrStrI(Name.c_str(), TEXT("OneSeg")) != nullptr)
+						|| (::StrStrI(Name.c_str(), TEXT("Movil")) != nullptr)
+						|| (::StrStrI(Name.c_str(), TEXT("Móvil")) != nullptr)
+						|| (Name.find(TEXT("ワンセグ")) != String::npos);
+
 					int MinorChannel = 0;
 
 					// Asignar numeración virtual ISDB-Tb (ej: "7.1", "7.2", "7.31") usando ServiceID (ABNT NBR 15603-2)
 					if (MajorChannel > 0) {
-						bool bIs1Seg = (ServiceInfo.ServiceType == LibISDB::SERVICE_TYPE_DATA)
-							|| (ServiceIndex >= 0 && pAnalyzer->Is1SegService(ServiceIndex))
-							|| (Name.find(TEXT("1Seg")) != String::npos)
-							|| (Name.find(TEXT("1seg")) != String::npos)
-							|| (Name.find(TEXT("ワンセグ")) != String::npos);
-
 						if (bIs1Seg) {
 							OneSegCount++;
 							MinorChannel = (ServiceID != 0) ? (31 + (ServiceID & 0x07)) : (30 + OneSegCount);
 						} else {
 							FullSegCount++;
 							MinorChannel = (ServiceID != 0) ? ((ServiceID & 0x07) + 1) : FullSegCount;
+						}
+						// Evitar colisiones de Major.Minor dentro del mismo mux (p. ej. TV + Radio o SIDs secuenciales)
+						while (true) {
+							bool fCollision = false;
+							for (int k = m_ScanningChannelList.NumChannels() - 1; k >= 0; k--) {
+								const CChannelInfo *pExisting = m_ScanningChannelList.GetChannelInfo(k);
+								if (pExisting->GetSpace() != m_ScanSpace || pExisting->GetChannelIndex() != m_ScanChannel)
+									break;
+								if (pExisting->GetChannelNo() == MajorChannel && pExisting->GetSubChannelNo() == MinorChannel) {
+									fCollision = true;
+									break;
+								}
+							}
+							if (!fCollision)
+								break;
+							MinorChannel++;
 						}
 						if (RemoteControlKeyID == 0) {
 							RemoteControlKeyID = MajorChannel;
@@ -1809,6 +1832,7 @@ void CChannelScan::Scan()
 					if ((ServiceInfo.ServiceType != LibISDB::SERVICE_TYPE_DIGITAL_TV
 								&& ServiceInfo.ServiceType != LibISDB::SERVICE_TYPE_PROMOTION_VIDEO
 								&& ServiceInfo.ServiceType != LibISDB::SERVICE_TYPE_4K_TV
+								&& !(bIs1Seg && m_fDetect1SegService)
 #ifdef TVTEST_FOR_1SEG
 								&& ServiceInfo.ServiceType != LibISDB::SERVICE_TYPE_DATA
 #endif
@@ -1834,10 +1858,27 @@ void CChannelScan::Scan()
 					::PostMessage(m_hScanDlg, WM_APP_CHANNELFOUND, m_ScanChannel, reinterpret_cast<LPARAM>(pChInfo));
 				}
 			} else {
+				int RemoteControlKeyID = pAnalyzer->GetRemoteControlKeyID();
+				if (RemoteControlKeyID == 0 && m_ScanChannel >= 0 && m_ScanChannel < static_cast<int>(m_BonDriverChannelList.size())) {
+					const String &BonChName = m_BonDriverChannelList[m_ScanChannel];
+					for (size_t c = 0; c < BonChName.length(); c++) {
+						if (BonChName[c] >= L'0' && BonChName[c] <= L'9') {
+							int val = 0;
+							while (c < BonChName.length() && BonChName[c] >= L'0' && BonChName[c] <= L'9') {
+								val = val * 10 + (BonChName[c] - L'0');
+								c++;
+							}
+							if (val > 0 && val <= 99) {
+								RemoteControlKeyID = val;
+								break;
+							}
+						}
+					}
+				}
 				CChannelInfo *pChInfo =
 					new CChannelInfo(
 						m_ScanSpace, m_ScanChannel,
-						pAnalyzer->GetRemoteControlKeyID(), Name.c_str());
+						RemoteControlKeyID, Name.c_str());
 				pChInfo->SetNetworkID(NetworkID);
 				pChInfo->SetTransportStreamID(TransportStreamID);
 
@@ -1853,13 +1894,15 @@ void CChannelScan::Scan()
 								|| it->ServiceType == LibISDB::SERVICE_TYPE_DIGITAL_AUDIO)) {
 						pChInfo->SetServiceID(it->ServiceID);
 						pChInfo->SetServiceType(it->ServiceType);
+						if (RemoteControlKeyID > 0)
+							pChInfo->SetSubChannelNo((it->ServiceID != 0) ? ((it->ServiceID & 0x07) + 1) : 1);
 						break;
 					}
 				}
 
 				TRACE(
 					TEXT("Channel found [{:2}] : {} NID {:#04x} TSID {:#04x} SID {:#04x}\n"),
-					m_ScanChannel, Name.c_str(), TransportStreamID, NetworkID, pChInfo->GetServiceID());
+					m_ScanChannel, Name.c_str(), NetworkID, TransportStreamID, pChInfo->GetServiceID());
 
 				m_ScanningChannelList.AddChannel(pChInfo);
 

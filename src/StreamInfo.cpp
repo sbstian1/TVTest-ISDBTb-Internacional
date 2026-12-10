@@ -353,12 +353,23 @@ void CStreamInfoPage::SetService()
 					Length = StringFormat(szText, TEXT("{}"), ServiceInfo.ServiceName);
 				else
 					Length = StringFormat(szText, TEXT("Servicio {}"), i + 1);
+				TCHAR szChNo[32];
+				if (RemoteControlKeyID > 0) {
+					const bool fIs1Seg = (ServiceInfo.ServiceType == LibISDB::SERVICE_TYPE_DATA)
+						|| pAnalyzer->Is1SegService(i);
+					const int MinorNo = fIs1Seg
+						? (31 + (ServiceInfo.ServiceID & 0x07))
+						: ((ServiceInfo.ServiceID & 0x07) + 1);
+					StringFormat(szChNo, TEXT("{}.{}"), RemoteControlKeyID, MinorNo);
+				} else {
+					StringCopy(szChNo, TEXT("0"));
+				}
 				StringFormat(
 					szText + Length, lengthof(szText) - Length,
 					TEXT(",{},{},{},{},{},{},{}"),
 					pChannelInfo->GetSpace(),
 					pChannelInfo->GetChannelIndex(),
-					RemoteControlKeyID,
+					szChNo,
 					ServiceInfo.ServiceType,
 					ServiceInfo.ServiceID, NID, TSID);
 				tvis.item.pszText = szText;
@@ -660,16 +671,14 @@ void CStreamInfoPage::SetService()
 		if (hItem != nullptr) {
 			for (size_t i = 0; i < TerrestrialList.size(); i++) {
 				const LibISDB::AnalyzerFilter::TerrestrialDeliverySystemInfo &Info = TerrestrialList[i];
-				const LPCTSTR pszArea = LibISDB::GetAreaText_ja(Info.AreaCode);
 				TCHAR szAreaBuf[16];
-				if (pszArea == nullptr)
-					StringFormat(szAreaBuf, TEXT("{:#05x}"), Info.AreaCode);
+				StringFormat(szAreaBuf, TEXT("{:#05x}"), Info.AreaCode);
 
 				StringFormat(
 					szText,
 					TEXT("TSID {0:#04x} ({0}) / Área {1} / Intervalo de guarda {2} / Modo de transmisión: {3}"),
 					Info.TransportStreamID,
-					pszArea != nullptr ? pszArea : szAreaBuf,
+					szAreaBuf,
 					Info.GuardInterval == 0 ? TEXT("1/32") :
 					Info.GuardInterval == 1 ? TEXT("1/16") :
 					Info.GuardInterval == 2 ? TEXT("1/8") :

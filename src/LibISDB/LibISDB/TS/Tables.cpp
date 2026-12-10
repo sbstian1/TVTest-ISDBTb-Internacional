@@ -1214,7 +1214,11 @@ int TOTTable::GetLocalTimeOffset(uint32_t CountryCode, uint8_t CountryRegionID) 
 		if (pLocalTimeOffset->GetTimeOffsetInfo(i, &Info)
 				&& (Info.CountryCode == CountryCode)
 				&& (Info.CountryRegionID == CountryRegionID)) {
-			return Info.LocalTimeOffsetPolarity ? -static_cast<int>(Info.LocalTimeOffset) : Info.LocalTimeOffset;
+			const uint16_t ActiveOffset =
+				(Info.TimeOfChange.IsValid() && m_DateTime.IsValid() && (m_DateTime >= Info.TimeOfChange))
+					? Info.NextTimeOffset
+					: Info.LocalTimeOffset;
+			return Info.LocalTimeOffsetPolarity ? -static_cast<int>(ActiveOffset) : ActiveOffset;
 		}
 	}
 
@@ -1232,16 +1236,25 @@ bool TOTTable::OnTableUpdate(const PSISection *pCurSection, const PSISection *pO
 {
 	const uint16_t DataSize = pCurSection->GetPayloadSize();
 	const uint8_t *pData = pCurSection->GetPayloadData();
+	const uint8_t TableID = pCurSection->GetTableID();
 
-	if (DataSize < 7)
+	if (TableID == TDT_TABLE_ID) {
+		// TDT (table_id 0x70): 5-byte MJD+BCD time, no descriptors, no CRC-32
+		if (DataSize < 5)
+			return false;
+		return MJDBCDTimeToDateTime(pData, &m_DateTime);
+	}
+
+	if (TableID != TABLE_ID)
 		return false;
-	if (pCurSection->GetTableID() != TABLE_ID)
+	if (DataSize < 11)
 		return false;
 
-	MJDBCDTimeToDateTime(pData, &m_DateTime);
+	if (!MJDBCDTimeToDateTime(pData, &m_DateTime))
+		return false;
 
 	const uint16_t DescriptorLength = Load16(&pData[5]) & 0x0FFF;
-	if ((DescriptorLength > 0) && (DescriptorLength <= DataSize - 7))
+	if ((DescriptorLength > 0) && (DescriptorLength <= DataSize - 11))
 		m_DescriptorBlock.ParseBlock(&pData[7], DescriptorLength);
 	else
 		m_DescriptorBlock.Reset();

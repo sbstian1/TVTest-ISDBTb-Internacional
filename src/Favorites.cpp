@@ -506,6 +506,9 @@ bool CFavoritesManager::Load(LPCTSTR pszFileName)
 					ChannelInfo.SetServiceID(static_cast<WORD>(::wcstol(Items[5].c_str(), nullptr, 0)));
 					ChannelInfo.SetNetworkID(static_cast<WORD>(::wcstol(Items[6].c_str(), nullptr, 0)));
 					ChannelInfo.SetTransportStreamID(static_cast<WORD>(::wcstol(Items[7].c_str(), nullptr, 0)));
+					if (Items.size() >= 10) {
+						ChannelInfo.SetSubChannelNo(::wcstol(Items[9].c_str(), nullptr, 0));
+					}
 
 					CFavoriteChannel *pChannel = new CFavoriteChannel(ChannelInfo);
 					pChannel->SetName(PathItems[PathItems.size() - 1].c_str());
@@ -595,16 +598,30 @@ void CFavoritesManager::SaveFolder(const CFavoriteFolder *pFolder, const String 
 					unsigned int Flags = 0;
 					if (pChannel->GetForceBonDriverChange())
 						Flags |= CHANNEL_FLAG_FORCEBONDRIVERCHANGE;
-					StringFormat(
-						&ChannelSpec, TEXT(",{},{},{},{},{},{},{},{}"),
-						pChannel->GetBonDriverFileName(),
-						ChannelInfo.GetSpace(),
-						ChannelInfo.GetChannelIndex(),
-						ChannelInfo.GetChannelNo(),
-						ChannelInfo.GetServiceID(),
-						ChannelInfo.GetNetworkID(),
-						ChannelInfo.GetTransportStreamID(),
-						Flags);
+					if (ChannelInfo.GetSubChannelNo() > 0) {
+						StringFormat(
+							&ChannelSpec, TEXT(",{},{},{},{},{},{},{},{},{}"),
+							pChannel->GetBonDriverFileName(),
+							ChannelInfo.GetSpace(),
+							ChannelInfo.GetChannelIndex(),
+							ChannelInfo.GetChannelNo(),
+							ChannelInfo.GetServiceID(),
+							ChannelInfo.GetNetworkID(),
+							ChannelInfo.GetTransportStreamID(),
+							Flags,
+							ChannelInfo.GetSubChannelNo());
+					} else {
+						StringFormat(
+							&ChannelSpec, TEXT(",{},{},{},{},{},{},{},{}"),
+							pChannel->GetBonDriverFileName(),
+							ChannelInfo.GetSpace(),
+							ChannelInfo.GetChannelIndex(),
+							ChannelInfo.GetChannelNo(),
+							ChannelInfo.GetServiceID(),
+							ChannelInfo.GetNetworkID(),
+							ChannelInfo.GetTransportStreamID(),
+							Flags);
+					}
 					*pBuffer += Path;
 					*pBuffer += Name;
 					*pBuffer += ChannelSpec;

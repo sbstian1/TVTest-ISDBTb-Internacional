@@ -317,17 +317,40 @@ void CaptionFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *p
 			CaptionInfo.PID = pPMTTable->GetESPID(ESIndex);
 			CaptionInfo.ComponentTag = 0xFF;
 
+			bool IsCaptionStream = true;
+			bool IsProfileC = Is1SegPMTPID(Info.PMTPID);
+
 			const DescriptorBlock *pDescBlock = pPMTTable->GetItemDescriptorBlock(ESIndex);
 			if (pDescBlock != nullptr) {
-				const StreamIDDescriptor *pStreamIDDesc = pDescBlock->GetDescriptor<StreamIDDescriptor>();
+				if ((pDescBlock->GetDescriptorByTag(0x6A_u8) != nullptr)
+						|| (pDescBlock->GetDescriptorByTag(0x7A_u8) != nullptr)) {
+					// DVB AC-3 / E-AC-3 audio carried in stream_type 0x06
+					IsCaptionStream = false;
+				}
 
-				if (pStreamIDDesc != nullptr)
+				const DataComponentDescriptor *pDataCompDesc = pDescBlock->GetDescriptor<DataComponentDescriptor>();
+				if (pDataCompDesc != nullptr) {
+					const uint16_t DataCompID = pDataCompDesc->GetDataComponentID();
+					if (DataCompID == 0x0012_u16)
+						IsProfileC = true;
+					else if (DataCompID != 0x0008_u16)
+						IsCaptionStream = false;
+				}
+
+				const StreamIDDescriptor *pStreamIDDesc = pDescBlock->GetDescriptor<StreamIDDescriptor>();
+				if (pStreamIDDesc != nullptr) {
 					CaptionInfo.ComponentTag = pStreamIDDesc->GetComponentTag();
+					if (CaptionInfo.ComponentTag == 0x87_u8)
+						IsProfileC = true;
+				}
 			}
+
+			if (!IsCaptionStream)
+				continue;
 
 			Info.CaptionESList.push_back(CaptionInfo);
 
-			CaptionStream *pStream = new CaptionStream(Is1SegPMTPID(Info.PMTPID));
+			CaptionStream *pStream = new CaptionStream(IsProfileC);
 			m_PIDMapManager.MapTarget(CaptionInfo.PID, pStream);
 		}
 	}

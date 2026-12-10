@@ -246,21 +246,29 @@ bool CAudioManager::OnServiceUpdated()
 	const int ServiceIndex = Engine.GetServiceIndex();
 
 	AudioComponentList ComponentList;
+	std::vector<DWORD> LanguageList;
+	LibISDB::AnalyzerFilter::ESInfoList AudioESList;
+	const bool fHasAudioESList = pAnalyzer->GetAudioESList(ServiceIndex, &AudioESList);
 
 	ComponentList.resize(StreamCount);
-	for (int i = 0; i < StreamCount; i++)
+	LanguageList.resize(StreamCount, 0);
+	for (int i = 0; i < StreamCount; i++) {
 		ComponentList[i] = MakeID(i, pAnalyzer->GetAudioComponentTag(ServiceIndex, i));
+		if (fHasAudioESList && i < static_cast<int>(AudioESList.size()))
+			LanguageList[i] = AudioESList[i].LanguageCode;
+	}
 
 	const WORD TransportStreamID = Engine.GetTransportStreamID();
 	const WORD ServiceID = Engine.GetServiceID();
 	const bool fServiceChanged =
 		TransportStreamID != m_CurTransportStreamID || ServiceID != m_CurServiceID;
 
-	if (m_AudioComponentList == ComponentList) {
+	if (m_AudioComponentList == ComponentList && m_AudioStreamLanguageList == LanguageList) {
 		if (!fServiceChanged)
 			return false;
 	} else {
 		m_AudioComponentList = std::move(ComponentList);
+		m_AudioStreamLanguageList = std::move(LanguageList);
 		MakeAudioList();
 	}
 
@@ -430,7 +438,7 @@ void CAudioManager::MakeAudioList()
 			Info.ComponentType = LibISDB::COMPONENT_TYPE_INVALID;
 			Info.DualMono = DualMonoMode::Invalid;
 			Info.fMultiLingual = false;
-			Info.Language = 0;
+			Info.Language = (i < m_AudioStreamLanguageList.size()) ? m_AudioStreamLanguageList[i] : 0;
 			Info.Language2 = 0;
 
 			m_AudioList.push_back(Info);

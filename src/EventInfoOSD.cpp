@@ -408,6 +408,17 @@ void CEventInfoOSD::Draw(Graphics::CCanvas &Canvas, const RECT &Rect) const
 				Badges.push_back({pszGenre, Graphics::CColor(55, 70, 90, 210)});
 		}
 
+		// ISDB-Tb Parental Rating content descriptors (ABNT NBR 15603-2 upper nibble)
+		if (m_EventInfo.ParentalRating != 0) {
+			const uint8_t ContentFlags = m_EventInfo.ParentalRating >> 4;
+			if (ContentFlags & 0x04)
+				Badges.push_back({LangMgr.Translate(TEXT("Violencia")), Graphics::CColor(175, 45, 45, 220)});
+			if (ContentFlags & 0x02)
+				Badges.push_back({LangMgr.Translate(TEXT("Sexo")), Graphics::CColor(160, 45, 110, 220)});
+			if (ContentFlags & 0x01)
+				Badges.push_back({LangMgr.Translate(TEXT("Drogas")), Graphics::CColor(170, 95, 25, 220)});
+		}
+
 		if (!Badges.empty()) {
 			const int MetaFontSize = std::max(FontSize * 65 / 100, 10);
 			LOGFONT lfMeta = m_Font;

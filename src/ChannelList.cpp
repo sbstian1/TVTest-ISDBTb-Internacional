@@ -341,6 +341,8 @@ int CChannelList::Find(const CChannelInfo &Info, bool fEnabledOnly) const
 					|| pChInfo->GetChannelIndex() == Info.GetChannelIndex())
 				&& (Info.GetChannelNo() <= 0
 					|| pChInfo->GetChannelNo() == Info.GetChannelNo())
+				&& (Info.GetSubChannelNo() <= 0
+					|| pChInfo->GetSubChannelNo() == Info.GetSubChannelNo())
 				&& (Info.GetPhysicalChannel() <= 0
 					|| pChInfo->GetPhysicalChannel() == Info.GetPhysicalChannel())
 				&& (Info.GetNetworkID() == 0
@@ -665,7 +667,13 @@ bool CTuningSpaceInfo::SetName(LPCTSTR pszName)
 		if (::StrStr(pszName, TEXT("地")) != nullptr
 				|| ::StrStrI(pszName, TEXT("VHF")) != nullptr
 				|| ::StrStrI(pszName, TEXT("UHF")) != nullptr
-				|| ::StrStrI(pszName, TEXT("CATV")) != nullptr) {
+				|| ::StrStrI(pszName, TEXT("CATV")) != nullptr
+				|| ::StrStrI(pszName, TEXT("ISDB")) != nullptr
+				|| ::StrStrI(pszName, TEXT("SBTVD")) != nullptr
+				|| ::StrStrI(pszName, TEXT("TDT")) != nullptr
+				|| ::StrStrI(pszName, TEXT("Terrestre")) != nullptr
+				|| ::StrStrI(pszName, TEXT("Terrestrial")) != nullptr
+				|| ::StrStrI(pszName, TEXT("DTV")) != nullptr) {
 			m_Space = TuningSpaceType::Terrestrial;
 		} else if (::StrStrI(pszName, TEXT("BS")) != nullptr) {
 			m_Space = TuningSpaceType::BS;

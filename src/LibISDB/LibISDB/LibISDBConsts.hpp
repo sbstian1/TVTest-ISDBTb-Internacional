@@ -156,6 +156,11 @@ namespace LibISDB
 	constexpr uint32_t LANGUAGE_CODE_KOR     = 0x6B6F72_u32; // 韓国語
 	constexpr uint32_t LANGUAGE_CODE_POR     = 0x706F72_u32; // ポルトガル語
 	constexpr uint32_t LANGUAGE_CODE_SPA     = 0x737061_u32; // スペイン語
+	constexpr uint32_t LANGUAGE_CODE_ESL     = 0x65736C_u32; // スペイン語 (ISO 639-2/T)
+	constexpr uint32_t LANGUAGE_CODE_QAD     = 0x716164_u32; // 音声解説 (Audio Description)
+	constexpr uint32_t LANGUAGE_CODE_QAA     = 0x716161_u32; // 原語 / ローカル
+	constexpr uint32_t LANGUAGE_CODE_UND     = 0x756E64_u32; // 未定義
+	constexpr uint32_t LANGUAGE_CODE_MUL     = 0x6D756C_u32; // 複数言語
 	constexpr uint32_t LANGUAGE_CODE_ETC     = 0x657463_u32; // その他
 	constexpr uint32_t LANGUAGE_CODE_INVALID = 0x000000_u32; // 無効
 

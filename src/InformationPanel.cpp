@@ -1561,6 +1561,37 @@ bool CInformationPanel::CProgramInfoItem::Update()
 			Formatter.Append(EventInfo.EventName.c_str());
 			Formatter.Append(TEXT("\r\n\r\n"));
 		}
+		if (EventInfo.ParentalRating != 0) {
+			const auto &LangMgr = GetAppClass().LanguageManager;
+			const uint8_t AgeCode = EventInfo.ParentalRating & 0x0F;
+			const uint8_t ContentFlags = EventInfo.ParentalRating >> 4;
+			LPCTSTR pszAge = nullptr;
+			switch (AgeCode) {
+			case 0x01: pszAge = LangMgr.Translate(TEXT("Libre (ATP)")); break;
+			case 0x02: pszAge = TEXT("+10"); break;
+			case 0x03: pszAge = TEXT("+12"); break;
+			case 0x04: pszAge = TEXT("+14"); break;
+			case 0x05: pszAge = TEXT("+16"); break;
+			case 0x06: pszAge = TEXT("+18"); break;
+			}
+			if (pszAge != nullptr) {
+				Formatter.AppendFormat(TEXT("[{}: {}"), LangMgr.Translate(TEXT("Clasificación")), pszAge);
+				String ContentDesc;
+				if (ContentFlags & 0x01)
+					ContentDesc += LangMgr.Translate(TEXT("Drogas"));
+				if (ContentFlags & 0x02) {
+					if (!ContentDesc.empty()) ContentDesc += TEXT(", ");
+					ContentDesc += LangMgr.Translate(TEXT("Sexo"));
+				}
+				if (ContentFlags & 0x04) {
+					if (!ContentDesc.empty()) ContentDesc += TEXT(", ");
+					ContentDesc += LangMgr.Translate(TEXT("Violencia"));
+				}
+				if (!ContentDesc.empty())
+					Formatter.AppendFormat(TEXT(" ({})"), ContentDesc);
+				Formatter.Append(TEXT("]\r\n\r\n"));
+			}
+		}
 		if (!EventInfo.EventText.empty()) {
 			Formatter.Append(EventInfo.EventText.c_str());
 			Formatter.Append(TEXT("\r\n\r\n"));

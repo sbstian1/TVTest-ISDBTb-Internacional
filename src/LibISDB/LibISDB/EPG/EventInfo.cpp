@@ -398,7 +398,18 @@ bool GetEventExtendedTextList(const DescriptorBlock *pDescBlock, ReturnArg<Event
 			Item.Text += *ItemList[i].pData2;
 	}
 
-	return true;
+	// ISDB-Tb / DVB extended_event_descriptor trailing text_char
+	ARIBString TrailingText;
+	for (auto e : DescList) {
+		if (!e->GetText().empty())
+			TrailingText += e->GetText();
+	}
+	if (!TrailingText.empty()) {
+		EventExtendedTextItem &Item = List->emplace_back();
+		Item.Text = std::move(TrailingText);
+	}
+
+	return !List->empty();
 }
 
 

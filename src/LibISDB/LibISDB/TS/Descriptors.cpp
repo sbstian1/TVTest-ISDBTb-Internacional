@@ -453,6 +453,7 @@ void ExtendedEventDescriptor::Reset() noexcept
 	m_LastDescriptorNumber = 0;
 	m_LanguageCode = LANGUAGE_CODE_INVALID;
 	m_ItemList.clear();
+	m_Text.clear();
 }
 
 
@@ -482,6 +483,7 @@ bool ExtendedEventDescriptor::StoreContents(const uint8_t *pPayload)
 	m_LanguageCode         = Load24(&pPayload[1]);
 
 	m_ItemList.clear();
+	m_Text.clear();
 
 	const uint8_t ItemLength = pPayload[4];
 	const size_t EndPos = 5 + ItemLength;
@@ -509,6 +511,12 @@ bool ExtendedEventDescriptor::StoreContents(const uint8_t *pPayload)
 		Pos += CharLength;
 
 		m_ItemList.push_back(std::move(Item));
+	}
+
+	if (EndPos < m_Length) {
+		const uint8_t TextLength = pPayload[EndPos];
+		if ((TextLength > 0) && (EndPos + 1 + TextLength <= m_Length))
+			m_Text.assign(&pPayload[EndPos + 1], TextLength);
 	}
 
 	return true;
@@ -561,7 +569,7 @@ bool ComponentDescriptor::StoreContents(const uint8_t *pPayload)
 	m_LanguageCode  = Load24(&pPayload[3]);
 	m_Text.clear();
 	if (m_Length > 6)
-		m_Text.assign(&pPayload[6], std::min(m_Length - 6, 16));
+		m_Text.assign(&pPayload[6], m_Length - 6);
 
 	return true;
 }
@@ -675,6 +683,8 @@ bool ParentalRatingDescriptor::GetRatingInfo(int Index, ReturnArg<RatingInfo> In
 
 bool ParentalRatingDescriptor::StoreContents(const uint8_t *pPayload)
 {
+	if (m_Tag != TAG)
+		return false;
 	if (m_Length < 4 || (m_Length % 4) != 0)
 		return false;
 
@@ -925,7 +935,7 @@ bool AudioComponentDescriptor::StoreContents(const uint8_t *pPayload)
 		return false;
 
 	m_StreamContent      = pPayload[0] & 0x0F;
-	if (m_StreamContent != 0x02)
+	if ((m_StreamContent != 0x02) && (m_StreamContent != 0x06) && (m_StreamContent != 0x04))
 		return false;
 	m_ComponentType      = pPayload[1];
 	m_ComponentTag       = pPayload[2];
@@ -944,7 +954,7 @@ bool AudioComponentDescriptor::StoreContents(const uint8_t *pPayload)
 		Pos += 3;
 	}
 	if (Pos < m_Length)
-		m_Text.assign(&pPayload[Pos], std::min(static_cast<size_t>(m_Length) - Pos, 33_z));
+		m_Text.assign(&pPayload[Pos], static_cast<size_t>(m_Length) - Pos);
 	else
 		m_Text.clear();
 
@@ -2424,6 +2434,66 @@ bool SystemManagementDescriptor::StoreContents(const uint8_t *pPayload)
 	m_AdditionalBroadcastingID = pPayload[1];
 
 	return true;
+}
+
+
+
+
+ISO639LanguageDescriptor::ISO639LanguageDescriptor() noexcept
+{
+	Reset();
+}
+
+
+void ISO639LanguageDescriptor::Reset() noexcept
+{
+	DescriptorBase::Reset();
+
+	m_LanguageList.clear();
+}
+
+
+int ISO639LanguageDescriptor::GetLanguageCount() const
+{
+	return static_cast<int>(m_LanguageList.size());
+}
+
+
+bool ISO639LanguageDescriptor::GetLanguageInfo(int Index, ReturnArg<LanguageInfo> Info) const
+{
+	if (!Info || (Index < 0) || (static_cast<size_t>(Index) >= m_LanguageList.size()))
+		return false;
+
+	*Info = m_LanguageList[Index];
+
+	return true;
+}
+
+
+uint32_t ISO639LanguageDescriptor::GetLanguageCode(int Index) const
+{
+	if ((Index < 0) || (static_cast<size_t>(Index) >= m_LanguageList.size()))
+		return LANGUAGE_CODE_INVALID;
+
+	return m_LanguageList[Index].LanguageCode;
+}
+
+
+bool ISO639LanguageDescriptor::StoreContents(const uint8_t *pPayload)
+{
+	if (m_Tag != TAG)
+		return false;
+
+	m_LanguageList.clear();
+
+	for (size_t Pos = 0; Pos + 4 <= m_Length; Pos += 4) {
+		LanguageInfo Info;
+		Info.LanguageCode = Load24(&pPayload[Pos]);
+		Info.AudioType = pPayload[Pos + 3];
+		m_LanguageList.push_back(Info);
+	}
+
+	return !m_LanguageList.empty();
 }
 
 

@@ -49,7 +49,7 @@ namespace TVTest
 			DWORD MaxRecentChannels;
 			DWORD RecentChannelCount;
 
-			static constexpr DWORD VERSION_CURRENT = 0;
+			static constexpr DWORD VERSION_CURRENT = 1;
 		};
 
 		struct RecentChannelInfo
@@ -57,6 +57,7 @@ namespace TVTest
 			int Space;
 			int ChannelIndex;
 			int ChannelNo;
+			int SubChannelNo;
 			int PhysicalChannel;
 			WORD NetworkID;
 			WORD TransportStreamID;

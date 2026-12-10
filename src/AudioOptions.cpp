@@ -76,16 +76,22 @@ const LibISDB::DirectShow::AudioDecoderFilter::DownMixMatrix CAudioOptions::m_De
 };
 
 const DWORD CAudioOptions::m_AudioLanguageList[] = {
-	LibISDB::LANGUAGE_CODE_JPN, // 日本語
-	LibISDB::LANGUAGE_CODE_ENG, // 英語
-	LibISDB::LANGUAGE_CODE_DEU, // ドイツ語
-	LibISDB::LANGUAGE_CODE_FRA, // フランス語
-	LibISDB::LANGUAGE_CODE_ITA, // イタリア語
-	LibISDB::LANGUAGE_CODE_KOR, // 韓国語
-	LibISDB::LANGUAGE_CODE_RUS, // ロシア語
-	LibISDB::LANGUAGE_CODE_SPA, // スペイン語
-	LibISDB::LANGUAGE_CODE_ZHO, // 中国語
-	LibISDB::LANGUAGE_CODE_ETC, // その他
+	LibISDB::LANGUAGE_CODE_SPA, // Español
+	LibISDB::LANGUAGE_CODE_POR, // Portugués
+	LibISDB::LANGUAGE_CODE_ENG, // Inglés
+	LibISDB::LANGUAGE_CODE_ESL, // Español (ISO 639-2/T)
+	LibISDB::LANGUAGE_CODE_QAD, // Audiodescripción
+	LibISDB::LANGUAGE_CODE_QAA, // Audio original
+	LibISDB::LANGUAGE_CODE_JPN, // Japonés
+	LibISDB::LANGUAGE_CODE_DEU, // Alemán
+	LibISDB::LANGUAGE_CODE_FRA, // Francés
+	LibISDB::LANGUAGE_CODE_ITA, // Italiano
+	LibISDB::LANGUAGE_CODE_KOR, // Coreano
+	LibISDB::LANGUAGE_CODE_RUS, // Ruso
+	LibISDB::LANGUAGE_CODE_ZHO, // Chino
+	LibISDB::LANGUAGE_CODE_MUL, // Múltiple
+	LibISDB::LANGUAGE_CODE_UND, // Sin definir
+	LibISDB::LANGUAGE_CODE_ETC, // Otro
 };
 
 

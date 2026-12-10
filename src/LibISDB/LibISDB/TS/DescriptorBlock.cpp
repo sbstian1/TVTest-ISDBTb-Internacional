@@ -82,14 +82,16 @@ int DescriptorBlock::ParseBlock(const uint8_t *pData, size_t DataLength)
 	size_t Pos = 0;
 
 	do {
-		std::unique_ptr<DescriptorBase> Descriptor(ParseDescriptor(&pData[Pos], static_cast<uint16_t>(DataLength - Pos)));
-
-		if (!Descriptor)
+		const size_t DescSize = static_cast<size_t>(pData[Pos + 1]) + 2;
+		if (Pos + DescSize > DataLength)
 			break;
 
-		Pos += Descriptor->GetLength() + 2;
+		std::unique_ptr<DescriptorBase> Descriptor(ParseDescriptor(&pData[Pos], static_cast<uint16_t>(DataLength - Pos)));
 
-		m_DescriptorList.push_back(std::move(Descriptor));
+		if (Descriptor)
+			m_DescriptorList.push_back(std::move(Descriptor));
+
+		Pos += DescSize;
 	} while (Pos + 2 <= DataLength);
 
 	return static_cast<int>(m_DescriptorList.size());
@@ -154,6 +156,7 @@ DescriptorBase * DescriptorBlock::CreateDescriptorInstance(uint8_t Tag)
 {
 	switch (Tag) {
 	case CADescriptor::TAG                        : return new CADescriptor;
+	case ISO639LanguageDescriptor::TAG            : return new ISO639LanguageDescriptor;
 	case NetworkNameDescriptor::TAG               : return new NetworkNameDescriptor;
 	case ServiceListDescriptor::TAG               : return new ServiceListDescriptor;
 	case SatelliteDeliverySystemDescriptor::TAG   : return new SatelliteDeliverySystemDescriptor;

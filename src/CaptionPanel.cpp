@@ -338,7 +338,7 @@ void CCaptionPanel::OnCommand(int Command)
 				ofn.lpstrFilter =
 					TEXT("Archivo de texto (UTF-16 LE)(*.*)\0*.*\0")
 					TEXT("Archivo de texto (UTF-8)(*.*)\0*.*\0")
-					TEXT("Archivo de texto (Shift_JIS)(*.*)\0*.*\0");
+					TEXT("Archivo de texto (ANSI)(*.*)\0*.*\0");
 				ofn.nFilterIndex = static_cast<int>(m_SaveCharEncoding) + 1;
 				ofn.lpstrFile = szFileName;
 				ofn.nMaxFile = lengthof(szFileName);
@@ -371,7 +371,7 @@ void CCaptionPanel::OnCommand(int Command)
 								&& Write == SrcLength * sizeof(WCHAR);
 						} else {
 							const UINT CodePage =
-								m_SaveCharEncoding == CharEncoding::UTF8 ? CP_UTF8 : 932;
+								m_SaveCharEncoding == CharEncoding::UTF8 ? CP_UTF8 : CP_ACP;
 							const int EncodedLen = ::WideCharToMultiByte(CodePage, 0, pSrcText, SrcLength, nullptr, 0, nullptr, nullptr);
 							if (EncodedLen > 0) {
 								std::string EncodedText(EncodedLen, '\0');

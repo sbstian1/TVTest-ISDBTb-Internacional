@@ -147,6 +147,8 @@ const CharType * GetComponentTypeText_ja(uint8_t StreamContent, uint8_t Componen
 		return GetVideoComponentTypeText_ja(ComponentType);
 
 	case 0x02:
+	case 0x04:
+	case 0x06:
 		return GetAudioComponentTypeText_ja(ComponentType);
 	}
 
@@ -158,36 +160,36 @@ const CharType * GetVideoComponentTypeText_ja(uint8_t ComponentType)
 {
 	switch (ComponentType) {
 	case 0x01: return LIBISDB_STR("480i[4:3]");
-	case 0x02: return LIBISDB_STR("480i[16:9] パンベクトルあり");
+	case 0x02: return LIBISDB_STR("480i[16:9] pan-vector");
 	case 0x03: return LIBISDB_STR("480i[16:9]");
 	case 0x04: return LIBISDB_STR("480i[>16:9]");
 	case 0x83: return LIBISDB_STR("4320p[16:9]");
 	case 0x91: return LIBISDB_STR("2160p[4:3]");
-	case 0x92: return LIBISDB_STR("2160p[16:9] パンベクトルあり");
+	case 0x92: return LIBISDB_STR("2160p[16:9] pan-vector");
 	case 0x93: return LIBISDB_STR("2160p[16:9]");
 	case 0x94: return LIBISDB_STR("2160p[>16:9]");
 	case 0xA1: return LIBISDB_STR("480p[4:3]");
-	case 0xA2: return LIBISDB_STR("480p[16:9] パンベクトルあり");
+	case 0xA2: return LIBISDB_STR("480p[16:9] pan-vector");
 	case 0xA3: return LIBISDB_STR("480p[16:9]");
 	case 0xA4: return LIBISDB_STR("480p[>16:9]");
 	case 0xB1: return LIBISDB_STR("1080i[4:3]");
-	case 0xB2: return LIBISDB_STR("1080i[16:9] パンベクトルあり");
+	case 0xB2: return LIBISDB_STR("1080i[16:9] pan-vector");
 	case 0xB3: return LIBISDB_STR("1080i[16:9]");
 	case 0xB4: return LIBISDB_STR("1080i[>16:9]");
 	case 0xC1: return LIBISDB_STR("720p[4:3]");
-	case 0xC2: return LIBISDB_STR("720p[16:9] パンベクトルあり");
+	case 0xC2: return LIBISDB_STR("720p[16:9] pan-vector");
 	case 0xC3: return LIBISDB_STR("720p[16:9]");
 	case 0xC4: return LIBISDB_STR("720p[>16:9]");
 	case 0xD1: return LIBISDB_STR("240p[4:3]");
-	case 0xD2: return LIBISDB_STR("240p[16:9] パンベクトルあり");
+	case 0xD2: return LIBISDB_STR("240p[16:9] pan-vector");
 	case 0xD3: return LIBISDB_STR("240p[16:9]");
 	case 0xD4: return LIBISDB_STR("240p[>16:9]");
 	case 0xE1: return LIBISDB_STR("1080p[4:3]");
-	case 0xE2: return LIBISDB_STR("1080p[16:9] パンベクトルあり");
+	case 0xE2: return LIBISDB_STR("1080p[16:9] pan-vector");
 	case 0xE3: return LIBISDB_STR("1080p[16:9]");
 	case 0xE4: return LIBISDB_STR("1080p[>16:9]");
 	case 0xF1: return LIBISDB_STR("180p[4:3]");
-	case 0xF2: return LIBISDB_STR("180p[16:9] パンベクトルあり");
+	case 0xF2: return LIBISDB_STR("180p[16:9] pan-vector");
 	case 0xF3: return LIBISDB_STR("180p[16:9]");
 	case 0xF4: return LIBISDB_STR("180p[>16:9]");
 	}
@@ -263,9 +265,14 @@ bool GetLanguageText_ja(
 		{LANGUAGE_CODE_RUS, LIBISDB_STR("Ruso"),     LIBISDB_STR("Ruso"),   LIBISDB_STR("RUS")},
 		{LANGUAGE_CODE_ZHO, LIBISDB_STR("Chino"),       LIBISDB_STR("Chino"), LIBISDB_STR("CHI")},
 		{LANGUAGE_CODE_KOR, LIBISDB_STR("Coreano"),       LIBISDB_STR("Coreano"), LIBISDB_STR("COR")},
-		{LANGUAGE_CODE_POR, LIBISDB_STR("Portugués"), LIBISDB_STR("Portugués"),   LIBISDB_STR("POR")},
-		{LANGUAGE_CODE_SPA, LIBISDB_STR("Español"),   LIBISDB_STR("Español"),   LIBISDB_STR("ESP")},
-		{LANGUAGE_CODE_ETC, LIBISDB_STR("Otro"),       LIBISDB_STR("Otro"), LIBISDB_STR("OTR")},
+		{LANGUAGE_CODE_POR, LIBISDB_STR("Portugués"),        LIBISDB_STR("Portugués"),        LIBISDB_STR("POR")},
+		{LANGUAGE_CODE_SPA, LIBISDB_STR("Español"),          LIBISDB_STR("Español"),          LIBISDB_STR("ESP")},
+		{LANGUAGE_CODE_ESL, LIBISDB_STR("Español"),          LIBISDB_STR("Español"),          LIBISDB_STR("ESP")},
+		{LANGUAGE_CODE_QAD, LIBISDB_STR("Audiodescripción"), LIBISDB_STR("Audiodescripción"), LIBISDB_STR("AD")},
+		{LANGUAGE_CODE_QAA, LIBISDB_STR("Audio original"),   LIBISDB_STR("Original"),         LIBISDB_STR("ORIG")},
+		{LANGUAGE_CODE_UND, LIBISDB_STR("Sin definir"),      LIBISDB_STR("Sin definir"),      LIBISDB_STR("UND")},
+		{LANGUAGE_CODE_MUL, LIBISDB_STR("Múltiple"),         LIBISDB_STR("Múltiple"),         LIBISDB_STR("MUL")},
+		{LANGUAGE_CODE_ETC, LIBISDB_STR("Otro"),             LIBISDB_STR("Otro"),             LIBISDB_STR("OTR")},
 	};
 
 	if ((pText == nullptr) || (MaxText < 1))

@@ -1625,6 +1625,8 @@ void CAppMain::CEngineEventListener::OnPATUpdated(
 	if (StreamChanged) {
 		m_fEWBSActive = false;
 		m_EWBSServiceID = 0;
+		m_EWBSTargetServiceID = 0;
+		m_EWBSAreaCodeList.clear();
 	}
 	OnServiceUpdated(pAnalyzer, true, StreamChanged);
 	if (m_App.AudioManager.OnServiceUpdated())
@@ -1640,14 +1642,19 @@ void CAppMain::CEngineEventListener::OnPMTUpdated(LibISDB::AnalyzerFilter *pAnal
 			LibISDB::AnalyzerFilter::ServiceInfo::EmergencyInfo Emergency;
 			if (pAnalyzer->GetServiceEmergencyInfo(SvcIdx, &Emergency)) {
 				if (Emergency.IsActive) {
-					if (!m_fEWBSActive || m_fEWBSSignalLevel != Emergency.SignalLevel) {
+					if (!m_fEWBSActive
+							|| m_fEWBSSignalLevel != Emergency.SignalLevel
+							|| m_EWBSTargetServiceID != Emergency.ServiceID
+							|| m_EWBSAreaCodeList != Emergency.AreaCodeList) {
 						m_fEWBSActive = true;
 						m_fEWBSSignalLevel = Emergency.SignalLevel;
 						m_EWBSServiceID = ServiceID;
+						m_EWBSTargetServiceID = Emergency.ServiceID;
+						m_EWBSAreaCodeList = Emergency.AreaCodeList;
 
 						String Msg = m_App.LanguageManager.TranslateString(
 							Emergency.SignalLevel
-								? TEXT("ALERTA DE EMERGENCIA (EWBS) - Señal Tipo 2 (Aviso / Prueba)")
+								? TEXT("ALERTA DE EMERGENCIA (EWBS) - Señal Tipo 2")
 								: TEXT("ALERTA DE EMERGENCIA (EWBS) - Señal Tipo 1 (Emergencia)"));
 						if (!Emergency.AreaCodeList.empty()) {
 							Msg += TEXT(" [");
@@ -1667,6 +1674,8 @@ void CAppMain::CEngineEventListener::OnPMTUpdated(LibISDB::AnalyzerFilter *pAnal
 				} else if (m_fEWBSActive && m_EWBSServiceID == ServiceID) {
 					m_fEWBSActive = false;
 					m_EWBSServiceID = 0;
+					m_EWBSTargetServiceID = 0;
+					m_EWBSAreaCodeList.clear();
 					const String Msg = m_App.LanguageManager.TranslateString(
 						TEXT("Alerta de emergencia (EWBS) finalizada."));
 					m_App.AddLogRaw(CLogItem::LogType::Information, Msg);

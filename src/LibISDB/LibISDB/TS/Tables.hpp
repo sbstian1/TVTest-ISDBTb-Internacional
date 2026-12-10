@@ -416,7 +416,8 @@ namespace LibISDB
 		: public PSISingleTable
 	{
 	public:
-		static constexpr uint8_t TABLE_ID = 0x73_u8;
+		static constexpr uint8_t TABLE_ID     = 0x73_u8;
+		static constexpr uint8_t TDT_TABLE_ID = 0x70_u8;
 
 		TOTTable();
 

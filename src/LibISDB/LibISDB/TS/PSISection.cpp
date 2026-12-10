@@ -322,8 +322,9 @@ bool PSISectionParser::StorePayload(const uint8_t *pData, uint8_t *pRemain)
 
 	m_PSISection.AddData(pData, StoreRemain);
 
-	// CRC チェック
-	if (CRC32MPEG2::Calc(m_PSISection.GetData(), m_PSISection.GetSize()) == 0) {
+	// CRC チェック (TDT 0x70 は規格上 CRC-32 を持たない)
+	const bool HasCRC = m_IsExtended || (m_PSISection.GetTableID() != 0x70_u8);
+	if (!HasCRC || CRC32MPEG2::Calc(m_PSISection.GetData(), m_PSISection.GetSize()) == 0) {
 		if (m_pPSISectionHandler != nullptr)
 			m_pPSISectionHandler->OnPSISection(this, &m_PSISection);
 		LIBISDB_TRACE_VERBOSE(

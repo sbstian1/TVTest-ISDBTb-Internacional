@@ -105,6 +105,7 @@ namespace TVTest
 
 		mutable MutexLock m_Lock;
 		AudioComponentList m_AudioComponentList;
+		std::vector<DWORD> m_AudioStreamLanguageList;
 		AudioList m_EventAudioList;
 		AudioList m_AudioList;
 		AudioSelectInfo m_SelectedAudio;

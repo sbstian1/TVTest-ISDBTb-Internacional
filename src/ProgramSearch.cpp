@@ -596,19 +596,18 @@ bool CEventSearcher::Match(const LibISDB::EventInfo *pEventInfo)
 		bool fMatch = false;
 		for (int i = 0; i < pEventInfo->ContentNibble.NibbleCount; i++) {
 			const int Level1 = pEventInfo->ContentNibble.NibbleList[i].ContentNibbleLevel1;
-			if (Level1 != 0xE) {
-				if (Level1 > 15)
-					return false;
-				if ((m_Settings.Genre1 & (1 << Level1)) != 0
-						&& m_Settings.Genre2[Level1] == 0) {
+			if (Level1 < 0 || Level1 > 15)
+				continue;
+			if ((m_Settings.Genre1 & (1 << Level1)) != 0
+					&& m_Settings.Genre2[Level1] == 0) {
+				fMatch = true;
+			} else {
+				const int Level2 = pEventInfo->ContentNibble.NibbleList[i].ContentNibbleLevel2;
+				if ((m_Settings.Genre2[Level1] & (1 << Level2)) != 0)
 					fMatch = true;
-				} else {
-					const int Level2 = pEventInfo->ContentNibble.NibbleList[i].ContentNibbleLevel2;
-					if ((m_Settings.Genre2[Level1] & (1 << Level2)) != 0)
-						fMatch = true;
-				}
-				break;
 			}
+			if (fMatch)
+				break;
 		}
 		if (!fMatch)
 			return false;

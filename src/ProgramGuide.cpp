@@ -1635,14 +1635,12 @@ CProgramGuide::EventItemStatus CProgramGuide::GetEventItemStatus(
 					|| pEventInfo->EventName.find(TEXT("[再]")) == LibISDB::String::npos)) {
 			fFilter = true;
 		} else if (!!(m_Filter & FilterFlag::NotShopping)
-				&& Genre1 == 2 && Genre2 == 4) {
+				&& Genre1 == 0xD && Genre2 == 0x1) {
 			fFilter = true;
 		} else if ((m_Filter & FilterFlag::GenreMask) != FilterFlag::None) {
-			if (Genre1 < 0 || (static_cast<unsigned int>(m_Filter) & (static_cast<unsigned int>(FilterFlag::GenreFirst) << Genre1)) == 0)
+			if (Genre1 < 0 || Genre1 >= 16
+					|| (static_cast<unsigned int>(m_Filter) & (static_cast<unsigned int>(FilterFlag::GenreFirst) << Genre1)) == 0)
 				fFilter = true;
-			// 映画ジャンルのアニメ
-			if (!!(m_Filter & FilterFlag::Anime) && Genre1 == 6 && Genre2 == 2)
-				fFilter = false;
 		}
 
 		if (fFilter)

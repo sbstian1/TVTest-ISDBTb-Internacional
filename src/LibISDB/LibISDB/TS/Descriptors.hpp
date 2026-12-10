@@ -258,6 +258,7 @@ namespace LibISDB
 		uint32_t GetLanguageCode() const noexcept { return m_LanguageCode; }
 		int GetItemCount() const;
 		const ItemInfo * GetItem(int Index) const;
+		const ARIBString & GetText() const noexcept { return m_Text; }
 
 	protected:
 		bool StoreContents(const uint8_t *pPayload) override;
@@ -266,6 +267,7 @@ namespace LibISDB
 		uint8_t m_LastDescriptorNumber;   /**< last_descriptor_number */
 		uint32_t m_LanguageCode;          /**< ISO_639_language_code */
 		std::vector<ItemInfo> m_ItemList; /**< 項目 */
+		ARIBString m_Text;                /**< text_char (ISDB-Tb / DVB) */
 	};
 
 	/** コンポーネント記述子クラス */
@@ -1340,6 +1342,32 @@ namespace LibISDB
 		uint8_t m_BroadcastingFlag;         /**< broadcasting_flag */
 		uint8_t m_BroadcastingID;           /**< broadcasting_identifier */
 		uint8_t m_AdditionalBroadcastingID; /**< additional_broadcasting_identification */
+	};
+
+	/** ISO 639 言語記述子クラス (tag 0x0A) */
+	class ISO639LanguageDescriptor
+		: public DescriptorTemplate<ISO639LanguageDescriptor, 0x0A>
+	{
+	public:
+		struct LanguageInfo {
+			uint32_t LanguageCode; /**< ISO_639_language_code */
+			uint8_t AudioType;     /**< audio_type */
+		};
+
+		ISO639LanguageDescriptor() noexcept;
+
+	// DescriptorBase
+		void Reset() noexcept override;
+
+	// ISO639LanguageDescriptor
+		int GetLanguageCount() const;
+		bool GetLanguageInfo(int Index, ReturnArg<LanguageInfo> Info) const;
+		uint32_t GetLanguageCode(int Index = 0) const;
+
+	protected:
+		bool StoreContents(const uint8_t *pPayload) override;
+
+		std::vector<LanguageInfo> m_LanguageList;
 	};
 
 } // namespace LibISDB

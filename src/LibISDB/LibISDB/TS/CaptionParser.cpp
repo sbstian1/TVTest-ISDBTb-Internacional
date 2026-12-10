@@ -338,7 +338,9 @@ bool CaptionParser::ParseUnitData(const uint8_t *pData, uint32_t *pDataSize, uin
 				const LanguageInfo &Info = m_LanguageList[LangIndex];
 				if (Info.TCS == 1)
 					Flags |= ARIBStringDecoder::DecodeFlag::UCS;
-				if ((Info.LanguageCode == LANGUAGE_CODE_POR) || (Info.LanguageCode == LANGUAGE_CODE_SPA))
+				if ((Info.LanguageCode != LANGUAGE_CODE_JPN)
+						&& (Info.LanguageCode != LANGUAGE_CODE_ZHO)
+						&& (Info.LanguageCode != LANGUAGE_CODE_KOR))
 					Flags |= ARIBStringDecoder::DecodeFlag::Latin;
 			}
 			if (m_StringDecoder.DecodeCaption(&pData[5], UnitSize, &Text, Flags, &FormatList, m_pDRCSMap)) {

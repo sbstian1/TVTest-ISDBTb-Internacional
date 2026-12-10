@@ -235,19 +235,23 @@ namespace TVTest
 			Rerun       = 0x00000008U,
 			NotShopping = 0x00000010U,
 			GenreFirst  = 0x00000100U,
-			GenreMask   = 0x000FFF00U,
-			News        = 0x00000100U,
-			Sports      = 0x00000200U,
-			Information = 0x00000400U,
-			Drama       = 0x00000800U,
-			Music       = 0x00001000U,
-			Variety     = 0x00002000U,
-			Movie       = 0x00004000U,
-			Anime       = 0x00008000U,
-			Documentary = 0x00010000U,
-			Theater     = 0x00020000U,
-			Education   = 0x00040000U,
-			Welfare     = 0x00080000U,
+			GenreMask   = 0x00FFFF00U,
+			News        = 0x00000100U, // 0x0 Periodismo / Noticias
+			Sports      = 0x00000200U, // 0x1 Deportes
+			Information = 0x00000400U, // 0x2 Educativo
+			Drama       = 0x00000800U, // 0x3 Novela
+			Music       = 0x00001000U, // 0x4 Miniserie
+			Variety     = 0x00002000U, // 0x5 Serie
+			Movie       = 0x00004000U, // 0x6 Variedades
+			Anime       = 0x00008000U, // 0x7 Reality Show
+			Documentary = 0x00010000U, // 0x8 Información
+			Theater     = 0x00020000U, // 0x9 Humorístico
+			Education   = 0x00040000U, // 0xA Infantil
+			Welfare     = 0x00080000U, // 0xB Erótico
+			GenreC      = 0x00100000U, // 0xC Película
+			GenreD      = 0x00200000U, // 0xD Sorteo / Televentas
+			GenreE      = 0x00400000U, // 0xE Debate / Entrevista
+			GenreF      = 0x00800000U, // 0xF Otros
 			TVTEST_ENUM_FLAGS_TRAILER
 		};
 

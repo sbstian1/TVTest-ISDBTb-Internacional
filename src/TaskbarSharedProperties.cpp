@@ -196,6 +196,7 @@ void CTaskbarSharedProperties::ReadRecentChannelList(
 		ChannelInfo.SetSpace(pChannelInfo->Space);
 		ChannelInfo.SetChannelIndex(pChannelInfo->ChannelIndex);
 		ChannelInfo.SetChannelNo(pChannelInfo->ChannelNo);
+		ChannelInfo.SetSubChannelNo(pChannelInfo->SubChannelNo);
 		ChannelInfo.SetPhysicalChannel(pChannelInfo->PhysicalChannel);
 		ChannelInfo.SetNetworkID(pChannelInfo->NetworkID);
 		ChannelInfo.SetTransportStreamID(pChannelInfo->TransportStreamID);
@@ -214,6 +215,7 @@ void CTaskbarSharedProperties::TunerChannelInfoToRecentChannelInfo(
 	pChannelInfo->Space = pTunerChInfo->GetSpace();
 	pChannelInfo->ChannelIndex = pTunerChInfo->GetChannelIndex();
 	pChannelInfo->ChannelNo = pTunerChInfo->GetChannelNo();
+	pChannelInfo->SubChannelNo = pTunerChInfo->GetSubChannelNo();
 	pChannelInfo->PhysicalChannel = pTunerChInfo->GetPhysicalChannel();
 	pChannelInfo->NetworkID = pTunerChInfo->GetNetworkID();
 	pChannelInfo->TransportStreamID = pTunerChInfo->GetTransportStreamID();

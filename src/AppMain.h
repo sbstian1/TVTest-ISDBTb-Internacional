@@ -311,6 +311,8 @@ namespace TVTest
 			bool m_fEWBSActive = false;
 			bool m_fEWBSSignalLevel = false;
 			uint16_t m_EWBSServiceID = 0;
+			uint16_t m_EWBSTargetServiceID = 0;
+			std::vector<uint16_t> m_EWBSAreaCodeList;
 
 			// CCoreEngine::EventListener
 			void OnServiceChanged(uint16_t ServiceID) override;

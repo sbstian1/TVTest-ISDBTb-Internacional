@@ -108,25 +108,32 @@ bool ARIBStringDecoder::DecodeInternal(
 	if ((pSrcData == nullptr) || (SrcLength == 0))
 		return false;
 
-	const bool IsCaption = !!(Flags & DecodeFlag::Caption);
-	const bool Is1Seg    = !!(Flags & DecodeFlag::OneSeg);
-	bool IsLatin         = true; // Default to ISDB-Tb (ABNT NBR 15603-2 / SBTVD Latin encoding)
+	const bool IsCaption  = !!(Flags & DecodeFlag::Caption);
+	const bool Is1Seg     = !!(Flags & DecodeFlag::OneSeg);
+	const bool ForceLatin = !!(Flags & DecodeFlag::Latin);
+	bool IsLatin          = true; // Default to ISDB-Tb (ABNT NBR 15603-2 / SBTVD Latin encoding)
 
 	// Auto-detect Japanese ARIB/JIS escape sequences so Japanese ISDB-T streams still decode as JIS
-	for (size_t i = 0; i + 2 < SrcLength; ++i) {
-		if (pSrcData[i] == 0x1B) {
-			const uint8_t b1 = pSrcData[i + 1];
-			const uint8_t b2 = pSrcData[i + 2];
-			if (b1 == 0x24) {
-				// 2-byte JIS Kanji / ARIB designation (ESC $ ...)
-				IsLatin = false;
-				break;
-			}
-			if ((b1 == 0x28 || b1 == 0x29 || b1 == 0x2A || b1 == 0x2B) &&
-					(b2 == 0x30 || b2 == 0x31 || b2 == 0x32 || b2 == 0x39 || b2 == 0x3A || b2 == 0x3B || b2 == 0x42 || b2 == 0x77)) {
-				// Hiragana/Katakana/Kanji/JIS designation
-				IsLatin = false;
-				break;
+	// (Skip when DecodeFlag::Latin is explicitly requested; exclude ABNT DRCS-0 and Mosaic A 0x32)
+	if (!ForceLatin) {
+		for (size_t i = 0; i + 2 < SrcLength; ++i) {
+			if (pSrcData[i] == 0x1B) {
+				const uint8_t b1 = pSrcData[i + 1];
+				const uint8_t b2 = pSrcData[i + 2];
+				if (b1 == 0x24) {
+					// 2-byte JIS Kanji / ARIB designation, excluding DRCS-0 (ESC $ ( 0x20 ...)
+					if (b2 == 0x39 || b2 == 0x3A || b2 == 0x3B || b2 == 0x40 || b2 == 0x42
+							|| ((b2 >= 0x28 && b2 <= 0x2B) && (i + 3 < SrcLength) && pSrcData[i + 3] != 0x20)) {
+						IsLatin = false;
+						break;
+					}
+				}
+				if ((b1 == 0x28 || b1 == 0x29 || b1 == 0x2A || b1 == 0x2B) &&
+						(b2 == 0x30 || b2 == 0x31 || b2 == 0x39 || b2 == 0x3A || b2 == 0x3B || b2 == 0x42 || b2 == 0x77)) {
+					// Hiragana/Katakana/Kanji/JIS designation
+					IsLatin = false;
+					break;
+				}
 			}
 		}
 	}
@@ -174,7 +181,10 @@ bool ARIBStringDecoder::DecodeInternal(
 	m_pDRCSMap = pDRCSMap;
 
 	m_IsUCS = !!(Flags & DecodeFlag::UCS);
-	if (!m_IsUCS && IsLatin) {
+	if (!m_IsUCS && IsLatin && !IsCaption && !ForceLatin) {
+		// Strict UTF-8 heuristic for SI/EPG strings sent as UTF-8 by some LATAM encoders.
+		// Never enabled for 8-bit ABNT captions or when DecodeFlag::Latin is set,
+		// and rejects overlongs, surrogates, C1 controls, and non-Latin bogus collisions.
 		bool hasMB = false;
 		bool ok = true;
 		for (size_t i = 0; i < SrcLength; ) {
@@ -190,6 +200,11 @@ bool ARIBStringDecoder::DecodeInternal(
 					ok = false;
 					break;
 				}
+				const uint32_t cp = ((static_cast<uint32_t>(c & 0x1F) << 6) | (pSrcData[i + 1] & 0x3F));
+				if (cp < 0x00A0 || cp > 0x017F) {
+					ok = false;
+					break;
+				}
 				hasMB = true;
 				i += 2;
 			} else if (c >= 0xE0 && c <= 0xEF) {
@@ -197,15 +212,21 @@ bool ARIBStringDecoder::DecodeInternal(
 					ok = false;
 					break;
 				}
-				hasMB = true;
-				i += 3;
-			} else if (c >= 0xF0 && c <= 0xF4) {
-				if (i + 3 >= SrcLength || (pSrcData[i + 1] & 0xC0) != 0x80 || (pSrcData[i + 2] & 0xC0) != 0x80 || (pSrcData[i + 3] & 0xC0) != 0x80) {
+				const uint8_t b1 = pSrcData[i + 1];
+				if ((c == 0xE0 && b1 < 0xA0) || (c == 0xED && b1 >= 0xA0)) {
+					ok = false;
+					break;
+				}
+				const uint32_t cp =
+					((static_cast<uint32_t>(c & 0x0F) << 12) |
+					 (static_cast<uint32_t>(b1 & 0x3F) << 6) |
+					 (pSrcData[i + 2] & 0x3F));
+				if (!((cp >= 0x2000 && cp <= 0x206F) || cp == 0x20AC || cp == 0x2122)) {
 					ok = false;
 					break;
 				}
 				hasMB = true;
-				i += 4;
+				i += 3;
 			} else {
 				ok = false;
 				break;
@@ -712,8 +733,19 @@ void ARIBStringDecoder::PutAlphanumericChar(uint16_t Code, InternalString *pDstS
 		ARIB_STR_TABLE("p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "{", "|", "}", "\u203e", " ")
 		ARIB_STR_TABLE_END;
 
+	static const ARIBStrTableType AlphanumericLatinTable[] =
+		ARIB_STR_TABLE_BEGIN
+		ARIB_STR_TABLE(" ", "!", "\"", "#", "$", "%", "&", "'", "(", ")", "*", "+", ",", "-", ".", "/")
+		ARIB_STR_TABLE("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ":", ";", "<", "=", ">", "?")
+		ARIB_STR_TABLE("@", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O")
+		ARIB_STR_TABLE("P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "[", "\\", "]", "^", "_")
+		ARIB_STR_TABLE("`", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o")
+		ARIB_STR_TABLE("p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "{", "|", "}", "~", " ")
+		ARIB_STR_TABLE_END;
+
 	const ARIBStrTableType * Table =
-		(m_IsLatin || (m_UseCharSize && m_CharSize == CharSize::Medium)) ? AlphanumericHalfWidthTable : AlphanumericTable;
+		m_IsLatin ? AlphanumericLatinTable :
+		(m_UseCharSize && m_CharSize == CharSize::Medium) ? AlphanumericHalfWidthTable : AlphanumericTable;
 
 	*pDstString += Table[Code < 0x20 ? 0 : Code - 0x20];
 }

@@ -400,11 +400,29 @@ String GetEventDisplayText(const LibISDB::EventInfo &EventInfo, bool fUseARIBSym
 		String Text;
 
 		for (auto it = EventInfo.ExtendedText.begin(); it != EventInfo.ExtendedText.end(); ++it) {
-			if (!it->Description.empty()
-					&& (it != EventInfo.ExtendedText.begin()
-						|| it->Description.find(TEXT("番組内容")) == String::npos)) {
-				Text += it->Description;
-				Text += TEXT("\r\n");
+			if (!it->Description.empty()) {
+				bool fSkipHeader = false;
+				if (it == EventInfo.ExtendedText.begin()) {
+					static const LPCTSTR SkipHeaders[] = {
+						TEXT("番組内容"),
+						TEXT("Sinopsis"),
+						TEXT("Sinopse"),
+						TEXT("Descripción"),
+						TEXT("Descrição"),
+						TEXT("Resumen"),
+						TEXT("Resumo"),
+					};
+					for (LPCTSTR pszSkip : SkipHeaders) {
+						if (::StrStrI(it->Description.c_str(), pszSkip) != nullptr) {
+							fSkipHeader = true;
+							break;
+						}
+					}
+				}
+				if (!fSkipHeader) {
+					Text += it->Description;
+					Text += TEXT("\r\n");
+				}
 			}
 
 			LPCTSTR p = it->Text.c_str();
@@ -732,11 +750,11 @@ LPCTSTR CEpgGenre::GetText(int Level1, int Level2) const
 		},
 	};
 
+	if (Level1 == GENRE_OTHER && (Level2 < 0 || Level2 == 0xF))
+		return GetAppClass().LanguageManager.Translate(TEXT("Otros"));
 	if (Level2 < 0) {
 		if (Level1 >= 0 && Level1 < lengthof(GenreList))
 			return GetAppClass().LanguageManager.Translate(GenreList[Level1].pszText);
-		if (Level1 == GENRE_OTHER)
-			return GetAppClass().LanguageManager.Translate(TEXT("Otros"));
 		return nullptr;
 	}
 	if (Level1 >= 0 && Level1 < lengthof(GenreList)
@@ -1008,7 +1026,7 @@ Theme::ThemeColor CEpgTheme::GetColor(int Type) const
 
 Theme::ThemeColor CEpgTheme::GetGenreColor(int Genre) const
 {
-	// Map ISDB-Tb ABNT NBR 15603-2 genres (0x0..0xE) safely to the 12 theme genre color slots
+	// Map ISDB-Tb ABNT NBR 15603-2 genres (0x0..0xE) across all 12 theme genre color slots (no dead slots)
 	static constexpr int ISDBTbColorMap[15] = {
 		CEpgGenre::GENRE_NEWS,        // 0x0 Periodismo / Noticias
 		CEpgGenre::GENRE_SPORTS,      // 0x1 Deportes
@@ -1017,13 +1035,13 @@ Theme::ThemeColor CEpgTheme::GetGenreColor(int Genre) const
 		CEpgGenre::GENRE_DRAMA,       // 0x4 Miniserie
 		CEpgGenre::GENRE_DRAMA,       // 0x5 Serie
 		CEpgGenre::GENRE_VARIETY,     // 0x6 Variedades
-		CEpgGenre::GENRE_VARIETY,     // 0x7 Reality Show
+		CEpgGenre::GENRE_MUSIC,       // 0x7 Reality Show
 		CEpgGenre::GENRE_INFORMATION, // 0x8 Información
-		CEpgGenre::GENRE_VARIETY,     // 0x9 Humorístico
+		CEpgGenre::GENRE_THEATER,     // 0x9 Humorístico
 		CEpgGenre::GENRE_ANIME,       // 0xA Infantil
 		-1,                           // 0xB Erótico -> Other
 		CEpgGenre::GENRE_MOVIE,       // 0xC Película
-		CEpgGenre::GENRE_INFORMATION, // 0xD Sorteo / Televendas
+		CEpgGenre::GENRE_WELFARE,     // 0xD Sorteo / Televentas
 		CEpgGenre::GENRE_DOCUMENTARY, // 0xE Debate / Entrevista
 	};
 

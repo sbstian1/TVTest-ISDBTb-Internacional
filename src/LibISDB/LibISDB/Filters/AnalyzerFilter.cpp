@@ -176,9 +176,9 @@ uint16_t AnalyzerFilter::GetServiceID(int Index) const
 	if (Index < 0) {
 		if (Is1SegStream()) {
 			uint16_t MinPID = 0xFFFF;
-			size_t MinIndex;
+			size_t MinIndex = 0;
 			for (size_t i = 0; i < m_ServiceList.size(); i++) {
-				if (Is1SegPMTPID(m_ServiceList[i].PMTPID)
+				if (Is1SegService(static_cast<int>(i))
 						&& (m_ServiceList[i].PMTPID < MinPID)) {
 					MinPID = m_ServiceList[i].PMTPID;
 					MinIndex = i;
@@ -868,8 +868,8 @@ bool AnalyzerFilter::Is1SegStream() const
 	if (m_ServiceList.empty())
 		return false;
 
-	for (auto const &e : m_ServiceList) {
-		if (!Is1SegPMTPID(e.PMTPID))
+	for (size_t i = 0; i < m_ServiceList.size(); i++) {
+		if (!Is1SegService(static_cast<int>(i)))
 			return false;
 	}
 
@@ -881,8 +881,8 @@ bool AnalyzerFilter::Has1SegService() const
 {
 	BlockLock Lock(m_FilterLock);
 
-	for (auto const &e : m_ServiceList) {
-		if (Is1SegPMTPID(e.PMTPID))
+	for (size_t i = 0; i < m_ServiceList.size(); i++) {
+		if (Is1SegService(static_cast<int>(i)))
 			return true;
 	}
 
@@ -895,10 +895,10 @@ uint16_t AnalyzerFilter::GetFirst1SegServiceID() const
 	BlockLock Lock(m_FilterLock);
 
 	uint16_t MinPID = 0xFFFF;
-	size_t MinIndex;
+	size_t MinIndex = 0;
 
 	for (size_t i = 0; i < m_ServiceList.size(); i++) {
-		if (Is1SegPMTPID(m_ServiceList[i].PMTPID)
+		if (Is1SegService(static_cast<int>(i))
 				&& (m_ServiceList[i].PMTPID < MinPID)) {
 			MinPID = m_ServiceList[i].PMTPID;
 			MinIndex = i;
@@ -920,10 +920,15 @@ uint16_t AnalyzerFilter::Get1SegServiceIDByIndex(int Index) const
 	BlockLock Lock(m_FilterLock);
 
 	uint16_t ServiceList[ONESEG_PMT_PID_COUNT] = {};
+	std::vector<uint16_t> ExtraServices;
 
-	for (auto &e : m_ServiceList) {
-		if (Is1SegPMTPID(e.PMTPID))
+	for (size_t i = 0; i < m_ServiceList.size(); i++) {
+		const auto &e = m_ServiceList[i];
+		if (Is1SegPMTPID(e.PMTPID)) {
 			ServiceList[e.PMTPID - ONESEG_PMT_PID_FIRST] = e.ServiceID;
+		} else if (Is1SegService(static_cast<int>(i))) {
+			ExtraServices.push_back(e.ServiceID);
+		}
 	}
 
 	int ServiceCount = 0;
@@ -933,6 +938,12 @@ uint16_t AnalyzerFilter::Get1SegServiceIDByIndex(int Index) const
 				return ServiceList[i];
 			ServiceCount++;
 		}
+	}
+
+	for (uint16_t ServiceID : ExtraServices) {
+		if (ServiceCount == Index)
+			return ServiceID;
+		ServiceCount++;
 	}
 
 	return SERVICE_ID_INVALID;
@@ -1082,6 +1093,10 @@ bool AnalyzerFilter::GetEventText(int ServiceIndex, ReturnArg<String> Text, bool
 const DescriptorBlock * AnalyzerFilter::GetExtendedEventDescriptor(int ServiceIndex, bool UseEventGroup, bool Next) const
 {
 	const DescriptorBlock *pDescBlock = GetHEITItemDesc(ServiceIndex, Next);
+#ifdef LIBISDB_ANALYZER_FILTER_L_EIT_SUPPORT
+	if (pDescBlock == nullptr)
+		pDescBlock = GetLEITItemDesc(ServiceIndex, Next);
+#endif
 	if (pDescBlock == nullptr)
 		return nullptr;
 
@@ -1203,6 +1218,10 @@ bool AnalyzerFilter::GetEventVideoList(int ServiceIndex, ReturnArg<EventVideoLis
 	BlockLock Lock(m_FilterLock);
 
 	const DescriptorBlock *pDescBlock = GetHEITItemDesc(ServiceIndex, Next);
+#ifdef LIBISDB_ANALYZER_FILTER_L_EIT_SUPPORT
+	if (pDescBlock == nullptr)
+		pDescBlock = GetLEITItemDesc(ServiceIndex, Next);
+#endif
 
 	if (pDescBlock != nullptr) {
 		pDescBlock->EnumDescriptors<ComponentDescriptor>(
@@ -1229,6 +1248,10 @@ bool AnalyzerFilter::GetEventAudioInfo(int ServiceIndex, int AudioIndex, ReturnA
 	if ((static_cast<unsigned int>(ServiceIndex) < m_ServiceList.size())
 			&& (static_cast<unsigned int>(AudioIndex) < m_ServiceList[ServiceIndex].AudioESList.size())) {
 		const DescriptorBlock *pDescBlock = GetHEITItemDesc(ServiceIndex, Next);
+#ifdef LIBISDB_ANALYZER_FILTER_L_EIT_SUPPORT
+		if (pDescBlock == nullptr)
+			pDescBlock = GetLEITItemDesc(ServiceIndex, Next);
+#endif
 
 		if (pDescBlock != nullptr) {
 			const AudioComponentDescriptor *pAudioDesc =
@@ -1254,6 +1277,10 @@ bool AnalyzerFilter::GetEventAudioList(int ServiceIndex, ReturnArg<EventAudioLis
 	BlockLock Lock(m_FilterLock);
 
 	const DescriptorBlock *pDescBlock = GetHEITItemDesc(ServiceIndex, Next);
+#ifdef LIBISDB_ANALYZER_FILTER_L_EIT_SUPPORT
+	if (pDescBlock == nullptr)
+		pDescBlock = GetLEITItemDesc(ServiceIndex, Next);
+#endif
 
 	if (pDescBlock != nullptr) {
 		pDescBlock->EnumDescriptors<AudioComponentDescriptor>(
@@ -1278,6 +1305,10 @@ bool AnalyzerFilter::GetEventContentNibble(int ServiceIndex, ReturnArg<EventCont
 	BlockLock Lock(m_FilterLock);
 
 	const DescriptorBlock *pDescBlock = GetHEITItemDesc(ServiceIndex, Next);
+#ifdef LIBISDB_ANALYZER_FILTER_L_EIT_SUPPORT
+	if (pDescBlock == nullptr)
+		pDescBlock = GetLEITItemDesc(ServiceIndex, Next);
+#endif
 
 	if (pDescBlock != nullptr) {
 		const ContentDescriptor *pContentDesc = pDescBlock->GetDescriptor<ContentDescriptor>();
@@ -1371,6 +1402,10 @@ bool AnalyzerFilter::GetEventInfo(int ServiceIndex, ReturnArg<EventInfo> Info, b
 	Info->ParentalRating = 0;
 	Info->ParentalRatingCountryCode = 0;
 	const DescriptorBlock *pEventDescBlock = GetHEITItemDesc(ServiceIndex, Next);
+#ifdef LIBISDB_ANALYZER_FILTER_L_EIT_SUPPORT
+	if (pEventDescBlock == nullptr)
+		pEventDescBlock = GetLEITItemDesc(ServiceIndex, Next);
+#endif
 	if (pEventDescBlock != nullptr) {
 		const ParentalRatingDescriptor *pParentalDesc = pEventDescBlock->GetDescriptor<ParentalRatingDescriptor>();
 		if (pParentalDesc != nullptr && pParentalDesc->GetRatingCount() > 0) {
@@ -2019,7 +2054,6 @@ void AnalyzerFilter::GetSDTServiceInfo(ServiceInfo *pServiceInfo, const SDTTable
 	pServiceInfo->FreeCAMode = pSDTTable->GetFreeCAMode(SDTIndex);
 	pServiceInfo->ProviderName.clear();
 	pServiceInfo->ServiceName.clear();
-	pServiceInfo->ServiceType = SERVICE_TYPE_INVALID;
 	pServiceInfo->LogoID = LOGO_ID_INVALID;
 
 	const DescriptorBlock *pDescBlock = pSDTTable->GetItemDescriptorBlock(SDTIndex);
@@ -2036,7 +2070,8 @@ void AnalyzerFilter::GetSDTServiceInfo(ServiceInfo *pServiceInfo, const SDTTable
 			uint8_t ServiceType = pServiceDesc->GetServiceType();
 			if (ServiceType == 0x16 || ServiceType == 0x19 || ServiceType == 0x1F)
 				ServiceType = SERVICE_TYPE_DIGITAL_TV;
-			pServiceInfo->ServiceType = ServiceType;
+			if (ServiceType != 0)
+				pServiceInfo->ServiceType = ServiceType;
 		}
 
 		// ロゴID更新
@@ -2080,6 +2115,10 @@ void AnalyzerFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *
 		ES.StreamType = pPMTTable->GetStreamType(ESIndex);
 
 		const DescriptorBlock *pDescBlock = pPMTTable->GetItemDescriptorBlock(ESIndex);
+		bool IsDVBAC3 = false;
+		bool IsDVBEAC3 = false;
+		uint16_t DataComponentID = 0;
+		bool HasDataComponentDesc = false;
 		if (pDescBlock != nullptr) {
 			const StreamIDDescriptor *pStreamIDDesc = pDescBlock->GetDescriptor<StreamIDDescriptor>();
 			if (pStreamIDDesc != nullptr)
@@ -2091,7 +2130,28 @@ void AnalyzerFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *
 				ES.QualityLevel = pHierarchicalDesc->GetQualityLevel();
 				ES.HierarchicalReferencePID = pHierarchicalDesc->GetReferencePID();
 			}
+
+			const ISO639LanguageDescriptor *pLangDesc = pDescBlock->GetDescriptor<ISO639LanguageDescriptor>();
+			if (pLangDesc != nullptr)
+				ES.LanguageCode = pLangDesc->GetLanguageCode(0);
+
+			if (ES.StreamType == STREAM_TYPE_CAPTION) {
+				if (pDescBlock->GetDescriptorByTag(0x6A_u8) != nullptr) {
+					IsDVBAC3 = true;
+				} else if (pDescBlock->GetDescriptorByTag(0x7A_u8) != nullptr) {
+					IsDVBEAC3 = true;
+				} else if (const DataComponentDescriptor *pDataCompDesc = pDescBlock->GetDescriptor<DataComponentDescriptor>();
+						pDataCompDesc != nullptr) {
+					HasDataComponentDesc = true;
+					DataComponentID = pDataCompDesc->GetDataComponentID();
+				}
+			}
 		}
+
+		if (IsDVBAC3)
+			ES.StreamType = STREAM_TYPE_AC3;
+		else if (IsDVBEAC3)
+			ES.StreamType = STREAM_TYPE_DOLBY_DIGITAL_PLUS;
 
 		Info.ESList.push_back(ES);
 
@@ -2116,7 +2176,10 @@ void AnalyzerFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *
 			break;
 
 		case STREAM_TYPE_CAPTION:
-			Info.CaptionESList.push_back(ES);
+			if (!HasDataComponentDesc || (DataComponentID == 0x0008_u16) || (DataComponentID == 0x0012_u16))
+				Info.CaptionESList.push_back(ES);
+			else
+				Info.OtherESList.push_back(ES);
 			break;
 
 		case STREAM_TYPE_DATA_CARROUSEL:
@@ -2161,15 +2224,30 @@ void AnalyzerFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *
 		if (const EmergencyInformationDescriptor *pEmergDesc =
 				pPMTDesc->GetDescriptor<EmergencyInformationDescriptor>();
 				pEmergDesc != nullptr) {
+			bool FoundExactService = false;
 			for (int i = 0; i < pEmergDesc->GetServiceCount(); i++) {
 				EmergencyInformationDescriptor::ServiceInfo Svc;
-				if (pEmergDesc->GetServiceInfo(i, &Svc) && Svc.StartEndFlag) {
-					Info.Emergency.IsActive = true;
-					Info.Emergency.SignalLevel = Svc.SignalLevel;
-					Info.Emergency.ServiceID = Svc.ServiceID;
-					Info.Emergency.AreaCodeList = Svc.AreaCodeList;
-					if (Svc.ServiceID == Info.ServiceID)
+				if (pEmergDesc->GetServiceInfo(i, &Svc) && (Svc.ServiceID == Info.ServiceID)) {
+					FoundExactService = true;
+					if (Svc.StartEndFlag) {
+						Info.Emergency.IsActive = true;
+						Info.Emergency.SignalLevel = Svc.SignalLevel;
+						Info.Emergency.ServiceID = Svc.ServiceID;
+						Info.Emergency.AreaCodeList = Svc.AreaCodeList;
+					}
+					break;
+				}
+			}
+			if (!FoundExactService) {
+				for (int i = 0; i < pEmergDesc->GetServiceCount(); i++) {
+					EmergencyInformationDescriptor::ServiceInfo Svc;
+					if (pEmergDesc->GetServiceInfo(i, &Svc) && Svc.StartEndFlag) {
+						Info.Emergency.IsActive = true;
+						Info.Emergency.SignalLevel = Svc.SignalLevel;
+						Info.Emergency.ServiceID = Svc.ServiceID;
+						Info.Emergency.AreaCodeList = Svc.AreaCodeList;
 						break;
+					}
 				}
 			}
 		}
@@ -2201,7 +2279,7 @@ void AnalyzerFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *
 		}
 	}
 	if (Info.ServiceType == SERVICE_TYPE_INVALID || Info.ServiceType == 0) {
-		if (Is1SegPMTPID(Info.PMTPID))
+		if (Is1SegService(ServiceIndex))
 			Info.ServiceType = SERVICE_TYPE_DATA;
 		else if (!Info.VideoESList.empty())
 			Info.ServiceType = SERVICE_TYPE_DIGITAL_TV;
@@ -2358,10 +2436,8 @@ void AnalyzerFilter::OnNITSection(const PSITableBase *pTable, const PSISection *
 	if (pNITTable == nullptr)
 		return;
 
-	// ここで引っ掛かる場合、SDT と NIT で network_id が違っている
-	LIBISDB_ASSERT((m_NetworkID == NETWORK_ID_INVALID) || (m_NetworkID == pNITTable->GetNetworkID()));
-
-	m_NetworkID = pNITTable->GetNetworkID();
+	if (!m_SDTUpdated || (m_NetworkID == NETWORK_ID_INVALID))
+		m_NetworkID = pNITTable->GetNetworkID();
 
 	LIBISDB_TRACE(LIBISDB_STR("network_id : {:04X}\n"), m_NetworkID);
 
@@ -2387,6 +2463,7 @@ void AnalyzerFilter::OnNITSection(const PSITableBase *pTable, const PSISection *
 	// TS リスト取得
 	m_NetworkStreamList.clear();
 	m_NITInfo.PartialReceptionServiceList.clear();
+	bool MatchedCurrentTS = false;
 
 	for (uint16_t SectionNo = 0; SectionNo < pNITMultiTable->GetNITSectionCount(); SectionNo++) {
 		if (SectionNo > 0) {
@@ -2404,6 +2481,10 @@ void AnalyzerFilter::OnNITSection(const PSITableBase *pTable, const PSISection *
 				StreamInfo.TransportStreamID = pNITTable->GetTransportStreamID(i);
 				StreamInfo.OriginalNetworkID = pNITTable->GetOriginalNetworkID(i);
 
+				const bool IsCurrentTS =
+					(m_TransportStreamID != TRANSPORT_STREAM_ID_INVALID) &&
+					(StreamInfo.TransportStreamID == m_TransportStreamID);
+
 				// サービスリスト取得
 				const ServiceListDescriptor *pServiceListDesc =
 					pDescBlock->GetDescriptor<ServiceListDescriptor>();
@@ -2412,39 +2493,39 @@ void AnalyzerFilter::OnNITSection(const PSITableBase *pTable, const PSISection *
 						ServiceListDescriptor::ServiceInfo Info;
 
 						if (pServiceListDesc->GetServiceInfo(j, &Info)) {
+							if (Info.ServiceType == 0x16 || Info.ServiceType == 0x19 || Info.ServiceType == 0x1F)
+								Info.ServiceType = SERVICE_TYPE_DIGITAL_TV;
 							StreamInfo.ServiceList.push_back(Info);
 
 							const int Index = GetServiceIndexByID(Info.ServiceID);
 							if (Index >= 0) {
 								ServiceInfo &Service = m_ServiceList[Index];
-								if (Service.ServiceType == SERVICE_TYPE_INVALID) {
-									uint8_t ServiceType = Info.ServiceType;
-									if (ServiceType == 0x16 || ServiceType == 0x19 || ServiceType == 0x1F)
-										ServiceType = SERVICE_TYPE_DIGITAL_TV;
-									Service.ServiceType = ServiceType;
-								}
+								if (Service.ServiceType == SERVICE_TYPE_INVALID)
+									Service.ServiceType = Info.ServiceType;
 							}
 						}
 					}
 				}
 
 				// 部分受信記述子 (1-Seg / ISDB-Tb)
-				const PartialReceptionDescriptor *pPartialDesc =
-					pDescBlock->GetDescriptor<PartialReceptionDescriptor>();
-				if (pPartialDesc != nullptr) {
-					for (int j = 0; j < pPartialDesc->GetServiceCount(); j++) {
-						const uint16_t PartialServiceID = pPartialDesc->GetServiceID(j);
-						if (PartialServiceID != SERVICE_ID_INVALID
-								&& std::find(
-									m_NITInfo.PartialReceptionServiceList.begin(),
-									m_NITInfo.PartialReceptionServiceList.end(),
-									PartialServiceID) == m_NITInfo.PartialReceptionServiceList.end()) {
-							m_NITInfo.PartialReceptionServiceList.push_back(PartialServiceID);
+				if (IsCurrentTS || (m_TransportStreamID == TRANSPORT_STREAM_ID_INVALID) || (!MatchedCurrentTS && (SectionNo == 0) && (i == 0))) {
+					const PartialReceptionDescriptor *pPartialDesc =
+						pDescBlock->GetDescriptor<PartialReceptionDescriptor>();
+					if (pPartialDesc != nullptr) {
+						if (IsCurrentTS && !MatchedCurrentTS)
+							m_NITInfo.PartialReceptionServiceList.clear();
+						for (int j = 0; j < pPartialDesc->GetServiceCount(); j++) {
+							const uint16_t PartialServiceID = pPartialDesc->GetServiceID(j);
+							if (PartialServiceID != SERVICE_ID_INVALID
+									&& std::find(
+										m_NITInfo.PartialReceptionServiceList.begin(),
+										m_NITInfo.PartialReceptionServiceList.end(),
+										PartialServiceID) == m_NITInfo.PartialReceptionServiceList.end()) {
+								m_NITInfo.PartialReceptionServiceList.push_back(PartialServiceID);
+							}
 						}
 					}
-				}
 
-				if ((SectionNo == 0) && (i == 0)) {
 					const TSInformationDescriptor *pTSInfoDesc =
 						pDescBlock->GetDescriptor<TSInformationDescriptor>();
 					if (pTSInfoDesc != nullptr) {
@@ -2453,6 +2534,9 @@ void AnalyzerFilter::OnNITSection(const PSITableBase *pTable, const PSISection *
 							m_StringDecoder.Decode(Name, &m_NITInfo.TSName);
 						m_NITInfo.RemoteControlKeyID = pTSInfoDesc->GetRemoteControlKeyID();
 					}
+
+					if (IsCurrentTS)
+						MatchedCurrentTS = true;
 				}
 			}
 		}

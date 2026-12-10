@@ -50,14 +50,9 @@ const CNetworkDefinition::RemoteControlKeyIDAssignInfo CNetworkDefinition::m_Def
 
 CNetworkDefinition::CNetworkDefinition()
 {
-	m_NetworkInfoList.emplace_back(4, TEXT("BS"), NetworkType::BS);
-	m_NetworkInfoList.emplace_back(6, TEXT("CS.SP-Basic"), NetworkType::CS);
-	m_NetworkInfoList.emplace_back(7, TEXT("CS.SP-Basic"), NetworkType::CS);
-	m_NetworkInfoList.emplace_back(10, TEXT("CS.SP-Premium"), NetworkType::CS);
-
-	m_KeyIDAssignList.reserve(lengthof(m_DefaultKeyIDAssignList));
-	for (const auto &e : m_DefaultKeyIDAssignList)
-		m_KeyIDAssignList.push_back(e);
+	// ISDB-Tb (LATAM): do not pre-populate Japanese BS/CS NIDs (4, 6, 7, 10)
+	// as they collide with regional terrestrial ISDB-Tb NetworkIDs.
+	// Satellite networks can still be configured via TVTest.NetworkDefinition.ini.
 }
 
 
@@ -149,6 +144,8 @@ const CNetworkDefinition::NetworkInfo *CNetworkDefinition::GetNetworkInfoByID(WO
 
 CNetworkDefinition::NetworkType CNetworkDefinition::GetNetworkType(WORD NetworkID) const
 {
+	if (NetworkID == 0)
+		return NetworkType::Unknown;
 	const NetworkInfo *pInfo = GetNetworkInfoByID(NetworkID);
 	if (pInfo == nullptr)
 		return NetworkType::Terrestrial;
