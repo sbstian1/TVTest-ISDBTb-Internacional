@@ -142,7 +142,7 @@ CChannelInput::KeyDownResult CChannelInput::OnKeyDown(WPARAM wParam)
 		case VK_RETURN:
 			if (m_CurDigits < 1)
 				return KeyDownResult::Cancelled;
-			if (m_Number == 0 && !m_fHasSubChannel)
+			if (m_CurDigits == 1 && m_Number == 0 && !m_fHasSubChannel)
 				m_Number = 10;
 			return KeyDownResult::Completed;
 

@@ -1234,7 +1234,7 @@ bool CAppCore::GenerateRecordFileName(LPTSTR pszFileName, int MaxFileName)
 	if (!::PathIsDirectory(szDir)) {
 		const int Result = ::SHCreateDirectoryEx(nullptr, szDir, nullptr);
 		if (Result != ERROR_SUCCESS && Result != ERROR_ALREADY_EXISTS) {
-			OnError(TEXT("録画ファイルの保存先フォルダ \"{}\" を作成できません。"), szDir);
+			OnError(TEXT("No se pudo crear la carpeta de destino de grabación \"{}\"."), szDir);
 			return false;
 		}
 	}

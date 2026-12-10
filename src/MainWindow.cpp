@@ -1491,7 +1491,7 @@ LRESULT CMainWindow::OnMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 			BlockLock Lock(m_NotificationLock);
 
 			for (const NotificationInfo &Info : m_PendingNotificationList) {
-				if (m_App.NotificationBarOptions.IsNotifyEnabled(Info.NotifyType))
+				if (Info.NotifyType == 0 || m_App.NotificationBarOptions.IsNotifyEnabled(Info.NotifyType))
 					ShowNotificationBar(Info.Text.c_str(), Info.MessageType, Info.Duration, Info.fSkippable);
 			}
 
@@ -3175,8 +3175,6 @@ bool CMainWindow::OnInitMenuPopup(HMENU hmenu)
 				if (pMatchedCh != nullptr && pMatchedCh->GetChannelNo() > 0) {
 					pChInfo->SetChannelNo(pMatchedCh->GetChannelNo());
 					pChInfo->SetSubChannelNo(pMatchedCh->GetSubChannelNo());
-				} else {
-					pChInfo->SetChannelNo(i + 1);
 				}
 				if (!ServiceInfo.ServiceName.empty()) {
 					pChInfo->SetName(ServiceInfo.ServiceName.c_str());
@@ -5397,6 +5395,8 @@ void CMainWindow::EndChannelNoInput(bool fDetermine)
 			Number = m_ChannelInput.GetNumber();
 			if (m_ChannelInput.HasSubChannel())
 				SubChannel = m_ChannelInput.GetSubChannel();
+			else if (m_ChannelInput.GetCurDigits() == 1 && Number == 0)
+				Number = 10;
 		}
 
 		m_ChannelInput.EndInput();

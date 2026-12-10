@@ -217,25 +217,29 @@ void CEventInfoPopup::UpdateEventInfo()
 		default:
 			break;
 		}
-		if (pszAge != nullptr) {
+		String ContentDesc;
+		if (ContentFlags & 0x01) {
+			ContentDesc += GetAppClass().LanguageManager.Translate(TEXT("Drogas"));
+		}
+		if (ContentFlags & 0x02) {
+			if (!ContentDesc.empty()) ContentDesc += TEXT(", ");
+			ContentDesc += GetAppClass().LanguageManager.Translate(TEXT("Sexo"));
+		}
+		if (ContentFlags & 0x04) {
+			if (!ContentDesc.empty()) ContentDesc += TEXT(", ");
+			ContentDesc += GetAppClass().LanguageManager.Translate(TEXT("Violencia"));
+		}
+		if (pszAge != nullptr || !ContentDesc.empty()) {
 			Formatter.AppendFormat(
-				TEXT("\r\n■ {}: {}"),
-				GetAppClass().LanguageManager.Translate(TEXT("Clasificación")),
-				pszAge);
-			String ContentDesc;
-			if (ContentFlags & 0x01) {
-				ContentDesc += GetAppClass().LanguageManager.Translate(TEXT("Drogas"));
+				TEXT("\r\n■ {}: "),
+				GetAppClass().LanguageManager.Translate(TEXT("Clasificación")));
+			if (pszAge != nullptr) {
+				Formatter.Append(pszAge);
+				if (!ContentDesc.empty())
+					Formatter.AppendFormat(TEXT(" ({})"), ContentDesc);
+			} else {
+				Formatter.Append(ContentDesc.c_str());
 			}
-			if (ContentFlags & 0x02) {
-				if (!ContentDesc.empty()) ContentDesc += TEXT(", ");
-				ContentDesc += GetAppClass().LanguageManager.Translate(TEXT("Sexo"));
-			}
-			if (ContentFlags & 0x04) {
-				if (!ContentDesc.empty()) ContentDesc += TEXT(", ");
-				ContentDesc += GetAppClass().LanguageManager.Translate(TEXT("Violencia"));
-			}
-			if (!ContentDesc.empty())
-				Formatter.AppendFormat(TEXT(" ({})"), ContentDesc);
 		}
 	}
 

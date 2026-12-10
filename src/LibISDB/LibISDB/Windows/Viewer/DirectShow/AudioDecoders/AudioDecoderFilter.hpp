@@ -236,6 +236,7 @@ namespace LibISDB::DirectShow
 		SampleCallback *m_pSampleCallback;
 		bool m_HasPrevResamplePCM = false;
 		uint32_t m_PrevResampleFreq = 0;
+		uint64_t m_ResampleNumeratorRem = 0;
 		int16_t m_PrevResamplePCM[6] = {};
 	};
 

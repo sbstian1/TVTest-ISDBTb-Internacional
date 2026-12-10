@@ -65,6 +65,7 @@ namespace TVTest
 		void EnsureDefaultLanguageFiles();
 		void ScanLanguageFiles();
 		bool ParseLanguageFile(LPCTSTR pszFilePath, bool fLoadStrings);
+		void TranslateMenuLocked(HMENU hMenu) const;
 		static void CleanString(std::wstring &str);
 	};
 

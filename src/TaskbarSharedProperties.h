@@ -49,7 +49,7 @@ namespace TVTest
 			DWORD MaxRecentChannels;
 			DWORD RecentChannelCount;
 
-			static constexpr DWORD VERSION_CURRENT = 1;
+			static constexpr DWORD VERSION_CURRENT = 2;
 		};
 
 		struct RecentChannelInfo

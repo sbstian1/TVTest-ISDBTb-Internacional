@@ -49,11 +49,22 @@ bool MJDBCDTimeToDateTime(const uint8_t *pData, ReturnArg<DateTime> Time) noexce
 	if ((pData[0] == 0xFF) && (pData[1] == 0xFF) && (pData[2] == 0xFF) && (pData[3] == 0xFF) && (pData[4] == 0xFF))
 		return false;
 
+	// Validate BCD nibbles for HH:MM:SS (critical for CRC-less TDT 0x70 sections)
+	for (int i = 2; i < 5; i++) {
+		if (((pData[i] >> 4) > 9) || ((pData[i] & 0x0F) > 9))
+			return false;
+	}
+
 	// MJD の日付を解析
 	ParseMJDTime(Load16(pData), &Time->Year, &Time->Month, &Time->Day, &Time->DayOfWeek);
 
 	// BCD の時刻を解析
 	ParseBCDTime(&pData[2], &Time->Hour, &Time->Minute, &Time->Second);
+
+	if (!Time->IsValid() || (Time->Year < 1980) || (Time->Year > 2100)) {
+		Time->Reset();
+		return false;
+	}
 
 	return true;
 }

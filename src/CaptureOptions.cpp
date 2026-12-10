@@ -626,7 +626,7 @@ INT_PTR CCaptureOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lPa
 				const CAppMain::CreateDirectoryResult CreateDirResult =
 					GetAppClass().CreateDirectory(
 						hDlg, SaveFolder.c_str(),
-						TEXT("キャプチャ画像の保存先フォルダ \"{}\" がありません。\n")
+						TEXT("La carpeta de capturas \"{}\" no existe.\n")
 						TEXT("¿Desea crearla?"));
 				if (CreateDirResult == CAppMain::CreateDirectoryResult::Error) {
 					SettingError();

@@ -564,8 +564,6 @@ bool TSEngine::SetAudioStream(int StreamIndex)
 
 	LIBISDB_TRACE(LIBISDB_STR("Select audio : [{}] (component_tag {:02X})\n"), m_CurAudioStream, m_CurAudioComponentTag);
 
-	SetAudioPID(AudioPID, false);
-
 	const uint8_t AudioStreamType = m_pAnalyzer->GetAudioStreamType(ServiceIndex, StreamIndex);
 
 	if (m_AudioStreamType != AudioStreamType) {
@@ -573,6 +571,8 @@ bool TSEngine::SetAudioStream(int StreamIndex)
 		m_AudioStreamType = AudioStreamType;
 		OnAudioStreamTypeChanged(AudioStreamType);
 	}
+
+	SetAudioPID(AudioPID, false);
 
 	return true;
 }

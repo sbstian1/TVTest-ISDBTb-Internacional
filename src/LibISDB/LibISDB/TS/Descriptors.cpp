@@ -562,7 +562,7 @@ bool ComponentDescriptor::StoreContents(const uint8_t *pPayload)
 		return false;
 
 	m_StreamContent = pPayload[0] & 0x0F;
-	if ((m_StreamContent != 0x01) && (m_StreamContent != 0x05))
+	if ((m_StreamContent != 0x01) && (m_StreamContent != 0x05) && (m_StreamContent != 0x09))
 		return false;
 	m_ComponentType = pPayload[1];
 	m_ComponentTag  = pPayload[2];
@@ -1199,6 +1199,8 @@ bool DownloadContentDescriptor::StoreContents(const uint8_t *pPayload)
 		if ((CompatibilityDescriptorLength < 2) || (Pos + 2 + CompatibilityDescriptorLength > m_Length))
 			return false;
 		Pos += 4;
+		if (static_cast<size_t>(DescriptorCount) * 11 > m_Length - Pos)
+			return false;
 		m_Info.CompatibilityDescriptor.DescriptorList.resize(DescriptorCount);
 		for (auto &Descriptor : m_Info.CompatibilityDescriptor.DescriptorList) {
 			if (Pos + 11 > m_Length)
@@ -1212,6 +1214,8 @@ bool DownloadContentDescriptor::StoreContents(const uint8_t *pPayload)
 
 			const uint8_t SubDescriptorCount = pPayload[Pos + 10];
 			Pos += 11;
+			if (static_cast<size_t>(SubDescriptorCount) * 2 > m_Length - Pos)
+				return false;
 			Descriptor.SubDescriptorList.resize(SubDescriptorCount);
 			for (auto &SubDescriptor : Descriptor.SubDescriptorList) {
 				if (Pos + 2 > m_Length)
@@ -1233,6 +1237,8 @@ bool DownloadContentDescriptor::StoreContents(const uint8_t *pPayload)
 			return false;
 		const uint16_t NumOfModules = Load16(&pPayload[Pos]);
 		Pos += 2;
+		if (static_cast<size_t>(NumOfModules) * 7 > m_Length - Pos)
+			return false;
 
 		m_Info.ModuleList.resize(NumOfModules);
 
@@ -2426,7 +2432,7 @@ bool SystemManagementDescriptor::StoreContents(const uint8_t *pPayload)
 {
 	if (m_Tag != TAG)
 		return false;
-	if (m_Length != 2)
+	if (m_Length < 2)
 		return false;
 
 	m_BroadcastingFlag         = (pPayload[0] & 0xC0) >> 6;

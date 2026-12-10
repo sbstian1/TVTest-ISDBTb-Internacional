@@ -690,7 +690,10 @@ int CEventSearcher::FindKeyword(LPCTSTR pszText, LPCTSTR pKeyword, int KeywordLe
 		bool fHasKana = false;
 		const int CheckLen = KeywordLength >= 0 ? KeywordLength : ::lstrlen(pKeyword);
 		for (int i = 0; i < CheckLen; i++) {
-			if (pKeyword[i] >= 0x3040 && pKeyword[i] <= 0x30FF) {
+			const TCHAR ch = pKeyword[i];
+			if ((ch >= 0x3040 && ch <= 0x30FF)
+					|| (ch >= 0x31F0 && ch <= 0x31FF)
+					|| (ch >= 0xFF65 && ch <= 0xFF9F)) {
 				fHasKana = true;
 				break;
 			}
@@ -1529,9 +1532,10 @@ INT_PTR CEventSearchSettingsDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam,
 				}
 
 				TCHAR szText[lengthof(szName) + 64];
-				StringFormat(
-					szText, TEXT("設定 \"{}\" を{}しました。"),
-					szName, pSettings == nullptr ? TEXT("Guardar") : TEXT("Sobrescribir"));
+				if (pSettings == nullptr)
+					StringFormat(szText, TEXT("Configuración \"{}\" guardada."), szName);
+				else
+					StringFormat(szText, TEXT("Configuración \"{}\" sobrescrita."), szName);
 				::MessageBox(hDlg, szText, TEXT("Guardar configuración"), MB_OK | MB_ICONINFORMATION);
 			}
 			return TRUE;
@@ -1552,7 +1556,7 @@ INT_PTR CEventSearchSettingsDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam,
 						ComboBox_DeleteString(hwndComboBox, Index);
 
 						TCHAR szText[lengthof(szName) + 64];
-						StringFormat(szText, TEXT("設定 \"{}\" を削除しました。"), szName);
+						StringFormat(szText, TEXT("Configuración \"{}\" eliminada."), szName);
 						::MessageBox(hDlg, szText, TEXT("Eliminar configuración"), MB_OK | MB_ICONINFORMATION);
 					}
 				}
@@ -2402,23 +2406,28 @@ size_t CProgramSearchDialog::FormatEventTimeText(const LibISDB::EventInfo *pEven
 		return 0;
 	}
 
+	LibISDB::DateTime StartTime;
+	if (!EpgUtil::EpgTimeToDisplayTime(pEventInfo->StartTime, &StartTime))
+		StartTime = pEventInfo->StartTime;
+
 	TCHAR szEndTime[16];
 	LibISDB::DateTime End;
 	if (pEventInfo->Duration > 0 && pEventInfo->GetEndTime(&End)) {
+		EpgUtil::EpgTimeToDisplayTime(&End);
 		StringFormat(
 			szEndTime,
-			TEXT("～{}:{:02}"), End.Hour, End.Minute);
+			TEXT(" - {}:{:02}"), End.Hour, End.Minute);
 	} else {
 		szEndTime[0] = '\0';
 	}
 	return StringFormat(
 		pszText, MaxLength, TEXT("{}/{}/{}({}) {}:{:02}{}\r\n"),
-		pEventInfo->StartTime.Year,
-		pEventInfo->StartTime.Month,
-		pEventInfo->StartTime.Day,
-		GetDayOfWeekText(pEventInfo->StartTime.DayOfWeek),
-		pEventInfo->StartTime.Hour,
-		pEventInfo->StartTime.Minute,
+		StartTime.Year,
+		StartTime.Month,
+		StartTime.Day,
+		GetDayOfWeekText(StartTime.DayOfWeek),
+		StartTime.Hour,
+		StartTime.Minute,
 		szEndTime);
 }
 
@@ -2549,6 +2558,12 @@ void CProgramSearchDialog::HighlightKeyword()
 						LPCTSTR q = szText;
 						int Length;
 						while (SearchNextKeyword(&q, szWord, KeywordLength, &Length)) {
+							if (Length <= 0) {
+								if (*q == _T('\0'))
+									break;
+								q++;
+								continue;
+							}
 							cr.cpMin = LineIndex + static_cast<LONG>(q - szText);
 							cr.cpMax = cr.cpMin + Length;
 							::SendMessage(hwndInfo, EM_EXSETSEL, 0, reinterpret_cast<LPARAM>(&cr));

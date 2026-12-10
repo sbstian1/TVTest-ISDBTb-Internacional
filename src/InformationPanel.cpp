@@ -1574,21 +1574,26 @@ bool CInformationPanel::CProgramInfoItem::Update()
 			case 0x05: pszAge = TEXT("+16"); break;
 			case 0x06: pszAge = TEXT("+18"); break;
 			}
-			if (pszAge != nullptr) {
-				Formatter.AppendFormat(TEXT("[{}: {}"), LangMgr.Translate(TEXT("Clasificación")), pszAge);
-				String ContentDesc;
-				if (ContentFlags & 0x01)
-					ContentDesc += LangMgr.Translate(TEXT("Drogas"));
-				if (ContentFlags & 0x02) {
-					if (!ContentDesc.empty()) ContentDesc += TEXT(", ");
-					ContentDesc += LangMgr.Translate(TEXT("Sexo"));
+			String ContentDesc;
+			if (ContentFlags & 0x01)
+				ContentDesc += LangMgr.Translate(TEXT("Drogas"));
+			if (ContentFlags & 0x02) {
+				if (!ContentDesc.empty()) ContentDesc += TEXT(", ");
+				ContentDesc += LangMgr.Translate(TEXT("Sexo"));
+			}
+			if (ContentFlags & 0x04) {
+				if (!ContentDesc.empty()) ContentDesc += TEXT(", ");
+				ContentDesc += LangMgr.Translate(TEXT("Violencia"));
+			}
+			if (pszAge != nullptr || !ContentDesc.empty()) {
+				Formatter.AppendFormat(TEXT("[{}: "), LangMgr.Translate(TEXT("Clasificación")));
+				if (pszAge != nullptr) {
+					Formatter.Append(pszAge);
+					if (!ContentDesc.empty())
+						Formatter.AppendFormat(TEXT(" ({})"), ContentDesc);
+				} else {
+					Formatter.Append(ContentDesc.c_str());
 				}
-				if (ContentFlags & 0x04) {
-					if (!ContentDesc.empty()) ContentDesc += TEXT(", ");
-					ContentDesc += LangMgr.Translate(TEXT("Violencia"));
-				}
-				if (!ContentDesc.empty())
-					Formatter.AppendFormat(TEXT(" ({})"), ContentDesc);
 				Formatter.Append(TEXT("]\r\n\r\n"));
 			}
 		}

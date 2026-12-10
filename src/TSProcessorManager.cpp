@@ -671,7 +671,7 @@ void CTSProcessorManager::OpenFilter(
 						pSourceFilter->Filter = pSettings->m_LastOpenFilter.Filter;
 						pSettings->m_fRetryOverride = false;
 						App.AddLog(
-							TEXT("TSフィルターの設定を \"{}\" : \"{}\" に変更しました。"),
+							TEXT("Configuración de filtro TS cambiada a \"{}\" : \"{}\"."),
 							pSourceFilter->Device, pSourceFilter->Filter);
 					} else {
 						// 要求元の設定を特定できない場合は、チューナーが変わるまで選んだフィルタを代わりに使う

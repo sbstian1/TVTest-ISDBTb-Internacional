@@ -256,6 +256,7 @@ HRESULT AudioDecoderFilter::GetMediaType(int iPosition, CMediaType *pMediaType)
 {
 	CheckPointer(pMediaType, E_POINTER);
 	CAutoLock AutoLock(m_pLock);
+	CAutoLock PropLock(&m_cPropLock);
 
 	if (iPosition < 0)
 		return E_INVALIDARG;
@@ -442,6 +443,7 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 					m_Discontinuity = true;
 					m_InputDiscontinuity = true;
 					m_HasPrevResamplePCM = false;
+					m_ResampleNumeratorRem = 0;
 				}
 			}
 
@@ -483,7 +485,7 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 					const int OutFrequency = m_Passthrough ? FrameInfo.Info.Frequency : FREQUENCY;
 					REFERENCE_TIME rtDuration, rtStart, rtEnd;
 					rtDuration = REFERENCE_TIME_SECOND * static_cast<REFERENCE_TIME>(SampleInfo.SampleCount) / OutFrequency;
-					rtStart = m_StartTime;
+					rtStart = m_StartTime + m_Delay - m_DelayAdjustment;
 					m_StartTime += rtDuration;
 					// 音ずれ補正用時間シフト
 					if (m_DelayAdjustment > 0) {
@@ -505,8 +507,6 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 							m_DelayAdjustment += Adjust;
 							rtDuration -= Adjust;
 						}
-					} else {
-						rtStart += m_Delay;
 					}
 					rtEnd = rtStart + rtDuration;
 					pOutSample->SetTime(&rtStart, &rtEnd);
@@ -574,11 +574,16 @@ bool AudioDecoderFilter::SetDecoderType(DecoderType Type)
 		AudioDecoder *pDecoder = CreateDecoder(Type);
 		if (!pDecoder)
 			return false;
+		const bool WasOpened = m_Decoder->IsOpened();
 		m_Decoder.reset(pDecoder);
-		m_Decoder->Open();
+		if (WasOpened)
+			m_Decoder->Open();
 	}
 
 	m_DecoderType = Type;
+	m_CurChannelNum = 0;
+	m_DualMono = false;
+	ResetSync();
 
 	return true;
 }
@@ -906,10 +911,21 @@ HRESULT AudioDecoderFilter::ProcessPCM(
 
 	size_t OutSamples = Samples;
 	if (Info.Frequency > 0 && Info.Frequency != OutFrequency) {
-		OutSamples = static_cast<size_t>(
-			(static_cast<uint64_t>(Samples) * OutFrequency + (Info.Frequency / 2)) / Info.Frequency);
-		if (OutSamples > SAMPLES_PER_FRAME)
+		if (m_PrevResampleFreq != Info.Frequency || m_Discontinuity) {
+			m_ResampleNumeratorRem = 0;
+		}
+		const uint64_t TotalNum =
+			static_cast<uint64_t>(Samples) * OutFrequency + m_ResampleNumeratorRem;
+		OutSamples = static_cast<size_t>(TotalNum / Info.Frequency);
+		m_ResampleNumeratorRem = TotalNum % Info.Frequency;
+		if (OutSamples > SAMPLES_PER_FRAME) {
 			OutSamples = SAMPLES_PER_FRAME;
+			m_ResampleNumeratorRem = 0;
+		}
+	} else {
+		m_HasPrevResamplePCM = false;
+		m_PrevResampleFreq = 0;
+		m_ResampleNumeratorRem = 0;
 	}
 
 	const size_t MaxSamples = (OutSamples > Samples) ? OutSamples : Samples;
@@ -1173,6 +1189,8 @@ void AudioDecoderFilter::ResetSync()
 	m_Discontinuity = true;
 	m_InputDiscontinuity = true;
 	m_HasPrevResamplePCM = false;
+	m_PrevResampleFreq = 0;
+	m_ResampleNumeratorRem = 0;
 }
 
 

@@ -703,14 +703,18 @@ LRESULT CCaptionPanel::CEditSubclass::OnMessage(
 				int LanguageNum = static_cast<int>(m_pCaptionPanel->m_LanguageList.size());
 				if (LanguageNum > CM_CAPTIONPANEL_LANGUAGE_LAST - CM_CAPTIONPANEL_LANGUAGE_FIRST + 1)
 					LanguageNum = CM_CAPTIONPANEL_LANGUAGE_LAST - CM_CAPTIONPANEL_LANGUAGE_FIRST + 1;
+				const auto &LangMgr = GetAppClass().LanguageManager;
 				for (int i = 0; i < LanguageNum; i++) {
 					TCHAR szText[LibISDB::MAX_LANGUAGE_TEXT_LENGTH];
 					LibISDB::GetLanguageText_ja(
 						m_pCaptionPanel->m_LanguageList[i].LanguageCode,
 						szText, lengthof(szText));
-					if (szText[0] == _T('\0'))
-						StringFormat(szText, TEXT("Idioma {}"), i + 1);
-					Menu.Append(CM_CAPTIONPANEL_LANGUAGE_FIRST + i, GetAppClass().LanguageManager.Translate(szText));
+					if (szText[0] == _T('\0')) {
+						StringVFormat(szText, LangMgr.Translate(TEXT("Idioma {}")), i + 1);
+						Menu.Append(CM_CAPTIONPANEL_LANGUAGE_FIRST + i, szText);
+					} else {
+						Menu.Append(CM_CAPTIONPANEL_LANGUAGE_FIRST + i, LangMgr.Translate(szText));
+					}
 				}
 				Menu.CheckRadioItem(
 					CM_CAPTIONPANEL_LANGUAGE_FIRST,

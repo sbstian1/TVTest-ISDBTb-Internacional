@@ -1207,9 +1207,16 @@ void CUICore::InitChannelMenu(HMENU hmenu)
 			TCHAR szNo[32];
 
 			if (pChInfo->IsEnabled()) {
-				StringFormat(
-					szText, TEXT("{}: {}"),
-					fControlKeyID ? (pChInfo->FormatChannelNo(szNo, 32), szNo) : (StringFormat(szNo, 32, TEXT("{}"), i + 1), szNo), pChInfo->GetName());
+				if (fControlKeyID) {
+					if (pChInfo->GetChannelNo() > 0) {
+						pChInfo->FormatChannelNo(szNo, lengthof(szNo));
+						StringFormat(szText, TEXT("{}: {}"), szNo, pChInfo->GetName());
+					} else {
+						StringCopy(szText, pChInfo->GetName());
+					}
+				} else {
+					StringFormat(szText, TEXT("{}: {}"), i + 1, pChInfo->GetName());
+				}
 				::AppendMenu(
 					hmenu,
 					MF_STRING | MF_ENABLED

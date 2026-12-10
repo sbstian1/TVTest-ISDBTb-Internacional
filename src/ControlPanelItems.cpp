@@ -89,17 +89,27 @@ void CChannelControlItem::Draw(HDC hdc, const RECT &Rect)
 	const CAppMain &App = GetAppClass();
 	const CChannelManager &ChannelManager = App.ChannelManager;
 	const CChannelInfo *pInfo;
-	TCHAR szText[4 + MAX_CHANNEL_NAME];
+	TCHAR szText[36 + MAX_CHANNEL_NAME];
 	TCHAR szNo[32];
 
-	if (App.UICore.GetSkin()->IsWheelChannelChanging()) {
+	if (App.UICore.GetSkin()->IsWheelChannelChanging()
+			&& (pInfo = ChannelManager.GetChangingChannelInfo()) != nullptr) {
 		const COLORREF crText = ::GetTextColor(hdc);
 		const COLORREF crBack = ::GetBkColor(hdc);
 		::SetTextColor(hdc, MixColor(crText, crBack, 128));
-		pInfo = ChannelManager.GetChangingChannelInfo();
-		StringFormat(szText, TEXT("{}: {}"), pInfo->GetChannelNo() > 0 ? (pInfo->FormatChannelNo(szNo, lengthof(szNo)), szNo) : TEXT(""), pInfo->GetName());
+		if (pInfo->GetChannelNo() > 0) {
+			pInfo->FormatChannelNo(szNo, lengthof(szNo));
+			StringFormat(szText, TEXT("{}: {}"), szNo, pInfo->GetName());
+		} else {
+			StringCopy(szText, pInfo->GetName());
+		}
 	} else if ((pInfo = ChannelManager.GetCurrentChannelInfo()) != nullptr) {
-		StringFormat(szText, TEXT("{}: {}"), pInfo->GetChannelNo() > 0 ? (pInfo->FormatChannelNo(szNo, lengthof(szNo)), szNo) : TEXT(""), pInfo->GetName());
+		if (pInfo->GetChannelNo() > 0) {
+			pInfo->FormatChannelNo(szNo, lengthof(szNo));
+			StringFormat(szText, TEXT("{}: {}"), szNo, pInfo->GetName());
+		} else {
+			StringCopy(szText, pInfo->GetName());
+		}
 	} else {
 		StringCopy(szText, GetAppClass().LanguageManager.Translate(TEXT("<Canal>")));
 	}

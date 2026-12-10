@@ -129,7 +129,8 @@ namespace LibISDB::DirectShow
 		SampleDataQueue m_SampleQueue;
 		bool m_ChangeSize;
 		bool m_Discontinuity;
-		std::unique_ptr<::COutputQueue> m_OutputQueue;
+		CCritSec m_OutputQueueLock;
+		std::shared_ptr<::COutputQueue> m_OutputQueue;
 	};
 
 } // namespace LibISDB::DirectShow

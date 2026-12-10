@@ -713,18 +713,24 @@ bool AnalyzerFilter::GetServiceEmergencyInfo(int Index, ReturnArg<ServiceInfo::E
 
 uint16_t AnalyzerFilter::GetTransportStreamID() const
 {
+	BlockLock Lock(m_FilterLock);
+
 	return m_TransportStreamID;
 }
 
 
 uint16_t AnalyzerFilter::GetNetworkID() const
 {
+	BlockLock Lock(m_FilterLock);
+
 	return m_NetworkID;
 }
 
 
 uint8_t AnalyzerFilter::GetBroadcastingID() const
 {
+	BlockLock Lock(m_FilterLock);
+
 	return m_NITInfo.BroadcastingID;
 }
 
@@ -821,18 +827,24 @@ bool AnalyzerFilter::GetNetworkStreamList(ReturnArg<NetworkStreamList> List) con
 
 bool AnalyzerFilter::IsPATUpdated() const
 {
+	BlockLock Lock(m_FilterLock);
+
 	return m_PATUpdated;
 }
 
 
 bool AnalyzerFilter::IsSDTUpdated() const
 {
+	BlockLock Lock(m_FilterLock);
+
 	return m_SDTUpdated;
 }
 
 
 bool AnalyzerFilter::IsNITUpdated() const
 {
+	BlockLock Lock(m_FilterLock);
+
 	return m_NITUpdated;
 }
 
@@ -840,6 +852,8 @@ bool AnalyzerFilter::IsNITUpdated() const
 #ifdef LIBISDB_ANALYZER_FILTER_EIT_SUPPORT
 bool AnalyzerFilter::IsEITUpdated() const
 {
+	BlockLock Lock(m_FilterLock);
+
 	return m_EITUpdated;
 }
 #endif
@@ -1123,6 +1137,8 @@ const DescriptorBlock * AnalyzerFilter::GetExtendedEventDescriptor(int ServiceIn
 
 		const EITPfActualTable *pEITPfTable =
 			m_PIDMapManager.GetMapTarget<EITPfActualTable>(PID_HEIT);
+		if (pEITPfTable == nullptr)
+			return nullptr;
 		int i;
 
 		for (i = 0; i < pEventGroup->GetEventCount(); i++) {
@@ -2203,7 +2219,19 @@ void AnalyzerFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *
 	InsertionSort(Info.DataCarrouselESList, ComponentTagCmp);
 
 	if (const uint16_t PCRPID = pPMTTable->GetPCRPID(); PCRPID < 0x1FFF) {
+		const uint16_t OldPCRPID = Info.PCRPID;
 		Info.PCRPID = PCRPID;
+		if (OldPCRPID != PID_INVALID && OldPCRPID != PCRPID) {
+			bool UsedByOther = false;
+			for (size_t i = 0; i < m_ServiceList.size(); i++) {
+				if (static_cast<int>(i) != ServiceIndex && m_ServiceList[i].PCRPID == OldPCRPID) {
+					UsedByOther = true;
+					break;
+				}
+			}
+			if (!UsedByOther)
+				m_PIDMapManager.UnmapTarget(OldPCRPID);
+		}
 		if (m_PIDMapManager.GetMapTarget(PCRPID) == nullptr)
 			m_PIDMapManager.MapTarget(PCRPID, new PCRTable);
 	}
@@ -2269,6 +2297,9 @@ void AnalyzerFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *
 
 	if (Info.ServiceType == SERVICE_TYPE_INVALID || Info.ServiceType == 0) {
 		for (const auto &Stream : m_NetworkStreamList) {
+			if ((m_TransportStreamID != TRANSPORT_STREAM_ID_INVALID)
+					&& (Stream.TransportStreamID != m_TransportStreamID))
+				continue;
 			for (const auto &NetSrv : Stream.ServiceList) {
 				if (NetSrv.ServiceID == Info.ServiceID && NetSrv.ServiceType != SERVICE_TYPE_INVALID && NetSrv.ServiceType != 0) {
 					Info.ServiceType = (NetSrv.ServiceType == 0x16 || NetSrv.ServiceType == 0x19 || NetSrv.ServiceType == 0x1F)
@@ -2276,6 +2307,8 @@ void AnalyzerFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *
 					break;
 				}
 			}
+			if (Info.ServiceType != SERVICE_TYPE_INVALID && Info.ServiceType != 0)
+				break;
 		}
 	}
 	if (Info.ServiceType == SERVICE_TYPE_INVALID || Info.ServiceType == 0) {
@@ -2497,23 +2530,29 @@ void AnalyzerFilter::OnNITSection(const PSITableBase *pTable, const PSISection *
 								Info.ServiceType = SERVICE_TYPE_DIGITAL_TV;
 							StreamInfo.ServiceList.push_back(Info);
 
-							const int Index = GetServiceIndexByID(Info.ServiceID);
-							if (Index >= 0) {
-								ServiceInfo &Service = m_ServiceList[Index];
-								if (Service.ServiceType == SERVICE_TYPE_INVALID)
-									Service.ServiceType = Info.ServiceType;
+							if (IsCurrentTS || (m_TransportStreamID == TRANSPORT_STREAM_ID_INVALID)) {
+								const int Index = GetServiceIndexByID(Info.ServiceID);
+								if (Index >= 0) {
+									ServiceInfo &Service = m_ServiceList[Index];
+									if (Service.ServiceType == SERVICE_TYPE_INVALID)
+										Service.ServiceType = Info.ServiceType;
+								}
 							}
 						}
 					}
 				}
 
 				// 部分受信記述子 (1-Seg / ISDB-Tb)
-				if (IsCurrentTS || (m_TransportStreamID == TRANSPORT_STREAM_ID_INVALID) || (!MatchedCurrentTS && (SectionNo == 0) && (i == 0))) {
+				if (IsCurrentTS || (!MatchedCurrentTS && (SectionNo == 0) && (i == 0))) {
+					if (IsCurrentTS && !MatchedCurrentTS) {
+						m_NITInfo.PartialReceptionServiceList.clear();
+						m_NITInfo.TSName.clear();
+						m_NITInfo.RemoteControlKeyID = 0;
+					}
+
 					const PartialReceptionDescriptor *pPartialDesc =
 						pDescBlock->GetDescriptor<PartialReceptionDescriptor>();
 					if (pPartialDesc != nullptr) {
-						if (IsCurrentTS && !MatchedCurrentTS)
-							m_NITInfo.PartialReceptionServiceList.clear();
 						for (int j = 0; j < pPartialDesc->GetServiceCount(); j++) {
 							const uint16_t PartialServiceID = pPartialDesc->GetServiceID(j);
 							if (PartialServiceID != SERVICE_ID_INVALID

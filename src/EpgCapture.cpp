@@ -299,7 +299,13 @@ bool CEpgCaptureManager::NextChannel()
 			m_CurChannel = static_cast<int>(i);
 			m_AccumulateClock.Start();
 			m_IdleClock.Start();
-			m_LastScheduleUpdateCount = 0;
+			uint32_t InitUpdateCount = 0;
+			for (int j = 0; j < ChGroup.ChannelList.NumChannels(); j++) {
+				const CChannelInfo *pCh = ChGroup.ChannelList.GetChannelInfo(j);
+				InitUpdateCount += App.EPGDatabase.GetScheduleUpdateCount(
+					pCh->GetNetworkID(), pCh->GetTransportStreamID(), pCh->GetServiceID());
+			}
+			m_LastScheduleUpdateCount = InitUpdateCount;
 			if (m_pEventHandler != nullptr)
 				m_pEventHandler->OnChannelChanged();
 			return true;

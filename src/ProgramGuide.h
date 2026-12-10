@@ -538,6 +538,8 @@ namespace TVTest
 		DrawUtil::CFont m_ContentFont;
 		DrawUtil::CFont m_TitleFont;
 		DrawUtil::CFont m_TimeFont;
+		DrawUtil::CFont m_ParentalFont;
+		int m_ParentalFontHeight = 0;
 		CTextDrawClient::TextDrawEngine m_TextDrawEngine = CTextDrawClient::TextDrawEngine::GDI;
 		CTextDrawClient m_TextDrawClient;
 		int m_FontHeight = 0;

@@ -308,6 +308,7 @@ namespace TVTest
 
 		private:
 			CAppMain &m_App;
+			MutexLock m_EWBSLock;
 			bool m_fEWBSActive = false;
 			bool m_fEWBSSignalLevel = false;
 			uint16_t m_EWBSServiceID = 0;

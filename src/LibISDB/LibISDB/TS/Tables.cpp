@@ -1257,7 +1257,49 @@ bool TOTTable::GetFirstLocalTimeOffset(int *pOffsetMinutes) const
 }
 
 
-const DescriptorBlock * TOTTable::GetTOTDescriptorBlock() const
+	bool TOTTable::GetMatchingLocalTimeOffset(
+		const DateTime &NowUTC, int MaxDiffSeconds, int *pOffsetMinutes) const
+	{
+		if ((pOffsetMinutes == nullptr) || !m_DateTime.IsValid() || !NowUTC.IsValid())
+			return false;
+
+		const LocalTimeOffsetDescriptor *pLocalTimeOffset =
+			m_DescriptorBlock.GetDescriptor<LocalTimeOffsetDescriptor>();
+
+		if ((pLocalTimeOffset == nullptr) || !pLocalTimeOffset->IsValid())
+			return false;
+
+		const uint64_t NowSec = NowUTC.GetLinearSeconds();
+
+		for (int i = 0; i < pLocalTimeOffset->GetTimeOffsetInfoCount(); i++) {
+			LocalTimeOffsetDescriptor::TimeOffsetInfo Info;
+
+			if (pLocalTimeOffset->GetTimeOffsetInfo(i, &Info)) {
+				const uint16_t ActiveOffset =
+					(Info.TimeOfChange.IsValid() && (m_DateTime >= Info.TimeOfChange))
+						? Info.NextTimeOffset
+						: Info.LocalTimeOffset;
+				const int Offset = Info.LocalTimeOffsetPolarity ? -static_cast<int>(ActiveOffset) : ActiveOffset;
+				if (Offset >= -14 * 60 && Offset <= 14 * 60) {
+					DateTime CandidateUTC = m_DateTime;
+					if (CandidateUTC.OffsetSeconds(-static_cast<long>(Offset) * 60L)) {
+						const long long Diff = static_cast<long long>(CandidateUTC.GetLinearSeconds())
+							- static_cast<long long>(NowSec);
+						if (Diff >= -static_cast<long long>(MaxDiffSeconds)
+								&& Diff <= static_cast<long long>(MaxDiffSeconds)) {
+							*pOffsetMinutes = Offset;
+							return true;
+						}
+					}
+				}
+			}
+		}
+
+		return false;
+	}
+
+
+	const DescriptorBlock * TOTTable::GetTOTDescriptorBlock() const
 {
 	return &m_DescriptorBlock;
 }
@@ -1273,7 +1315,12 @@ bool TOTTable::OnTableUpdate(const PSISection *pCurSection, const PSISection *pO
 		// TDT (table_id 0x70): 5-byte MJD+BCD time, no descriptors, no CRC-32
 		if (DataSize < 5)
 			return false;
-		return MJDBCDTimeToDateTime(pData, &m_DateTime);
+		DateTime NewTime;
+		if (!MJDBCDTimeToDateTime(pData, &NewTime))
+			return false;
+		m_DateTime = NewTime;
+		m_DescriptorBlock.Reset();
+		return true;
 	}
 
 	if (TableID != TABLE_ID)
@@ -1281,8 +1328,10 @@ bool TOTTable::OnTableUpdate(const PSISection *pCurSection, const PSISection *pO
 	if (DataSize < 11)
 		return false;
 
-	if (!MJDBCDTimeToDateTime(pData, &m_DateTime))
+	DateTime NewTime;
+	if (!MJDBCDTimeToDateTime(pData, &NewTime))
 		return false;
+	m_DateTime = NewTime;
 
 	const uint16_t DescriptorLength = Load16(&pData[5]) & 0x0FFF;
 	if ((DescriptorLength > 0) && (DescriptorLength <= DataSize - 11))

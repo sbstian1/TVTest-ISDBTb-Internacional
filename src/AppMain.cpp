@@ -1337,7 +1337,7 @@ CAppMain::CreateDirectoryResult CAppMain::CreateDirectory(
 	if (!GetAbsolutePath(pszDirectory, szPath)) {
 		StringFormat(
 			szMessage,
-			TEXT("フォルダ \"{}\" のパスが長過ぎます。"), szPath);
+			TEXT("La ruta de la carpeta \"{}\" es demasiado larga."), szPath);
 		::MessageBox(hwnd, szMessage, nullptr, MB_OK | MB_ICONEXCLAMATION);
 		return CreateDirectoryResult::Error;
 	}
@@ -1353,7 +1353,7 @@ CAppMain::CreateDirectoryResult CAppMain::CreateDirectory(
 		if (Result != ERROR_SUCCESS && Result != ERROR_ALREADY_EXISTS) {
 			StringFormat(
 				szMessage,
-				TEXT("フォルダ \"{}\" を作成できません。(エラーコード {:#x})"), szPath, Result);
+				TEXT("No se pudo crear la carpeta \"{}\". (Código de error {:#x})"), szPath, Result);
 			AddLogRaw(CLogItem::LogType::Error, szMessage);
 			::MessageBox(hwnd, szMessage, nullptr, MB_OK | MB_ICONEXCLAMATION);
 			return CreateDirectoryResult::Error;
@@ -1607,8 +1607,13 @@ CAppMain::CEngineEventListener::CEngineEventListener(CAppMain &App)
 
 void CAppMain::CEngineEventListener::OnServiceChanged(uint16_t ServiceID)
 {
-	m_fEWBSActive = false;
-	m_EWBSServiceID = 0;
+	{
+		BlockLock Lock(m_EWBSLock);
+		m_fEWBSActive = false;
+		m_EWBSServiceID = 0;
+		m_EWBSTargetServiceID = 0;
+		m_EWBSAreaCodeList.clear();
+	}
 	m_App.MainWindow.PostMessage(WM_APP_SERVICECHANGED, ServiceID, 0);
 	if (m_App.AudioManager.OnServiceUpdated())
 		m_App.MainWindow.PostMessage(WM_APP_AUDIOLISTCHANGED, 0, 0);
@@ -1623,6 +1628,7 @@ void CAppMain::CEngineEventListener::OnPATUpdated(
 	LibISDB::AnalyzerFilter *pAnalyzer, bool StreamChanged)
 {
 	if (StreamChanged) {
+		BlockLock Lock(m_EWBSLock);
 		m_fEWBSActive = false;
 		m_EWBSServiceID = 0;
 		m_EWBSTargetServiceID = 0;
@@ -1641,42 +1647,55 @@ void CAppMain::CEngineEventListener::OnPMTUpdated(LibISDB::AnalyzerFilter *pAnal
 		if (SvcIdx >= 0) {
 			LibISDB::AnalyzerFilter::ServiceInfo::EmergencyInfo Emergency;
 			if (pAnalyzer->GetServiceEmergencyInfo(SvcIdx, &Emergency)) {
-				if (Emergency.IsActive) {
-					if (!m_fEWBSActive
-							|| m_fEWBSSignalLevel != Emergency.SignalLevel
-							|| m_EWBSTargetServiceID != Emergency.ServiceID
-							|| m_EWBSAreaCodeList != Emergency.AreaCodeList) {
-						m_fEWBSActive = true;
-						m_fEWBSSignalLevel = Emergency.SignalLevel;
-						m_EWBSServiceID = ServiceID;
-						m_EWBSTargetServiceID = Emergency.ServiceID;
-						m_EWBSAreaCodeList = Emergency.AreaCodeList;
-
-						String Msg = m_App.LanguageManager.TranslateString(
-							Emergency.SignalLevel
-								? TEXT("ALERTA DE EMERGENCIA (EWBS) - Señal Tipo 2")
-								: TEXT("ALERTA DE EMERGENCIA (EWBS) - Señal Tipo 1 (Emergencia)"));
-						if (!Emergency.AreaCodeList.empty()) {
-							Msg += TEXT(" [");
-							for (size_t i = 0; i < Emergency.AreaCodeList.size() && i < 6; i++) {
-								if (i > 0)
-									Msg += TEXT(", ");
-								TCHAR szCode[16];
-								StringFormat(szCode, TEXT("{:#05x}"), Emergency.AreaCodeList[i]);
-								Msg += szCode;
-							}
-							Msg += TEXT("]");
+				String Msg;
+				bool fPostActive = false;
+				bool fPostEnded = false;
+				{
+					BlockLock Lock(m_EWBSLock);
+					if (Emergency.IsActive) {
+						if (CurServiceID == LibISDB::SERVICE_ID_INVALID
+								&& m_fEWBSActive && m_EWBSServiceID != ServiceID) {
+							// Avoid oscillating alerts between multiple services when no service is selected
+						} else if (!m_fEWBSActive
+								|| m_fEWBSSignalLevel != Emergency.SignalLevel
+								|| m_EWBSTargetServiceID != Emergency.ServiceID
+								|| m_EWBSAreaCodeList != Emergency.AreaCodeList) {
+							m_fEWBSActive = true;
+							m_fEWBSSignalLevel = Emergency.SignalLevel;
+							m_EWBSServiceID = ServiceID;
+							m_EWBSTargetServiceID = Emergency.ServiceID;
+							m_EWBSAreaCodeList = Emergency.AreaCodeList;
+							fPostActive = true;
 						}
-						m_App.AddLogRaw(CLogItem::LogType::Warning, Msg);
-						m_App.MainWindow.PostNotification(
-							Msg.c_str(), 0, CNotificationBar::MessageType::Error, false);
+					} else if (m_fEWBSActive && m_EWBSServiceID == ServiceID) {
+						m_fEWBSActive = false;
+						m_EWBSServiceID = 0;
+						m_EWBSTargetServiceID = 0;
+						m_EWBSAreaCodeList.clear();
+						fPostEnded = true;
 					}
-				} else if (m_fEWBSActive && m_EWBSServiceID == ServiceID) {
-					m_fEWBSActive = false;
-					m_EWBSServiceID = 0;
-					m_EWBSTargetServiceID = 0;
-					m_EWBSAreaCodeList.clear();
-					const String Msg = m_App.LanguageManager.TranslateString(
+				}
+				if (fPostActive) {
+					Msg = m_App.LanguageManager.TranslateString(
+						Emergency.SignalLevel
+							? TEXT("ALERTA DE EMERGENCIA (EWBS) - Señal Tipo 2")
+							: TEXT("ALERTA DE EMERGENCIA (EWBS) - Señal Tipo 1 (Emergencia)"));
+					if (!Emergency.AreaCodeList.empty()) {
+						Msg += TEXT(" [");
+						for (size_t i = 0; i < Emergency.AreaCodeList.size() && i < 6; i++) {
+							if (i > 0)
+								Msg += TEXT(", ");
+							TCHAR szCode[16];
+							StringFormat(szCode, TEXT("{:#05x}"), Emergency.AreaCodeList[i]);
+							Msg += szCode;
+						}
+						Msg += TEXT("]");
+					}
+					m_App.AddLogRaw(CLogItem::LogType::Warning, Msg);
+					m_App.MainWindow.PostNotification(
+						Msg.c_str(), 0, CNotificationBar::MessageType::Error, false);
+				} else if (fPostEnded) {
+					Msg = m_App.LanguageManager.TranslateString(
 						TEXT("Alerta de emergencia (EWBS) finalizada."));
 					m_App.AddLogRaw(CLogItem::LogType::Information, Msg);
 					m_App.MainWindow.PostNotification(

@@ -500,7 +500,7 @@ INT_PTR CLogger::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam)
 
 					StringFormat(
 						szMessage,
-						TEXT("ログを \"{}\" に保存しました。"), m_DefaultLogFileName);
+						TEXT("Registro guardado en \"{}\"."), m_DefaultLogFileName);
 					::MessageBox(hDlg, szMessage, TEXT("Guardar registro"), MB_OK | MB_ICONINFORMATION);
 				}
 			}

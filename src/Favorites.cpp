@@ -1060,8 +1060,12 @@ bool CFavoritesMenu::OnDrawItem(HWND hwnd, WPARAM wParam, LPARAM lParam)
 	rc.bottom = pdis->rcItem.bottom - m_Margins.cyBottomHeight;
 
 	if (pdis->itemID >= m_FirstCommand && pdis->itemID <= m_LastCommand) {
-		if (pdis->itemData == 0)
+		if (pdis->itemData == 0) {
+			::SelectObject(pdis->hDC, hfontOld);
+			::SetBkMode(pdis->hDC, OldBkMode);
+			::SetTextColor(pdis->hDC, crOldTextColor);
 			return false;
+		}
 		const CChannelItem *pItem = reinterpret_cast<const CChannelItem*>(pdis->itemData);
 
 		if (!!(m_Flags & CreateFlag::ShowLogo)) {
@@ -1268,7 +1272,7 @@ INT_PTR CFavoritePropertiesDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, 
 			const CDriverManager &DriverManager = GetAppClass().DriverManager;
 			for (int i = 0; i < DriverManager.NumDrivers(); i++) {
 				const CDriverInfo *pDriverInfo = DriverManager.GetDriverInfo(i);
-				DlgComboBox_AddString(hDlg, IDC_INITIALSETTINGS_DRIVER, pDriverInfo->GetFileName());
+				DlgComboBox_AddString(hDlg, IDC_FAVORITEPROP_BONDRIVER, pDriverInfo->GetFileName());
 			}
 			::SetDlgItemText(hDlg, IDC_FAVORITEPROP_BONDRIVER, m_pChannel->GetBonDriverFileName());
 
@@ -1602,7 +1606,13 @@ INT_PTR COrganizeFavoritesDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, L
 						{
 							TreeView_SelectItem(pnmh->hwndFrom, hItem);
 							CFavoritePropertiesDialog Dialog(static_cast<CFavoriteChannel*>(pItem));
-							Dialog.Show(hDlg);
+							if (Dialog.Show(hDlg)) {
+								TVITEM tvi;
+								tvi.mask = TVIF_TEXT;
+								tvi.hItem = hItem;
+								tvi.pszText = const_cast<LPTSTR>(pItem->GetName());
+								TreeView_SetItem(pnmh->hwndFrom, &tvi);
+							}
 						}
 						break;
 					}
@@ -1626,7 +1636,13 @@ INT_PTR COrganizeFavoritesDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, L
 						TreeView_SelectItem(pnmh->hwndFrom, hItem);
 						if (pItem->GetType() == CFavoriteItem::ItemType::Channel) {
 							CFavoritePropertiesDialog Dialog(static_cast<CFavoriteChannel*>(pItem));
-							Dialog.Show(hDlg);
+							if (Dialog.Show(hDlg)) {
+								TVITEM tvi;
+								tvi.mask = TVIF_TEXT;
+								tvi.hItem = hItem;
+								tvi.pszText = const_cast<LPTSTR>(pItem->GetName());
+								TreeView_SetItem(pnmh->hwndFrom, &tvi);
+							}
 						}
 					}
 				}

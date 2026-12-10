@@ -1809,9 +1809,13 @@ void CProgramGuide::DrawEventBackground(
 			case 0x05: pszRating = TEXT("16"); BadgeBack = RGB(237, 28, 36);  break;
 			case 0x06: pszRating = TEXT("18"); BadgeBack = RGB(25, 25, 25);   break;
 			}
-			const int BadgeW = m_Style.EventIconSize.Width;
+			const int BaseIconW = m_Style.EventIconSize.Width;
 			const int BadgeH = m_Style.EventIconSize.Height;
 			const int BadgeX = Rect.left + m_Style.EventIconMargin.Left;
+			const int MaxBadgeW = rcText.left - BadgeX - 1;
+			const int BadgeW = (MaxBadgeW >= BaseIconW)
+				? std::min(MaxBadgeW, std::max(BaseIconW, 13))
+				: BaseIconW;
 			const int BadgeY = rcText.top + m_Style.EventIconMargin.Top
 				+ DrawnIconCount * (BadgeH + m_Style.EventIconMargin.Bottom);
 			if (pszRating != nullptr
@@ -1822,21 +1826,24 @@ void CProgramGuide::DrawEventBackground(
 					BadgeBack = MixColor(BadgeBack, BackColor, 140);
 				RECT rcBadge = {BadgeX, BadgeY, BadgeX + BadgeW, BadgeY + BadgeH};
 				DrawUtil::Fill(hdc, &rcBadge, BadgeBack);
-				LOGFONT lfBadge = {};
-				lfBadge.lfHeight = -std::max(BadgeH - 2, 7);
-				lfBadge.lfWeight = FW_BOLD;
-				lfBadge.lfCharSet = DEFAULT_CHARSET;
-				StringCopy(lfBadge.lfFaceName, TEXT("Segoe UI"));
-				HFONT hfontBadge = ::CreateFontIndirect(&lfBadge);
-				if (hfontBadge != nullptr) {
-					const HFONT hfontOld = static_cast<HFONT>(::SelectObject(hdc, hfontBadge));
+				const int TargetHeight = -std::max(BadgeH - 2, 7);
+				if (!m_ParentalFont.IsCreated() || m_ParentalFontHeight != TargetHeight) {
+					LOGFONT lfBadge = {};
+					lfBadge.lfHeight = TargetHeight;
+					lfBadge.lfWeight = FW_BOLD;
+					lfBadge.lfCharSet = DEFAULT_CHARSET;
+					StringCopy(lfBadge.lfFaceName, TEXT("Segoe UI"));
+					m_ParentalFont.Create(&lfBadge);
+					m_ParentalFontHeight = TargetHeight;
+				}
+				if (m_ParentalFont.IsCreated()) {
+					const HFONT hfontOld = DrawUtil::SelectObject(hdc, m_ParentalFont);
 					const int OldBkMode = ::SetBkMode(hdc, TRANSPARENT);
 					const COLORREF OldTextColor = ::SetTextColor(hdc, BadgeText);
 					::DrawText(hdc, pszRating, -1, &rcBadge, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 					::SetTextColor(hdc, OldTextColor);
 					::SetBkMode(hdc, OldBkMode);
 					::SelectObject(hdc, hfontOld);
-					::DeleteObject(hfontBadge);
 				}
 			}
 		}

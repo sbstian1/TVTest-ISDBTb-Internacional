@@ -221,12 +221,36 @@ bool ARIBStringDecoder::DecodeInternal(
 					((static_cast<uint32_t>(c & 0x0F) << 12) |
 					 (static_cast<uint32_t>(b1 & 0x3F) << 6) |
 					 (pSrcData[i + 2] & 0x3F));
-				if (!((cp >= 0x2000 && cp <= 0x206F) || cp == 0x20AC || cp == 0x2122)) {
+				if (!((cp >= 0x2000 && cp <= 0x27BF) || (cp >= 0xFE00 && cp <= 0xFE0F))) {
 					ok = false;
 					break;
 				}
 				hasMB = true;
 				i += 3;
+			} else if (c >= 0xF0 && c <= 0xF4) {
+				if (i + 3 >= SrcLength
+						|| (pSrcData[i + 1] & 0xC0) != 0x80
+						|| (pSrcData[i + 2] & 0xC0) != 0x80
+						|| (pSrcData[i + 3] & 0xC0) != 0x80) {
+					ok = false;
+					break;
+				}
+				const uint8_t b1 = pSrcData[i + 1];
+				if ((c == 0xF0 && b1 < 0x90) || (c == 0xF4 && b1 >= 0x90)) {
+					ok = false;
+					break;
+				}
+				const uint32_t cp =
+					((static_cast<uint32_t>(c & 0x07) << 18) |
+					 (static_cast<uint32_t>(b1 & 0x3F) << 12) |
+					 (static_cast<uint32_t>(pSrcData[i + 2] & 0x3F) << 6) |
+					 (pSrcData[i + 3] & 0x3F));
+				if (cp < 0x1F000 || cp > 0x1FAFF) {
+					ok = false;
+					break;
+				}
+				hasMB = true;
+				i += 4;
 			} else {
 				ok = false;
 				break;

@@ -306,6 +306,7 @@ void CaptionFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *p
 
 	ServiceInfo &Info = m_ServiceList[ServiceIndex];
 
+	const std::vector<CaptionESInfo> OldCaptionESList = Info.CaptionESList;
 	Info.CaptionESList.clear();
 
 	for (int ESIndex = 0; ESIndex < pPMTTable->GetESCount(); ESIndex++) {
@@ -350,9 +351,39 @@ void CaptionFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *p
 
 			Info.CaptionESList.push_back(CaptionInfo);
 
-			CaptionStream *pStream = new CaptionStream(IsProfileC);
-			m_PIDMapManager.MapTarget(CaptionInfo.PID, pStream);
+			if (m_PIDMapManager.GetMapTarget(CaptionInfo.PID) == nullptr) {
+				CaptionStream *pStream = new CaptionStream(IsProfileC);
+				m_PIDMapManager.MapTarget(CaptionInfo.PID, pStream);
+			}
 		}
+	}
+
+	// Sort by ComponentTag ascending so closed captions (0x30) precede superimpose (0x38)
+	for (size_t i = 1; i < Info.CaptionESList.size(); i++) {
+		const CaptionESInfo Key = Info.CaptionESList[i];
+		size_t j = i;
+		while (j > 0 && Key.ComponentTag < Info.CaptionESList[j - 1].ComponentTag) {
+			Info.CaptionESList[j] = Info.CaptionESList[j - 1];
+			--j;
+		}
+		Info.CaptionESList[j] = Key;
+	}
+
+	// Unmap old caption PIDs that are no longer referenced by any service
+	for (const auto &OldES : OldCaptionESList) {
+		bool StillUsed = false;
+		for (const auto &Svc : m_ServiceList) {
+			for (const auto &CurES : Svc.CaptionESList) {
+				if (CurES.PID == OldES.PID) {
+					StillUsed = true;
+					break;
+				}
+			}
+			if (StillUsed)
+				break;
+		}
+		if (!StillUsed)
+			m_PIDMapManager.UnmapTarget(OldES.PID);
 	}
 
 	SetTargetStream(m_TargetServiceID, m_TargetComponentTag);

@@ -962,8 +962,6 @@ bool CTuningSpaceList::SaveToFile(LPCTSTR pszFileName) const
 					|| !::WriteFile(hFile, MBCSBuffer.data(), Length, &Write, nullptr)
 					|| Write != static_cast<DWORD>(Length)) {
 				::CloseHandle(hFile);
-
-	return true;
 				return false;
 			}
 			fUnicode = false;

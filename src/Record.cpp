@@ -1250,7 +1250,7 @@ INT_PTR CRecordManager::CRecordSettingsDialog::DlgProc(HWND hDlg, UINT uMsg, WPA
 						const CAppMain::CreateDirectoryResult CreateDirResult =
 							GetAppClass().CreateDirectory(
 								hDlg, Dir.c_str(),
-								TEXT("録画ファイルの保存先フォルダ \"{}\" がありません。\n")
+								TEXT("La carpeta de destino de grabación \"{}\" no existe.\n")
 								TEXT("¿Desea crearla?"));
 						if (CreateDirResult == CAppMain::CreateDirectoryResult::Error) {
 							SetDlgItemFocus(hDlg, IDC_RECORD_FILENAME);

@@ -643,7 +643,7 @@ INT_PTR CProgramGuideOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARA
 
 			lvc.mask = LVCF_FMT | LVCF_WIDTH | LVCF_TEXT;
 			lvc.fmt = LVCFMT_LEFT;
-			lvc.cx = 80;
+			lvc.cx = 120;
 			lvc.pszText = const_cast<LPTSTR>(TEXT("Nombre"));
 			ListView_InsertColumn(hwndList, 0, &lvc);
 			lvc.fmt = LVCFMT_LEFT;

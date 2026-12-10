@@ -464,8 +464,11 @@ bool CaptionParser::ParseDRCSUnitData(const uint8_t *pData, uint32_t DataSize)
 
 void CaptionParser::OnCaption(const CharType *pText, const ARIBStringDecoder::FormatList *pFormatList)
 {
-	if (m_pHandler != nullptr)
-		m_pHandler->OnCaption(this, (m_DataGroupID & 0x0F) - 1, pText, pFormatList);
+	if (m_pHandler != nullptr) {
+		const uint8_t GroupLow = m_DataGroupID & 0x0F;
+		m_pHandler->OnCaption(
+			this, (GroupLow > 0) ? static_cast<uint8_t>(GroupLow - 1) : 0_u8, pText, pFormatList);
+	}
 }
 
 

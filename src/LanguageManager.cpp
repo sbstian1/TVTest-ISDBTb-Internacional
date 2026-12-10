@@ -545,7 +545,11 @@ namespace TVTest
 		std::shared_lock Lock(m_Lock);
 		if (hMenu == nullptr || m_TranslationMap.empty())
 			return;
+		TranslateMenuLocked(hMenu);
+	}
 
+	void CLanguageManager::TranslateMenuLocked(HMENU hMenu) const
+	{
 		const int count = ::GetMenuItemCount(hMenu);
 		for (int i = 0; i < count; i++) {
 			MENUITEMINFO mii = {};
@@ -578,7 +582,7 @@ namespace TVTest
 					}
 				}
 				if (mii.hSubMenu != nullptr) {
-					TranslateMenu(mii.hSubMenu);
+					TranslateMenuLocked(mii.hSubMenu);
 				}
 			}
 		}

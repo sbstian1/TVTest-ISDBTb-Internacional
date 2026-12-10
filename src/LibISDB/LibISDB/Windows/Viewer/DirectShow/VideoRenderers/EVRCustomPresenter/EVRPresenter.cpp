@@ -1089,7 +1089,11 @@ HRESULT EVRPresenter::Flush()
 {
 	m_Prerolled = false;
 
+	// Release m_ObjectLock while waiting on the scheduler thread to flush,
+	// because clearing scheduled samples calls OnSampleFree() which acquires m_ObjectLock.
+	m_ObjectLock.Unlock();
 	m_Scheduler.Flush();
+	m_ObjectLock.Lock();
 
 	m_FrameStep.Samples.Clear();
 

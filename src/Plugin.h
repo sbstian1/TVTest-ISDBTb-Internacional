@@ -24,6 +24,7 @@
 
 #include <vector>
 #include <memory>
+#include <atomic>
 #define TVTEST_PLUGIN_USE_NAMED_ENUM
 #include "TVTestPlugin.h"
 #include "AppEvent.h"
@@ -138,7 +139,7 @@ namespace TVTest
 
 		private:
 			StreamCallbackFunc m_Callback;
-			void *m_pClientData;
+			std::atomic<void *> m_pClientData;
 
 		// GrabberFilter::Grabber
 			bool ReceiveData(LibISDB::DataBuffer *pData) override;

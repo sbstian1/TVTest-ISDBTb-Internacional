@@ -868,7 +868,7 @@ void CCoreEngine::OnPMTUpdated(LibISDB::AnalyzerFilter *pAnalyzer, uint16_t Serv
 
 void CCoreEngine::OnSDTUpdated(LibISDB::AnalyzerFilter *pAnalyzer)
 {
-	ViewerEngine::OnEITUpdated(pAnalyzer);
+	ViewerEngine::OnSDTUpdated(pAnalyzer);
 	m_EventListenerList.CallEventListener(&CCoreEngine::EventListener::OnSDTUpdated, pAnalyzer);
 }
 

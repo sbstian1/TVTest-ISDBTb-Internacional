@@ -380,14 +380,24 @@ INT_PTR CAudioOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lPara
 
 			for (size_t i = 0; i < m_LanguagePriority.size(); i++) {
 				const AudioLanguageInfo &Info = m_LanguagePriority[i];
-				TCHAR szText[MAX_LANGUAGE_TEXT_LENGTH];
-				GetLanguageText(Info.Language, Info.fSub, szText, lengthof(szText));
-				if (DlgListBox_FindStringExact(hDlg, IDC_OPTIONS_AUDIOLANGUAGEPRIORITY, 0, szText) < 0) {
-					DlgListBox_AddString(hDlg, IDC_OPTIONS_AUDIOLANGUAGEPRIORITY, szText);
-					DWORD Param = Info.Language;
-					if (Info.fSub)
-						Param |= LANGUAGE_FLAG_SUB;
-					DlgListBox_SetItemData(hDlg, IDC_OPTIONS_AUDIOLANGUAGEPRIORITY, i, Param);
+				DWORD Param = Info.Language;
+				if (Info.fSub)
+					Param |= LANGUAGE_FLAG_SUB;
+				bool fExists = false;
+				const int Count = static_cast<int>(DlgListBox_GetCount(hDlg, IDC_OPTIONS_AUDIOLANGUAGEPRIORITY));
+				for (int j = 0; j < Count; j++) {
+					if (static_cast<DWORD>(DlgListBox_GetItemData(hDlg, IDC_OPTIONS_AUDIOLANGUAGEPRIORITY, j)) == Param) {
+						fExists = true;
+						break;
+					}
+				}
+				if (!fExists) {
+					TCHAR szText[MAX_LANGUAGE_TEXT_LENGTH];
+					GetLanguageText(Info.Language, Info.fSub, szText, lengthof(szText));
+					const int Index = static_cast<int>(
+						DlgListBox_AddString(hDlg, IDC_OPTIONS_AUDIOLANGUAGEPRIORITY, szText));
+					if (Index >= 0)
+						DlgListBox_SetItemData(hDlg, IDC_OPTIONS_AUDIOLANGUAGEPRIORITY, Index, Param);
 				}
 			}
 
@@ -447,16 +457,25 @@ INT_PTR CAudioOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lPara
 
 				if (Sel >= 0) {
 					const DWORD Param = static_cast<DWORD>(DlgComboBox_GetItemData(hDlg, IDC_OPTIONS_AUDIOLANGUAGELIST, Sel));
-					TCHAR szText[MAX_LANGUAGE_TEXT_LENGTH];
-					GetLanguageText(
-						Param & 0x00FFFFFFUL, (Param & LANGUAGE_FLAG_SUB) != 0,
-						szText, lengthof(szText));
-					int Index = static_cast<int>(DlgListBox_FindStringExact(hDlg, IDC_OPTIONS_AUDIOLANGUAGEPRIORITY, 0, szText));
-					if (Index < 0) {
-						Index = static_cast<int>(DlgListBox_AddString(hDlg, IDC_OPTIONS_AUDIOLANGUAGEPRIORITY, szText));
-						DlgListBox_SetItemData(hDlg, IDC_OPTIONS_AUDIOLANGUAGEPRIORITY, Index, Param);
+					int Index = -1;
+					const int Count = static_cast<int>(DlgListBox_GetCount(hDlg, IDC_OPTIONS_AUDIOLANGUAGEPRIORITY));
+					for (int j = 0; j < Count; j++) {
+						if (static_cast<DWORD>(DlgListBox_GetItemData(hDlg, IDC_OPTIONS_AUDIOLANGUAGEPRIORITY, j)) == Param) {
+							Index = j;
+							break;
+						}
 					}
-					DlgListBox_SetCurSel(hDlg, IDC_OPTIONS_AUDIOLANGUAGEPRIORITY, Index);
+					if (Index < 0) {
+						TCHAR szText[MAX_LANGUAGE_TEXT_LENGTH];
+						GetLanguageText(
+							Param & 0x00FFFFFFUL, (Param & LANGUAGE_FLAG_SUB) != 0,
+							szText, lengthof(szText));
+						Index = static_cast<int>(DlgListBox_AddString(hDlg, IDC_OPTIONS_AUDIOLANGUAGEPRIORITY, szText));
+						if (Index >= 0)
+							DlgListBox_SetItemData(hDlg, IDC_OPTIONS_AUDIOLANGUAGEPRIORITY, Index, Param);
+					}
+					if (Index >= 0)
+						DlgListBox_SetCurSel(hDlg, IDC_OPTIONS_AUDIOLANGUAGEPRIORITY, Index);
 					UpdateLanguagePriorityControls();
 				}
 			}
@@ -586,6 +605,8 @@ void CAudioOptions::GetLanguageText(DWORD Language, bool fSub, LPTSTR pszText, i
 	LibISDB::GetLanguageText_ja(Language, szLang, lengthof(szLang));
 	const auto &LangMgr = GetAppClass().LanguageManager;
 	StringCopy(pszText, LangMgr.Translate(szLang), MaxText);
+	if (Language == LibISDB::LANGUAGE_CODE_ESL)
+		::StrCatBuff(pszText, TEXT(" (esl)"), MaxText);
 	if (fSub)
 		::StrCatBuff(pszText, LangMgr.Translate(TEXT(" (Audio sec.)")), MaxText);
 }

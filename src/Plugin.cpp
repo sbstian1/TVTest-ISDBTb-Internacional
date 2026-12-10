@@ -824,17 +824,22 @@ void CPlugin::Free()
 	m_ProgramGuideEventFlags = 0;
 	m_pMessageCallback = nullptr;
 
-	m_GrabberLock.Lock();
-	if (!m_StreamGrabberList.empty()) {
-		LibISDB::GrabberFilter *pGrabberFilter =
-			App.CoreEngine.GetFilter<LibISDB::GrabberFilter>();
-		for (auto &e : m_StreamGrabberList) {
-			if (pGrabberFilter != nullptr)
-				pGrabberFilter->RemoveGrabber(e.get());
-		}
+	std::vector<std::unique_ptr<CStreamGrabber>> GrabbersToRemove;
+	{
+		BlockLock Lock(m_GrabberLock);
+		GrabbersToRemove = std::move(m_StreamGrabberList);
 		m_StreamGrabberList.clear();
 	}
-	m_GrabberLock.Unlock();
+	if (!GrabbersToRemove.empty()) {
+		LibISDB::GrabberFilter *pGrabberFilter =
+			App.CoreEngine.GetFilter<LibISDB::GrabberFilter>();
+		if (pGrabberFilter != nullptr) {
+			for (auto &e : GrabbersToRemove) {
+				pGrabberFilter->RemoveGrabber(e.get());
+			}
+		}
+		GrabbersToRemove.clear();
+	}
 
 	{
 		BlockLock RegisterLock(m_AudioCallbackRegisterLock);
@@ -894,6 +899,18 @@ void CPlugin::Free()
 		App.ControllerManager.DeleteController(e.c_str());
 	m_ControllerList.clear();
 
+	for (auto &Item : m_StatusItemList) {
+		if (Item->pItem != nullptr)
+			Item->pItem->DetachItem();
+	}
+	m_StatusItemList.clear();
+
+	for (auto &Item : m_PanelItemList) {
+		if (Item->pItem != nullptr)
+			Item->pItem->DetachItem();
+	}
+	m_PanelItemList.clear();
+
 	if (m_hLib != nullptr) {
 		const LPCTSTR pszFileName = ::PathFindFileName(m_FileName.c_str());
 
@@ -913,18 +930,6 @@ void CPlugin::Free()
 		m_hLib = nullptr;
 		App.AddLog(TEXT("{} liberado."), pszFileName);
 	}
-
-	for (auto &Item : m_StatusItemList) {
-		if (Item->pItem != nullptr)
-			Item->pItem->DetachItem();
-	}
-	m_StatusItemList.clear();
-
-	for (auto &Item : m_PanelItemList) {
-		if (Item->pItem != nullptr)
-			Item->pItem->DetachItem();
-	}
-	m_PanelItemList.clear();
 
 	m_FileName.clear();
 	m_PluginName.clear();
@@ -1600,32 +1605,40 @@ LRESULT CPlugin::OnCallback(PluginParam *pParam, MessageCode Message, LPARAM lPa
 			if (pGrabberFilter == nullptr)
 				return false;
 
-			BlockLock Lock(m_GrabberLock);
-
 			if ((pInfo->Flags & STREAM_CALLBACK_REMOVE) == 0) {
 				// コールバック登録
-				if (!m_StreamGrabberList.empty()) {
-					for (auto &Grabber : m_StreamGrabberList) {
-						if (Grabber->GetCallbackFunc() == pInfo->Callback) {
-							Grabber->SetClientData(pInfo->pClientData);
-							return TRUE;
+				CStreamGrabber *pNewGrabber = nullptr;
+				{
+					BlockLock Lock(m_GrabberLock);
+					if (!m_StreamGrabberList.empty()) {
+						for (auto &Grabber : m_StreamGrabberList) {
+							if (Grabber->GetCallbackFunc() == pInfo->Callback) {
+								Grabber->SetClientData(pInfo->pClientData);
+								return TRUE;
+							}
+						}
+					}
+					pNewGrabber = new CStreamGrabber(pInfo->Callback, pInfo->pClientData);
+					m_StreamGrabberList.emplace_back(pNewGrabber);
+				}
+				pGrabberFilter->AddGrabber(pNewGrabber);
+			} else {
+				// コールバック削除
+				std::unique_ptr<CStreamGrabber> RemovedGrabber;
+				{
+					BlockLock Lock(m_GrabberLock);
+					for (auto it = m_StreamGrabberList.begin(); it != m_StreamGrabberList.end(); ++it) {
+						if ((*it)->GetCallbackFunc() == pInfo->Callback) {
+							RemovedGrabber = std::move(*it);
+							m_StreamGrabberList.erase(it);
+							break;
 						}
 					}
 				}
-				CStreamGrabber *pGrabber = new CStreamGrabber(pInfo->Callback, pInfo->pClientData);
-				m_StreamGrabberList.emplace_back(pGrabber);
-				pGrabberFilter->AddGrabber(pGrabber);
-			} else {
-				// コールバック削除
-				for (auto it = m_StreamGrabberList.begin(); it != m_StreamGrabberList.end(); ++it) {
-					CStreamGrabber *pGrabber = it->get();
-					if (pGrabber->GetCallbackFunc() == pInfo->Callback) {
-						pGrabberFilter->RemoveGrabber(pGrabber);
-						m_StreamGrabberList.erase(it);
-						return TRUE;
-					}
-				}
-				return FALSE;
+				if (!RemovedGrabber)
+					return FALSE;
+				pGrabberFilter->RemoveGrabber(RemovedGrabber.get());
+				return TRUE;
 			}
 		}
 		return TRUE;
@@ -4359,7 +4372,7 @@ CPlugin::CStreamGrabber::CStreamGrabber(StreamCallbackFunc Callback, void *pClie
 
 void CPlugin::CStreamGrabber::SetClientData(void *pClientData)
 {
-	m_pClientData = pClientData;
+	m_pClientData.store(pClientData, std::memory_order_release);
 }
 
 
@@ -4367,7 +4380,7 @@ bool CPlugin::CStreamGrabber::ReceiveData(LibISDB::DataBuffer *pData)
 {
 	if (pData->GetSize() != LibISDB::TS_PACKET_SIZE)
 		return true;
-	return m_Callback(pData->GetData(), m_pClientData) != FALSE;
+	return m_Callback(pData->GetData(), m_pClientData.load(std::memory_order_acquire)) != FALSE;
 }
 
 

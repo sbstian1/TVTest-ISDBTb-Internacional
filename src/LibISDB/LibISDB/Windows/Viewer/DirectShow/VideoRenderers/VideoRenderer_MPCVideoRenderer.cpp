@@ -208,6 +208,16 @@ LRESULT CALLBACK VideoRenderer_MPCVideoRenderer::VideoWndProc(HWND hwnd, UINT uM
 		}
 		return 0;
 
+	case WM_MOUSEACTIVATE:
+		{
+			VideoRenderer_MPCVideoRenderer *pThis = GetThis(hwnd);
+
+			if (pThis != nullptr && pThis->m_hwndMessageDrain != nullptr) {
+				return ::SendMessage(pThis->m_hwndMessageDrain, uMsg, wParam, lParam);
+			}
+		}
+		break;
+
 	case WM_CHAR:
 	case WM_DEADCHAR:
 	case WM_KEYDOWN:
@@ -216,7 +226,6 @@ LRESULT CALLBACK VideoRenderer_MPCVideoRenderer::VideoWndProc(HWND hwnd, UINT uM
 	case WM_SYSDEADCHAR:
 	case WM_SYSKEYDOWN:
 	case WM_SYSKEYUP:
-	case WM_MOUSEACTIVATE:
 	case WM_NCLBUTTONDBLCLK:
 	case WM_NCLBUTTONDOWN:
 	case WM_NCLBUTTONUP:

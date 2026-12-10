@@ -724,10 +724,10 @@ LPCTSTR CEpgGenre::GetText(int Level1, int Level2) const
 			}
 		},
 		{ // 0xD
-			TEXT("Sorteo / Televendas"),
+			TEXT("Sorteo / Televentas"),
 			{
 				TEXT("Sorteo"),
-				TEXT("Televendas"),
+				TEXT("Televentas"),
 				TEXT("Premiación"),
 				nullptr,
 				nullptr, nullptr, nullptr, nullptr,

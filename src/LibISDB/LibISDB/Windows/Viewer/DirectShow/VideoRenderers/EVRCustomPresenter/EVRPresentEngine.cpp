@@ -625,21 +625,40 @@ void EVRPresentEngine::InitPresentParameters(
 
 HRESULT EVRPresentEngine::PresentSwapChain(IDirect3DSwapChain9 *pSwapChain, IDirect3DSurface9 *pSurface)
 {
-	if (m_hwnd == nullptr) {
+	HWND hwnd;
+	RECT rcDest;
+	{
+		BlockLock Lock(m_ObjectLock);
+		hwnd = m_hwnd;
+		rcDest = m_rcDestRect;
+	}
+
+	if (hwnd == nullptr) {
 		return MF_E_INVALIDREQUEST;
 	}
 
-	return pSwapChain->Present(nullptr, &m_rcDestRect, m_hwnd, nullptr, 0);
+	return pSwapChain->Present(nullptr, &rcDest, hwnd, nullptr, 0);
 }
 
 
 void EVRPresentEngine::PaintFrameWithGDI()
 {
-	HDC hdc = ::GetDC(m_hwnd);
+	HWND hwnd;
+	RECT rcDest;
+	{
+		BlockLock Lock(m_ObjectLock);
+		hwnd = m_hwnd;
+		rcDest = m_rcDestRect;
+	}
+
+	if (hwnd == nullptr)
+		return;
+
+	HDC hdc = ::GetDC(hwnd);
 
 	if (hdc != nullptr) {
-		::FillRect(hdc, &m_rcDestRect, static_cast<HBRUSH>(::GetStockObject(BLACK_BRUSH)));
-		::ReleaseDC(m_hwnd, hdc);
+		::FillRect(hdc, &rcDest, static_cast<HBRUSH>(::GetStockObject(BLACK_BRUSH)));
+		::ReleaseDC(hwnd, hdc);
 	}
 }
 

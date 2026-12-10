@@ -447,10 +447,12 @@ bool AACDecoder_FDK::DecodeStream(const uint8_t *pData, size_t *pDataSize, Retur
 		}
 	}
 
+	const size_t OrigDataSize = *pDataSize;
+
 	// First, if there is input data to feed and decoder can accept it, feed it
-	if (pData != nullptr && *pDataSize > 0) {
+	if (pData != nullptr && OrigDataSize > 0) {
 		UCHAR *p = const_cast<UCHAR *>(pData);
-		UINT Avail = static_cast<UINT>(*pDataSize);
+		UINT Avail = static_cast<UINT>(OrigDataSize);
 		const UINT InSize = Avail;
 
 		AAC_DECODER_ERROR FillErr = ::aacDecoder_Fill(m_hDecoder, &p, &InSize, &Avail);
@@ -465,6 +467,9 @@ bool AACDecoder_FDK::DecodeStream(const uint8_t *pData, size_t *pDataSize, Retur
 		*pDataSize = 0;
 	}
 
+	bool Restarted = false;
+	bool BufferCleared = false;
+
 	// Now try to decode a frame from the internal bitstream buffer (bounded retries on sync/parse skip)
 	for (int Retry = 0; Retry < 32; ++Retry) {
 		UINT FreeBytesBefore = 0;
@@ -477,12 +482,28 @@ bool AACDecoder_FDK::DecodeStream(const uint8_t *pData, size_t *pDataSize, Retur
 			0);
 
 		if (Err == AAC_DEC_NOT_ENOUGH_BITS) {
+			// Guard against jammed full internal buffer with unparseable data
+			if (pData != nullptr && OrigDataSize > 0 && *pDataSize == 0
+					&& FreeBytesBefore == 0 && !BufferCleared) {
+				BufferCleared = true;
+				m_DecodeError = true;
+				::aacDecoder_SetParam(m_hDecoder, AAC_TPDEC_CLEAR_BUFFER, 1);
+				UCHAR *p = const_cast<UCHAR *>(pData);
+				UINT Avail = static_cast<UINT>(OrigDataSize);
+				const UINT InSize = Avail;
+				::aacDecoder_Fill(m_hDecoder, &p, &InSize, &Avail);
+				*pDataSize = InSize - Avail;
+				continue;
+			}
 			// Needs more data to form an audio frame; return with SampleCount = 0
 			Info->SampleCount = 0;
 			return true;
 		}
 
-		if (Err == AAC_DEC_OK) {
+		if (Err == AAC_DEC_OK
+				|| Err == AAC_DEC_ANC_DATA_ERROR
+				|| Err == AAC_DEC_TOO_SMALL_ANC_BUFFER
+				|| Err == AAC_DEC_TOO_MANY_ANC_ELEMENTS) {
 			const ::CStreamInfo *pStreamInfo = ::aacDecoder_GetStreamInfo(m_hDecoder);
 			if (pStreamInfo == nullptr || pStreamInfo->sampleRate <= 0 || pStreamInfo->frameSize <= 0 || pStreamInfo->numChannels <= 0) {
 				continue;
@@ -576,7 +597,7 @@ bool AACDecoder_FDK::DecodeStream(const uint8_t *pData, size_t *pDataSize, Retur
 			m_AudioInfo.Frequency = pStreamInfo->sampleRate;
 			m_AudioInfo.ChannelCount = static_cast<uint8_t>(OutChannels);
 			m_AudioInfo.OriginalChannelCount = static_cast<uint8_t>(OrigChannels);
-			m_AudioInfo.DualMono = (OutChannels == 2) && (pStreamInfo->channelConfig == 0);
+			m_AudioInfo.DualMono = (OrigChannels == 2) && (pStreamInfo->channelConfig == 0);
 
 			Info->pData = pOutPCM;
 			Info->SampleCount = pStreamInfo->frameSize;
@@ -592,11 +613,42 @@ bool AACDecoder_FDK::DecodeStream(const uint8_t *pData, size_t *pDataSize, Retur
 		UINT FreeBytesAfter = 0;
 		::aacDecoder_GetFreeBytes(m_hDecoder, &FreeBytesAfter);
 
+		if (Err == AAC_DEC_NEED_TO_RESTART) {
+			LIBISDB_TRACE(LIBISDB_STR("AACDecoder_FDK::DecodeStream AAC_DEC_NEED_TO_RESTART -> reopening decoder\n"));
+			m_DecodeError = true;
+			if (!OpenDecoder()) {
+				Info->SampleCount = 0;
+				return false;
+			}
+			if (!Restarted && pData != nullptr && OrigDataSize > 0) {
+				Restarted = true;
+				UCHAR *p = const_cast<UCHAR *>(pData);
+				UINT Avail = static_cast<UINT>(OrigDataSize);
+				const UINT InSize = Avail;
+				::aacDecoder_Fill(m_hDecoder, &p, &InSize, &Avail);
+				*pDataSize = InSize - Avail;
+				continue;
+			}
+			Info->SampleCount = 0;
+			return true;
+		}
+
 		if (Err == AAC_DEC_TRANSPORT_SYNC_ERROR || IS_DECODE_ERROR(Err)) {
 			++m_SyncErrorCount;
 			m_DecodeError = true;
 			// Only retry if the internal bitstream buffer actually advanced
 			if (FreeBytesAfter > FreeBytesBefore) {
+				continue;
+			}
+			if (pData != nullptr && OrigDataSize > 0 && *pDataSize == 0
+					&& FreeBytesAfter == 0 && !BufferCleared) {
+				BufferCleared = true;
+				::aacDecoder_SetParam(m_hDecoder, AAC_TPDEC_CLEAR_BUFFER, 1);
+				UCHAR *p = const_cast<UCHAR *>(pData);
+				UINT Avail = static_cast<UINT>(OrigDataSize);
+				const UINT InSize = Avail;
+				::aacDecoder_Fill(m_hDecoder, &p, &InSize, &Avail);
+				*pDataSize = InSize - Avail;
 				continue;
 			}
 			Info->SampleCount = 0;

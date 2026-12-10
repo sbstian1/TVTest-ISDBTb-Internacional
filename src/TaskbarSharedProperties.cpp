@@ -188,8 +188,9 @@ void CTaskbarSharedProperties::ReadRecentChannelList(
 	const SharedInfoHeader *pHeader, CRecentChannelList *pList) const
 {
 	const RecentChannelInfo *pChannelList = reinterpret_cast<const RecentChannelInfo*>(pHeader + 1);
+	const DWORD Count = std::min(pHeader->RecentChannelCount, MAX_RECENT_CHANNELS);
 
-	for (DWORD i = 0; i < pHeader->RecentChannelCount; i++) {
+	for (DWORD i = 0; i < Count; i++) {
 		const RecentChannelInfo *pChannelInfo = pChannelList + i;
 		CTunerChannelInfo ChannelInfo;
 

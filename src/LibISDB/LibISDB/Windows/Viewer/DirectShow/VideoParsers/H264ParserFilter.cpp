@@ -217,14 +217,23 @@ STDMETHODIMP H264ParserFilter::Stop()
 	if (m_pInput != nullptr)
 		m_pInput->Inactive();
 
-	if (m_OutputQueue) {
-		m_OutputQueue->BeginFlush();
-		m_OutputQueue->EndFlush();
+	std::shared_ptr<::COutputQueue> OutputQueue;
+	{
+		CAutoLock QueueLock(&m_OutputQueueLock);
+		OutputQueue = m_OutputQueue;
+	}
+	if (OutputQueue) {
+		OutputQueue->BeginFlush();
+		OutputQueue->EndFlush();
 	}
 
 	CAutoLock lck2(&m_csReceive);
 
-	m_OutputQueue.reset();
+	{
+		CAutoLock QueueLock(&m_OutputQueueLock);
+		m_OutputQueue.reset();
+	}
+	OutputQueue.reset();
 
 	if (m_pOutput != nullptr)
 		m_pOutput->Inactive();
@@ -246,13 +255,16 @@ HRESULT H264ParserFilter::StartStreaming()
 	Reset();
 	m_VideoInfo.Reset();
 
-	if (m_pOutput != nullptr && m_pOutput->IsConnected() && !m_OutputQueue) {
-		HRESULT hr = S_OK;
-		m_OutputQueue = std::make_unique<::COutputQueue>(
-			m_pOutput->GetConnected(), &hr, FALSE, TRUE, 1, FALSE, NUM_SAMPLE_BUFFERS,
-			THREAD_PRIORITY_ABOVE_NORMAL);
-		if (FAILED(hr))
-			m_OutputQueue.reset();
+	if (m_pOutput != nullptr && m_pOutput->IsConnected()) {
+		CAutoLock QueueLock(&m_OutputQueueLock);
+		if (!m_OutputQueue) {
+			HRESULT hr = S_OK;
+			auto Queue = std::make_shared<::COutputQueue>(
+				m_pOutput->GetConnected(), &hr, FALSE, TRUE, 1, FALSE, NUM_SAMPLE_BUFFERS,
+				THREAD_PRIORITY_ABOVE_NORMAL);
+			if (SUCCEEDED(hr))
+				m_OutputQueue = std::move(Queue);
+		}
 	}
 
 	return S_OK;
@@ -268,8 +280,13 @@ HRESULT H264ParserFilter::StopStreaming()
 HRESULT H264ParserFilter::BeginFlush()
 {
 	HRESULT hr = S_OK;
-	if (m_OutputQueue)
-		m_OutputQueue->BeginFlush();
+	std::shared_ptr<::COutputQueue> OutputQueue;
+	{
+		CAutoLock QueueLock(&m_OutputQueueLock);
+		OutputQueue = m_OutputQueue;
+	}
+	if (OutputQueue)
+		OutputQueue->BeginFlush();
 	else
 		hr = CTransformFilter::BeginFlush();
 
@@ -284,8 +301,13 @@ HRESULT H264ParserFilter::BeginFlush()
 
 HRESULT H264ParserFilter::EndFlush()
 {
-	if (m_OutputQueue) {
-		m_OutputQueue->EndFlush();
+	std::shared_ptr<::COutputQueue> OutputQueue;
+	{
+		CAutoLock QueueLock(&m_OutputQueueLock);
+		OutputQueue = m_OutputQueue;
+	}
+	if (OutputQueue) {
+		OutputQueue->EndFlush();
 		return S_OK;
 	}
 
@@ -295,8 +317,13 @@ HRESULT H264ParserFilter::EndFlush()
 
 HRESULT H264ParserFilter::EndOfStream()
 {
-	if (m_OutputQueue) {
-		m_OutputQueue->EOS();
+	std::shared_ptr<::COutputQueue> OutputQueue;
+	{
+		CAutoLock QueueLock(&m_OutputQueueLock);
+		OutputQueue = m_OutputQueue;
+	}
+	if (OutputQueue) {
+		OutputQueue->EOS();
 		return S_OK;
 	}
 
@@ -306,8 +333,13 @@ HRESULT H264ParserFilter::EndOfStream()
 
 HRESULT H264ParserFilter::NewSegment(REFERENCE_TIME tStart, REFERENCE_TIME tStop, double dRate)
 {
-	if (m_OutputQueue) {
-		m_OutputQueue->NewSegment(tStart, tStop, dRate);
+	std::shared_ptr<::COutputQueue> OutputQueue;
+	{
+		CAutoLock QueueLock(&m_OutputQueueLock);
+		OutputQueue = m_OutputQueue;
+	}
+	if (OutputQueue) {
+		OutputQueue->NewSegment(tStart, tStop, dRate);
 		return S_OK;
 	}
 
@@ -317,9 +349,14 @@ HRESULT H264ParserFilter::NewSegment(REFERENCE_TIME tStart, REFERENCE_TIME tStop
 
 HRESULT H264ParserFilter::DeliverSample(IMediaSample *pSample)
 {
-	if (m_OutputQueue) {
+	std::shared_ptr<::COutputQueue> OutputQueue;
+	{
+		CAutoLock QueueLock(&m_OutputQueueLock);
+		OutputQueue = m_OutputQueue;
+	}
+	if (OutputQueue) {
 		pSample->AddRef();
-		return m_OutputQueue->Receive(pSample);
+		return OutputQueue->Receive(pSample);
 	}
 
 	return m_pOutput->Deliver(pSample);
@@ -462,8 +499,16 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 
 	if (SUCCEEDED(hr)) {
 		if (!bDeliveredQueue && pOut->GetActualDataLength() > 0) {
-			if (m_ChangeSize)
-				AttachMediaType(pOut, m_VideoInfo.OriginalWidth, m_VideoInfo.OriginalHeight);
+			if (m_ChangeSize) {
+				int Width = 0, Height = 0;
+				{
+					CAutoLock Lock(&m_ParserLock);
+					Width = m_VideoInfo.OriginalWidth;
+					Height = m_VideoInfo.OriginalHeight;
+				}
+				if (Width > 0 && Height > 0)
+					AttachMediaType(pOut, Width, Height);
+			}
 			hr = S_OK;
 		} else {
 			hr = S_FALSE;

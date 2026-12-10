@@ -149,14 +149,26 @@ INT_PTR CChannelPropDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM 
 				int SubChannel = 0;
 				if (szControlKey[0] != _T('\0')) {
 					LPTSTR pEnd = nullptr;
-					ControlKey = std::_tcstol(szControlKey, &pEnd, 10);
-					if (pEnd != nullptr && *pEnd == _T('.'))
-						SubChannel = std::_tcstol(pEnd + 1, nullptr, 10);
+					const long ParsedMajor = std::_tcstol(szControlKey, &pEnd, 10);
+					if (ParsedMajor < 0 || ParsedMajor > 9999) {
+						::MessageBox(hDlg, TEXT("Número de canal inválido."), TEXT("Aviso"), MB_OK | MB_ICONINFORMATION);
+						SetDlgItemFocus(hDlg, IDC_CHANNELPROP_CONTROLKEY);
+						return TRUE;
+					}
+					ControlKey = static_cast<int>(ParsedMajor);
+					if (pEnd != nullptr && *pEnd == _T('.')) {
+						const long ParsedMinor = std::_tcstol(pEnd + 1, nullptr, 10);
+						if (ParsedMinor < 0 || ParsedMinor > 999) {
+							::MessageBox(hDlg, TEXT("Número de subcanal inválido."), TEXT("Aviso"), MB_OK | MB_ICONINFORMATION);
+							SetDlgItemFocus(hDlg, IDC_CHANNELPROP_CONTROLKEY);
+							return TRUE;
+						}
+						SubChannel = (ControlKey > 0) ? static_cast<int>(ParsedMinor) : 0;
+					}
 				}
 				if (ControlKey != m_pChannelInfo->GetChannelNo() || SubChannel != m_pChannelInfo->GetSubChannelNo()) {
-					m_pChannelInfo->SetChannelNo(ControlKey);
-					m_pChannelInfo->SetSubChannelNo(SubChannel);
-					fModified = true;
+					if (m_pChannelInfo->SetChannelNo(ControlKey) | m_pChannelInfo->SetSubChannelNo(SubChannel))
+						fModified = true;
 				}
 				if (!fModified)
 					wParam = IDCANCEL;
@@ -404,7 +416,7 @@ bool CChannelScan::AutoUpdateChannelList(CTuningSpaceList *pTuningSpaceList, std
 							if (pMessageList != nullptr) {
 								StringFormat(
 									&Message,
-									TEXT("新しいサービス {} \"{}\" (NID {} TSID {:#04x}) を追加しました。"),
+									TEXT("Se agregó el nuevo servicio {} \"{}\" (NID {} TSID {:#04x})."),
 									ChannelInfo.GetServiceID(),
 									ChannelInfo.GetName(),
 									ChannelInfo.GetNetworkID(),
@@ -422,7 +434,7 @@ bool CChannelScan::AutoUpdateChannelList(CTuningSpaceList *pTuningSpaceList, std
 				if (!fInserted && pMessageList != nullptr) {
 					StringFormat(
 						&Message,
-						TEXT("新しいサービス {} \"{}\" (NID {} TSID {:#04x}) が検出されましたが、当該 TS が見付かりません。"),
+						TEXT("Se detectó el nuevo servicio {} \"{}\" (NID {} TSID {:#04x}), pero no se encontró el TS correspondiente."),
 						ServiceInfo.ServiceID,
 						ServiceInfo.ServiceName,
 						TsInfo.OriginalNetworkID,
@@ -480,7 +492,7 @@ bool CChannelScan::AutoUpdateChannelList(CTuningSpaceList *pTuningSpaceList, std
 										if (pMessageList != nullptr) {
 											StringFormat(
 												&Message,
-												TEXT("サービス {} \"{}\" が TS {:#04x} から {:#04x} に移動しました。"),
+												TEXT("El servicio {} \"{}\" se movió del TS {:#04x} al TS {:#04x}."),
 												ChannelInfo.GetServiceID(),
 												ChannelInfo.GetName(),
 												pChannelInfo->GetTransportStreamID(),
@@ -494,7 +506,7 @@ bool CChannelScan::AutoUpdateChannelList(CTuningSpaceList *pTuningSpaceList, std
 										if (pMessageList != nullptr) {
 											StringFormat(
 												&Message,
-												TEXT("サービス {} \"{}\" の TS {:#04x} から {:#04x} への移動を検出しましたが、移動先 TS が見付かりません。"),
+												TEXT("Se detectó el traslado del servicio {} \"{}\" del TS {:#04x} al TS {:#04x}, pero no se encontró el TS destino."),
 												ServiceInfo.ServiceID,
 												pChannelInfo->GetName(),
 												pChannelInfo->GetTransportStreamID(),
@@ -518,7 +530,7 @@ bool CChannelScan::AutoUpdateChannelList(CTuningSpaceList *pTuningSpaceList, std
 					if (!fServiceMoved && pMessageList != nullptr) {
 						StringFormat(
 							&Message,
-							TEXT("サービス {} \"{}\" は削除されました。"),
+							TEXT("El servicio {} \"{}\" fue eliminado."),
 							pChannelInfo->GetServiceID(),
 							pChannelInfo->GetName());
 						pMessageList->push_back(Message);
@@ -1748,29 +1760,55 @@ void CChannelScan::Scan()
 					}
 
 					int RemoteControlKeyID = pAnalyzer->GetRemoteControlKeyID();
+					const bool fIsSatellite = App.NetworkDefinition.IsSatelliteNetworkID(NetworkID);
 
-					// ISDB-Tb Internacional: si no viene RemoteControlKeyID, deducir el canal mayor desde BonDriver
-					// antes de recurrir a reglas satelitales de NetworkDefinition (evita que SID < 1000 fabrique canales 1.2 / 501.6)
-					int MajorChannel = RemoteControlKeyID;
-					if (MajorChannel == 0 && m_ScanChannel >= 0 && m_ScanChannel < static_cast<int>(m_BonDriverChannelList.size())) {
-						const String &BonChName = m_BonDriverChannelList[m_ScanChannel];
-						// Buscar primer número de canal en el nombre del transpondedor/canal BonDriver (ej: "CH 07", "7", "Canal 24", etc.)
+					auto ExtractBonChannelNo = [](const String &BonChName) -> int {
+						// Prefer explicit channel markers ("CH", "Canal", "UHF", "VHF") over frequency/1Seg digits
+						static const LPCTSTR Prefixes[] = { TEXT("CH"), TEXT("CANAL"), TEXT("UHF"), TEXT("VHF") };
+						for (LPCTSTR Prefix : Prefixes) {
+							LPCTSTR pFound = ::StrStrI(BonChName.c_str(), Prefix);
+							if (pFound != nullptr) {
+								pFound += ::lstrlen(Prefix);
+								while (*pFound == _T(' ') || *pFound == _T(':') || *pFound == _T('-') || *pFound == _T('_'))
+									pFound++;
+								if (*pFound >= _T('0') && *pFound <= _T('9')) {
+									int val = 0;
+									while (*pFound >= _T('0') && *pFound <= _T('9')) {
+										val = val * 10 + (*pFound - _T('0'));
+										pFound++;
+									}
+									if (val > 0 && val <= 99)
+										return val;
+								}
+							}
+						}
+						// Fallback: standalone 1..99 number (skip decimals like 533.14MHz and "1Seg")
 						for (size_t c = 0; c < BonChName.length(); c++) {
 							if (BonChName[c] >= L'0' && BonChName[c] <= L'9') {
+								const bool PrecededByDot = (c > 0 && BonChName[c - 1] == L'.');
 								int val = 0;
 								while (c < BonChName.length() && BonChName[c] >= L'0' && BonChName[c] <= L'9') {
 									val = val * 10 + (BonChName[c] - L'0');
 									c++;
 								}
-								if (val > 0 && val <= 99) {
-									MajorChannel = val;
-									break;
-								}
+								const bool FollowedByUnit =
+									(c < BonChName.length() && (BonChName[c] == L'.' || BonChName[c] == L'M' || BonChName[c] == L'm'
+										|| BonChName[c] == L'k' || BonChName[c] == L'K' || BonChName[c] == L'S' || BonChName[c] == L's'));
+								if (!PrecededByDot && !FollowedByUnit && val > 0 && val <= 99)
+									return val;
 							}
 						}
-					}
-					if (MajorChannel == 0 && App.NetworkDefinition.IsSatelliteNetworkID(NetworkID)) {
+						return 0;
+					};
+
+					// Check satellite NetworkDefinition before terrestrial BonDriver fallback
+					int MajorChannel = RemoteControlKeyID;
+					if (MajorChannel == 0 && fIsSatellite) {
 						MajorChannel = App.NetworkDefinition.GetRemoteControlKeyID(NetworkID, ServiceID);
+					}
+					if (MajorChannel == 0 && !fIsSatellite
+							&& m_ScanChannel >= 0 && m_ScanChannel < static_cast<int>(m_BonDriverChannelList.size())) {
+						MajorChannel = ExtractBonChannelNo(m_BonDriverChannelList[m_ScanChannel]);
 					}
 
 					String Name = ServiceInfo.ServiceName;
@@ -1788,7 +1826,7 @@ void CChannelScan::Scan()
 					int MinorChannel = 0;
 
 					// Asignar numeración virtual ISDB-Tb (ej: "7.1", "7.2", "7.31") usando ServiceID (ABNT NBR 15603-2)
-					if (MajorChannel > 0) {
+					if (MajorChannel > 0 && !fIsSatellite) {
 						if (bIs1Seg) {
 							OneSegCount++;
 							MinorChannel = (ServiceID != 0) ? (31 + (ServiceID & 0x07)) : (30 + OneSegCount);
@@ -1812,9 +1850,9 @@ void CChannelScan::Scan()
 								break;
 							MinorChannel++;
 						}
-						if (RemoteControlKeyID == 0) {
-							RemoteControlKeyID = MajorChannel;
-						}
+					}
+					if (RemoteControlKeyID == 0 && MajorChannel > 0) {
+						RemoteControlKeyID = MajorChannel;
 					}
 
 					CChannelInfo *pChInfo =
@@ -1859,18 +1897,46 @@ void CChannelScan::Scan()
 				}
 			} else {
 				int RemoteControlKeyID = pAnalyzer->GetRemoteControlKeyID();
-				if (RemoteControlKeyID == 0 && m_ScanChannel >= 0 && m_ScanChannel < static_cast<int>(m_BonDriverChannelList.size())) {
+				const bool fIsSatellite = App.NetworkDefinition.IsSatelliteNetworkID(NetworkID);
+				if (RemoteControlKeyID == 0 && !fIsSatellite
+						&& m_ScanChannel >= 0 && m_ScanChannel < static_cast<int>(m_BonDriverChannelList.size())) {
 					const String &BonChName = m_BonDriverChannelList[m_ScanChannel];
-					for (size_t c = 0; c < BonChName.length(); c++) {
-						if (BonChName[c] >= L'0' && BonChName[c] <= L'9') {
-							int val = 0;
-							while (c < BonChName.length() && BonChName[c] >= L'0' && BonChName[c] <= L'9') {
-								val = val * 10 + (BonChName[c] - L'0');
-								c++;
+					static const LPCTSTR Prefixes[] = { TEXT("CH"), TEXT("CANAL"), TEXT("UHF"), TEXT("VHF") };
+					for (LPCTSTR Prefix : Prefixes) {
+						LPCTSTR pFound = ::StrStrI(BonChName.c_str(), Prefix);
+						if (pFound != nullptr) {
+							pFound += ::lstrlen(Prefix);
+							while (*pFound == _T(' ') || *pFound == _T(':') || *pFound == _T('-') || *pFound == _T('_'))
+								pFound++;
+							if (*pFound >= _T('0') && *pFound <= _T('9')) {
+								int val = 0;
+								while (*pFound >= _T('0') && *pFound <= _T('9')) {
+									val = val * 10 + (*pFound - _T('0'));
+									pFound++;
+								}
+								if (val > 0 && val <= 99) {
+									RemoteControlKeyID = val;
+									break;
+								}
 							}
-							if (val > 0 && val <= 99) {
-								RemoteControlKeyID = val;
-								break;
+						}
+					}
+					if (RemoteControlKeyID == 0) {
+						for (size_t c = 0; c < BonChName.length(); c++) {
+							if (BonChName[c] >= L'0' && BonChName[c] <= L'9') {
+								const bool PrecededByDot = (c > 0 && BonChName[c - 1] == L'.');
+								int val = 0;
+								while (c < BonChName.length() && BonChName[c] >= L'0' && BonChName[c] <= L'9') {
+									val = val * 10 + (BonChName[c] - L'0');
+									c++;
+								}
+								const bool FollowedByUnit =
+									(c < BonChName.length() && (BonChName[c] == L'.' || BonChName[c] == L'M' || BonChName[c] == L'm'
+										|| BonChName[c] == L'k' || BonChName[c] == L'K' || BonChName[c] == L'S' || BonChName[c] == L's'));
+								if (!PrecededByDot && !FollowedByUnit && val > 0 && val <= 99) {
+									RemoteControlKeyID = val;
+									break;
+								}
 							}
 						}
 					}

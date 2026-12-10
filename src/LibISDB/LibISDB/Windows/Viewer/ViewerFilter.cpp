@@ -334,6 +334,8 @@ void ViewerFilter::SetActiveAudioPID(uint16_t PID, bool ServiceChanged)
 		*/
 		if (m_SourceFilter)
 			m_SourceFilter->MapAudioPID(PID, m_MapAudioPID);
+		if (m_AudioDecoder)
+			m_AudioDecoder->Reset();
 	} else {
 		if (m_MPEG2DemuxerAudioMap) {
 			// 現在のPIDをアンマップ
@@ -1671,6 +1673,10 @@ COMPointer<DirectShow::AudioDecoderFilter> ViewerFilter::GetAudioDecoderFilter()
 
 bool ViewerFilter::SetAudioStreamType(uint8_t StreamType)
 {
+	TryBlockLock Lock(m_FilterLock);
+	if (!Lock.TryLock(LOCK_TIMEOUT))
+		return false;
+
 	m_AudioStreamType = StreamType;
 
 	if (m_AudioDecoder) {

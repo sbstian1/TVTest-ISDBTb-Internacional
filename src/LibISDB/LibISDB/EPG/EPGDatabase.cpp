@@ -931,18 +931,22 @@ bool EPGDatabase::UpdateTOT(const TOTTable *pTOTTable)
 		return false;
 
 	// Verify TOT LocalTimeOffsetDescriptor (ABNT NBR 15603-2) against real UTC clock
-	// before applying, so misconfigured encoders (e.g. leftover +09:00) cannot shift EPG times.
+	// across all region entries (e.g. Brazil's 4 time zones) before applying.
+	DateTime NowUTC;
+	const bool HasNowUTC = NowUTC.NowUTC();
 	int OffsetMinutes = 0;
-	if (pTOTTable->GetFirstLocalTimeOffset(&OffsetMinutes)) {
-		DateTime CandidateUTC = Time;
-		DateTime NowUTC;
-		if (CandidateUTC.OffsetSeconds(-static_cast<long>(OffsetMinutes) * 60L) && NowUTC.NowUTC()) {
-			const long long Diff = static_cast<long long>(CandidateUTC.GetLinearSeconds())
-				- static_cast<long long>(NowUTC.GetLinearSeconds());
-			if (Diff >= -15 * 60 && Diff <= 15 * 60) {
-				SetEPGTimeOffsetMinutes(OffsetMinutes);
-			}
-		}
+	if (HasNowUTC && pTOTTable->GetMatchingLocalTimeOffset(NowUTC, 15 * 60, &OffsetMinutes)) {
+		SetEPGTimeOffsetMinutes(OffsetMinutes);
+	}
+
+	// Guard against CRC-less TDT RF bit-flip producing a far-future timestamp that would
+	// poison UpdatedTime and block subsequent real EPG updates.
+	const DescriptorBlock *pTOTDesc = pTOTTable->GetTOTDescriptorBlock();
+	if (HasNowUTC && (pTOTDesc == nullptr || pTOTDesc->GetDescriptorCount() == 0)) {
+		const long long FutureDiff = static_cast<long long>(Time.GetLinearSeconds())
+			- static_cast<long long>(NowUTC.GetLinearSeconds());
+		if (FutureDiff > 366LL * 24 * 60 * 60)
+			return false;
 	}
 
 	BlockLock Lock(m_Lock);
@@ -977,6 +981,7 @@ void EPGDatabase::ResetTOTTime()
 
 	m_CurTOTTime.Reset();
 	m_CurTOTSeconds = 0;
+	SetEPGTimeOffsetMinutes(EPG_TIME_OFFSET_AUTO);
 }
 
 

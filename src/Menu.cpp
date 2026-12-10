@@ -737,9 +737,12 @@ bool CChannelMenu::Create(
 
 		if (i == CurChannel)
 			DrawUtil::SelectObject(hdc, m_FontCurrent);
-		StringFormat(
-			szText, TEXT("{}: {}"),
-			(pChInfo->FormatChannelNo(szNo, lengthof(szNo)), szNo), pChInfo->GetName());
+		if (pChInfo->GetChannelNo() > 0) {
+			pChInfo->FormatChannelNo(szNo, lengthof(szNo));
+			StringFormat(szText, TEXT("{}: {}"), szNo, pChInfo->GetName());
+		} else {
+			StringCopy(szText, pChInfo->GetName());
+		}
 		/*
 		m_MenuPainter.GetItemTextExtent(
 			hdc, 0, szText, &rc, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
@@ -972,9 +975,12 @@ bool CChannelMenu::OnDrawItem(HWND hwnd, WPARAM wParam, LPARAM lParam)
 		}
 
 		rc.right = rc.left + m_ChannelNameWidth;
-		StringFormat(
-			szText, TEXT("{}: {}"),
-			(pChInfo->FormatChannelNo(szNo, lengthof(szNo)), szNo), pChInfo->GetName());
+		if (pChInfo->GetChannelNo() > 0) {
+			pChInfo->FormatChannelNo(szNo, lengthof(szNo));
+			StringFormat(szText, TEXT("{}: {}"), szNo, pChInfo->GetName());
+		} else {
+			StringCopy(szText, pChInfo->GetName());
+		}
 		::DrawText(
 			pdis->hDC, szText, -1, &rc,
 			DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
@@ -1258,7 +1264,7 @@ bool CPopupMenu::AppendUnformatted(UINT ID, LPCTSTR pszText, UINT Flags)
 		return false;
 	TCHAR szText[256];
 	CopyToMenuText(pszText, szText, lengthof(szText));
-	return Append(ID, szText);
+	return Append(ID, szText, Flags);
 }
 
 

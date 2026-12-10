@@ -554,10 +554,13 @@ bool CLogoManager::IsLogoAvailable(WORD NetworkID, WORD ServiceID, BYTE LogoType
 {
 	BlockLock Lock(m_Lock);
 	LogoIDMap::const_iterator itrID = m_LogoIDMap.find(GetIDMapKey(NetworkID, ServiceID));
-	if (itrID == m_LogoIDMap.end())
-		return false;
-	LogoMap::const_iterator itr = m_LogoMap.find(GetMapKey(NetworkID, itrID->second, LogoType));
-	return itr != m_LogoMap.end();
+	if (itrID != m_LogoIDMap.end()) {
+		LogoMap::const_iterator itr = m_LogoMap.find(GetMapKey(NetworkID, itrID->second, LogoType));
+		if (itr != m_LogoMap.end())
+			return true;
+	}
+	CustomLogoEntry *pCustom = FindOrLoadCustomLogo(NetworkID, ServiceID);
+	return pCustom != nullptr && pCustom->Image.IsCreated();
 }
 
 

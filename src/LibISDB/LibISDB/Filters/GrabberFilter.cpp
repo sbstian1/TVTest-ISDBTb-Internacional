@@ -51,9 +51,12 @@ bool GrabberFilter::ReceiveData(DataStream *pData)
 		DataBuffer *pBuffer = pData->GetData();
 		bool Filtered = false;
 
-		for (auto e : m_GrabberList) {
-			if (!e->ReceiveData(pBuffer))
-				Filtered = true;
+		if (!m_GrabberList.empty()) {
+			const std::vector<Grabber *> Snapshot = m_GrabberList;
+			for (auto e : Snapshot) {
+				if (!e->ReceiveData(pBuffer))
+					Filtered = true;
+			}
 		}
 
 		if (!Filtered)

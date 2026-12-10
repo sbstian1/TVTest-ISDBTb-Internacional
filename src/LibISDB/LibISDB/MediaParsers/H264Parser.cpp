@@ -85,7 +85,8 @@ bool H264AccessUnit::ParseHeader()
 			m_Header.SPS.ConstraintSet1Flag = Bitstream.GetFlag();
 			m_Header.SPS.ConstraintSet2Flag = Bitstream.GetFlag();
 			m_Header.SPS.ConstraintSet3Flag = Bitstream.GetFlag();
-			if (Bitstream.GetBits(4) != 0) // reserved_zero_4bits
+			(void)Bitstream.GetBits(2); // constraint_set4_flag, constraint_set5_flag
+			if (Bitstream.GetBits(2) != 0) // reserved_zero_2bits
 				return false;
 			m_Header.SPS.LevelIDC = static_cast<uint8_t>(Bitstream.GetBits(8));
 			m_Header.SPS.SeqParameterSetID = Bitstream.GetUE_V();
