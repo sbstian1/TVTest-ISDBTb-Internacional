@@ -53,12 +53,16 @@ class CaptionStream : public PIDMapTarget
 	}
 
 	CaptionParser m_CaptionParser;
+	bool m_OneSeg;
 
 public:
 	CaptionStream(bool OneSeg)
 		: m_CaptionParser(OneSeg)
+		, m_OneSeg(OneSeg)
 	{
 	}
+
+	bool IsOneSeg() const noexcept { return m_OneSeg; }
 
 	void SetCaptionHandler(CaptionParser::CaptionHandler *pHandler)
 	{
@@ -349,11 +353,18 @@ void CaptionFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *p
 			if (!IsCaptionStream)
 				continue;
 
-			Info.CaptionESList.push_back(CaptionInfo);
-
-			if (m_PIDMapManager.GetMapTarget(CaptionInfo.PID) == nullptr) {
+			PIDMapTarget *pExistingTarget = m_PIDMapManager.GetMapTarget(CaptionInfo.PID);
+			if (pExistingTarget == nullptr) {
+				Info.CaptionESList.push_back(CaptionInfo);
 				CaptionStream *pStream = new CaptionStream(IsProfileC);
 				m_PIDMapManager.MapTarget(CaptionInfo.PID, pStream);
+			} else if (CaptionStream *pExistingStream = dynamic_cast<CaptionStream *>(pExistingTarget);
+					pExistingStream != nullptr) {
+				Info.CaptionESList.push_back(CaptionInfo);
+				if (pExistingStream->IsOneSeg() != IsProfileC) {
+					CaptionStream *pStream = new CaptionStream(IsProfileC);
+					m_PIDMapManager.MapTarget(CaptionInfo.PID, pStream);
+				}
 			}
 		}
 	}
@@ -382,7 +393,7 @@ void CaptionFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *p
 			if (StillUsed)
 				break;
 		}
-		if (!StillUsed)
+		if (!StillUsed && (m_PIDMapManager.GetMapTarget<CaptionStream>(OldES.PID) != nullptr))
 			m_PIDMapManager.UnmapTarget(OldES.PID);
 	}
 

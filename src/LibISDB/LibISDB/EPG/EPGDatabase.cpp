@@ -979,9 +979,10 @@ void EPGDatabase::ResetTOTTime()
 {
 	BlockLock Lock(m_Lock);
 
+	if (m_CurTOTSeconds != 0)
+		SetEPGTimeOffsetMinutes(EPG_TIME_OFFSET_AUTO);
 	m_CurTOTTime.Reset();
 	m_CurTOTSeconds = 0;
-	SetEPGTimeOffsetMinutes(EPG_TIME_OFFSET_AUTO);
 }
 
 

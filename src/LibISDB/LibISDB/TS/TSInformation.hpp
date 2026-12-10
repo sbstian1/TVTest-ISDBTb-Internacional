@@ -44,7 +44,7 @@ namespace LibISDB
 		Short,
 	};
 
-	constexpr size_t MAX_LANGUAGE_TEXT_LENGTH = 16;
+	constexpr size_t MAX_LANGUAGE_TEXT_LENGTH = 32;
 
 	bool GetLanguageText_ja(
 		uint32_t LanguageCode, CharType *pText, size_t MaxText,

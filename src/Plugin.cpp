@@ -824,10 +824,13 @@ void CPlugin::Free()
 	m_ProgramGuideEventFlags = 0;
 	m_pMessageCallback = nullptr;
 
-	std::vector<std::unique_ptr<CStreamGrabber>> GrabbersToRemove;
+	std::vector<std::shared_ptr<CStreamGrabber>> GrabbersToRemove;
 	{
 		BlockLock Lock(m_GrabberLock);
+		m_fGrabbersStopped = true;
 		GrabbersToRemove = std::move(m_StreamGrabberList);
+		for (auto &e : GrabbersToRemove)
+			e->MarkRemoved();
 		m_StreamGrabberList.clear();
 	}
 	if (!GrabbersToRemove.empty()) {
@@ -899,18 +902,6 @@ void CPlugin::Free()
 		App.ControllerManager.DeleteController(e.c_str());
 	m_ControllerList.clear();
 
-	for (auto &Item : m_StatusItemList) {
-		if (Item->pItem != nullptr)
-			Item->pItem->DetachItem();
-	}
-	m_StatusItemList.clear();
-
-	for (auto &Item : m_PanelItemList) {
-		if (Item->pItem != nullptr)
-			Item->pItem->DetachItem();
-	}
-	m_PanelItemList.clear();
-
 	if (m_hLib != nullptr) {
 		const LPCTSTR pszFileName = ::PathFindFileName(m_FileName.c_str());
 
@@ -926,9 +917,30 @@ void CPlugin::Free()
 		} else {
 			pFinalize();
 		}
+	}
+
+	for (auto &Item : m_StatusItemList) {
+		if (Item->pItem != nullptr)
+			Item->pItem->DetachItem();
+	}
+	m_StatusItemList.clear();
+
+	for (auto &Item : m_PanelItemList) {
+		if (Item->pItem != nullptr)
+			Item->pItem->DetachItem();
+	}
+	m_PanelItemList.clear();
+
+	if (m_hLib != nullptr) {
+		const LPCTSTR pszFileName = ::PathFindFileName(m_FileName.c_str());
 		::FreeLibrary(m_hLib);
 		m_hLib = nullptr;
 		App.AddLog(TEXT("{} liberado."), pszFileName);
+	}
+
+	{
+		BlockLock Lock(m_GrabberLock);
+		m_fGrabbersStopped = false;
 	}
 
 	m_FileName.clear();
@@ -1607,9 +1619,11 @@ LRESULT CPlugin::OnCallback(PluginParam *pParam, MessageCode Message, LPARAM lPa
 
 			if ((pInfo->Flags & STREAM_CALLBACK_REMOVE) == 0) {
 				// コールバック登録
-				CStreamGrabber *pNewGrabber = nullptr;
+				std::shared_ptr<CStreamGrabber> NewGrabber;
 				{
 					BlockLock Lock(m_GrabberLock);
+					if (m_fGrabbersStopped)
+						return FALSE;
 					if (!m_StreamGrabberList.empty()) {
 						for (auto &Grabber : m_StreamGrabberList) {
 							if (Grabber->GetCallbackFunc() == pInfo->Callback) {
@@ -1618,18 +1632,23 @@ LRESULT CPlugin::OnCallback(PluginParam *pParam, MessageCode Message, LPARAM lPa
 							}
 						}
 					}
-					pNewGrabber = new CStreamGrabber(pInfo->Callback, pInfo->pClientData);
-					m_StreamGrabberList.emplace_back(pNewGrabber);
+					NewGrabber = std::make_shared<CStreamGrabber>(pInfo->Callback, pInfo->pClientData);
+					m_StreamGrabberList.push_back(NewGrabber);
 				}
-				pGrabberFilter->AddGrabber(pNewGrabber);
+				pGrabberFilter->AddGrabber(NewGrabber.get());
+				if (NewGrabber->IsRemoved()) {
+					pGrabberFilter->RemoveGrabber(NewGrabber.get());
+					return FALSE;
+				}
 			} else {
 				// コールバック削除
-				std::unique_ptr<CStreamGrabber> RemovedGrabber;
+				std::shared_ptr<CStreamGrabber> RemovedGrabber;
 				{
 					BlockLock Lock(m_GrabberLock);
 					for (auto it = m_StreamGrabberList.begin(); it != m_StreamGrabberList.end(); ++it) {
 						if ((*it)->GetCallbackFunc() == pInfo->Callback) {
 							RemovedGrabber = std::move(*it);
+							RemovedGrabber->MarkRemoved();
 							m_StreamGrabberList.erase(it);
 							break;
 						}
@@ -4378,7 +4397,8 @@ void CPlugin::CStreamGrabber::SetClientData(void *pClientData)
 
 bool CPlugin::CStreamGrabber::ReceiveData(LibISDB::DataBuffer *pData)
 {
-	if (pData->GetSize() != LibISDB::TS_PACKET_SIZE)
+	if (m_fRemoved.load(std::memory_order_acquire)
+			|| pData->GetSize() != LibISDB::TS_PACKET_SIZE)
 		return true;
 	return m_Callback(pData->GetData(), m_pClientData.load(std::memory_order_acquire)) != FALSE;
 }

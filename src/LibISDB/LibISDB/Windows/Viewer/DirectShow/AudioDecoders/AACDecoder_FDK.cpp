@@ -615,11 +615,12 @@ bool AACDecoder_FDK::DecodeStream(const uint8_t *pData, size_t *pDataSize, Retur
 
 		if (Err == AAC_DEC_NEED_TO_RESTART) {
 			LIBISDB_TRACE(LIBISDB_STR("AACDecoder_FDK::DecodeStream AAC_DEC_NEED_TO_RESTART -> reopening decoder\n"));
-			m_DecodeError = true;
 			if (!OpenDecoder()) {
+				m_DecodeError = true;
 				Info->SampleCount = 0;
 				return false;
 			}
+			m_DecodeError = true;
 			if (!Restarted && pData != nullptr && OrigDataSize > 0) {
 				Restarted = true;
 				UCHAR *p = const_cast<UCHAR *>(pData);

@@ -190,6 +190,7 @@ namespace LibISDB::DirectShow
 		bool m_Repaint;
 		bool m_Prerolled;
 		bool m_EndStreaming;
+		int m_FlushCount = 0;
 
 		SIZE m_NativeVideoSize;
 		MFRatio m_NativeAspectRatio;

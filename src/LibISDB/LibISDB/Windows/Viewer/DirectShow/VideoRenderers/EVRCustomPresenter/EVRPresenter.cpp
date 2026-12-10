@@ -1038,6 +1038,11 @@ HRESULT EVRPresenter::RenegotiateMediaType()
 	DWORD TypeIndex = 0;
 
 	do {
+		if (!m_Mixer) {
+			hr = MF_E_SHUTDOWN;
+			break;
+		}
+
 		IMFMediaType *pMixerType = nullptr;
 
 		hr = m_Mixer->GetOutputAvailableType(0, TypeIndex++, &pMixerType);
@@ -1059,17 +1064,22 @@ HRESULT EVRPresenter::RenegotiateMediaType()
 					hr = SetMediaType(pOptimalType);
 
 					if (SUCCEEDED(hr)) {
-						hr = m_Mixer->SetOutputType(0, pOptimalType, 0);
-
-						if (SUCCEEDED(hr)) {
-							VideoType mt(pMixerType);
-
-							mt.GetFrameDimensions(reinterpret_cast<UINT32*>(&m_NativeVideoSize.cx), reinterpret_cast<UINT32*>(&m_NativeVideoSize.cy));
-							m_NativeAspectRatio = mt.GetPixelAspectRatio();
-
-							bFoundMediaType = true;
-						} else {
+						if (!m_Mixer) {
 							SetMediaType(nullptr);
+							hr = MF_E_SHUTDOWN;
+						} else {
+							hr = m_Mixer->SetOutputType(0, pOptimalType, 0);
+
+							if (SUCCEEDED(hr)) {
+								VideoType mt(pMixerType);
+
+								mt.GetFrameDimensions(reinterpret_cast<UINT32*>(&m_NativeVideoSize.cx), reinterpret_cast<UINT32*>(&m_NativeVideoSize.cy));
+								m_NativeAspectRatio = mt.GetPixelAspectRatio();
+
+								bFoundMediaType = true;
+							} else {
+								SetMediaType(nullptr);
+							}
 						}
 					}
 				}
@@ -1088,12 +1098,16 @@ HRESULT EVRPresenter::RenegotiateMediaType()
 HRESULT EVRPresenter::Flush()
 {
 	m_Prerolled = false;
+	m_FlushCount++;
 
 	// Release m_ObjectLock while waiting on the scheduler thread to flush,
 	// because clearing scheduled samples calls OnSampleFree() which acquires m_ObjectLock.
+	// m_FlushCount > 0 prevents OnSampleFree() from re-entering ProcessOutputLoop() during flush.
 	m_ObjectLock.Unlock();
 	m_Scheduler.Flush();
 	m_ObjectLock.Lock();
+
+	m_FlushCount--;
 
 	m_FrameStep.Samples.Clear();
 
@@ -1423,6 +1437,12 @@ HRESULT EVRPresenter::SetMediaType(IMFMediaType *pMediaType)
 
 	m_MediaType.Release();
 	ReleaseResources();
+
+	// Re-check shutdown in case ReleaseServicePointers() ran while Flush() released m_ObjectLock.
+	hr = CheckShutdown();
+	if (FAILED(hr)) {
+		return hr;
+	}
 
 	VideoSampleList SampleQueue;
 	MFRatio fps = {0, 0};
@@ -1771,7 +1791,7 @@ HRESULT EVRPresenter::OnSampleFree(IMFAsyncResult *pResult)
 				if (::MFGetAttributeUINT32(pSample, SampleAttribute_Counter, (UINT32)-1) == m_TokenCounter) {
 					hr = m_SamplePool.ReturnSample(pSample);
 
-					if (SUCCEEDED(hr)) {
+					if (SUCCEEDED(hr) && (m_FlushCount == 0) && (m_RenderState != RenderState::Shutdown)) {
 						ProcessOutputLoop();
 					}
 				}

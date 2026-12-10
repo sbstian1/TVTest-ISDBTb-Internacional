@@ -64,6 +64,7 @@ namespace LibISDB
 
 	protected:
 		std::vector<Grabber *> m_GrabberList;
+		std::vector<Grabber *> m_GrabberSnapshot;
 		std::vector<DataBuffer *> m_OutputSequence;
 	};
 

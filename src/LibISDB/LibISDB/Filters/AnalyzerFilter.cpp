@@ -2229,7 +2229,7 @@ void AnalyzerFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *
 					break;
 				}
 			}
-			if (!UsedByOther)
+			if (!UsedByOther && (m_PIDMapManager.GetMapTarget<PCRTable>(OldPCRPID) != nullptr))
 				m_PIDMapManager.UnmapTarget(OldPCRPID);
 		}
 		if (m_PIDMapManager.GetMapTarget(PCRPID) == nullptr)

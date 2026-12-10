@@ -136,10 +136,13 @@ namespace TVTest
 
 			StreamCallbackFunc GetCallbackFunc() const { return m_Callback; }
 			void SetClientData(void *pClientData);
+			void MarkRemoved() { m_fRemoved.store(true, std::memory_order_release); }
+			bool IsRemoved() const { return m_fRemoved.load(std::memory_order_acquire); }
 
 		private:
 			StreamCallbackFunc m_Callback;
 			std::atomic<void *> m_pClientData;
+			std::atomic<bool> m_fRemoved{false};
 
 		// GrabberFilter::Grabber
 			bool ReceiveData(LibISDB::DataBuffer *pData) override;
@@ -290,7 +293,8 @@ namespace TVTest
 		UINT m_ProgramGuideEventFlags = 0;
 		WindowMessageCallbackFunc m_pMessageCallback = nullptr;
 		void *m_pMessageCallbackClientData;
-		std::vector<std::unique_ptr<CStreamGrabber>> m_StreamGrabberList;
+		std::vector<std::shared_ptr<CStreamGrabber>> m_StreamGrabberList;
+		bool m_fGrabbersStopped = false;
 		MutexLock m_GrabberLock;
 		std::vector<CPluginCommandInfo> m_CommandList;
 		std::vector<CProgramGuideCommand> m_ProgramGuideCommandList;
