@@ -1578,8 +1578,8 @@ void CChannelScan::Scan()
 		if (m_ScanWait > 2000U) {
 			DWORD Wait = m_ScanWait - 2000;
 			while (true) {
-				// SDTが来たら待ち時間終了
-				if (pAnalyzer->IsSDTUpdated())
+				// SDT・NITが来たら待ち時間終了
+				if (pAnalyzer->IsSDTUpdated() && pAnalyzer->IsNITUpdated())
 					break;
 				if (pSource->GetBitRate() == 0 && !pAnalyzer->IsPATUpdated() && GetSignalLevel() <= 0.0f)
 					break;
@@ -1616,17 +1616,17 @@ void CChannelScan::Scan()
 						&& !ServiceList.empty()) {
 					if (fScanService) {
 						if (pAnalyzer->GetServiceCount() > 0) {
-							// サービスのPMTが揃ったら完了
-							// (サービスが視聴可能かどうかPMTの情報で判定するため)
-							size_t i;
-							for (i = 0; i < ServiceList.size(); i++) {
-								if (IsScanService(ServiceList[i])) {
-									const int ServiceIndex = pAnalyzer->GetServiceIndexByID(ServiceList[i].ServiceID);
+							// サービスのPMTとNITが揃ったら完了
+							// (サービスが視聴可能かどうかPMTの情報で判定し、仮想チャンネル番号はNITから取得するため)
+							size_t s;
+							for (s = 0; s < ServiceList.size(); s++) {
+								if (IsScanService(ServiceList[s])) {
+									const int ServiceIndex = pAnalyzer->GetServiceIndexByID(ServiceList[s].ServiceID);
 									if (ServiceIndex >= 0 && !pAnalyzer->IsServicePMTAcquired(ServiceIndex))
 										break;
 								}
 							}
-							if (i == ServiceList.size()) {
+							if (s == ServiceList.size() && pAnalyzer->IsNITUpdated()) {
 								fFound = true;
 								break;
 							}
