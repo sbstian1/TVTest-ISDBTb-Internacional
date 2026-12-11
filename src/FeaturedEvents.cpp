@@ -140,10 +140,11 @@ bool CFeaturedEventsSearcher::Update()
 				if (Event.StartTime >= PeriodTime)
 					return true;
 
-				LibISDB::DateTime EndTime;
-				Event.GetEndTime(&EndTime);
-				if (EndTime <= StartTime)
-					return true;
+				if (Event.Duration > 0) {
+					LibISDB::DateTime EndTime;
+					if (Event.GetEndTime(&EndTime) && EndTime <= StartTime)
+						return true;
+				}
 
 				for (auto &Searcher : SearcherList) {
 					if (!Searcher->GetSearchSettings().fServiceList) {
@@ -718,6 +719,7 @@ INT_PTR CFeaturedEventsDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPAR
 					if (ListView_GetItem(hwndList, &lvi)) {
 						CEventSearchSettings *pSettings =
 							reinterpret_cast<CEventSearchSettings*>(lvi.lParam);
+						pSettings->fDisabled = !ListView_GetCheckState(hwndList, Sel);
 						CFeaturedEventsSearchDialog Dialog(*pSettings, m_Options, m_ServiceList);
 
 						if (Dialog.Show(hDlg)) {
@@ -874,8 +876,11 @@ INT_PTR CFeaturedEventsDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPAR
 				}
 			}
 
-			m_Settings.SetPeriodSeconds(
-				DlgEdit_GetInt(hDlg, IDC_FEATUREDEVENTS_PERIOD) * PERIOD_UNIT);
+			{
+				const int Period = DlgEdit_GetInt(hDlg, IDC_FEATUREDEVENTS_PERIOD);
+				if (Period > 0)
+					m_Settings.SetPeriodSeconds(Period * PERIOD_UNIT);
+			}
 
 			{
 				const int Lines = DlgEdit_GetInt(hDlg, IDC_FEATUREDEVENTS_EVENTTEXTLINES);

@@ -114,18 +114,7 @@ bool CNetworkDefinition::LoadSettings(CSettings &Settings)
 			}
 		}
 
-		for (const RemoteControlKeyIDAssignInfo &DefInfo : m_DefaultKeyIDAssignList) {
-			auto itr = std::ranges::find_if(
-				List,
-				[&](const RemoteControlKeyIDAssignInfo &Info) -> bool {
-					return Info.NetworkID == DefInfo.NetworkID
-						&& Info.FirstServiceID <= DefInfo.LastServiceID
-						&& Info.LastServiceID >= DefInfo.FirstServiceID;
-				});
-			if (itr == List.end())
-				List.push_back(DefInfo);
-		}
-
+		// Do not inject Japanese BS/CS default NIDs (4/10) so ISDB-Tb terrestrial NIDs never collide.
 		m_KeyIDAssignList = List;
 	}
 

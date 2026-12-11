@@ -92,33 +92,37 @@ bool ImageMixer_EVR::SetBitmap(HBITMAP hbm, int Opacity, COLORREF TransColor, co
 
 			hr = pDisplayControl->GetNativeVideoSize(&NativeSize, nullptr);
 			if (SUCCEEDED(hr) && (NativeSize.cx > 0) && (NativeSize.cy > 0)) {
-				BITMAP bm;
-				MFVideoAlphaBitmap ab;
+				BITMAP bm = {};
+				if ((hbm != nullptr)
+						&& (::GetObject(hbm, sizeof(BITMAP), &bm) == sizeof(BITMAP))
+						&& (bm.bmWidth > 0) && (bm.bmHeight > 0)) {
+					MFVideoAlphaBitmap ab = {};
 
-				::SelectObject(m_hdc, hbm);
-				::GetObject(hbm, sizeof(BITMAP), &bm);
+					::SelectObject(m_hdc, hbm);
 
-				ab.GetBitmapFromDC = TRUE;
-				ab.bitmap.hdc = m_hdc;
-				ab.params.dwFlags =
-					MFVideoAlphaBitmap_SrcRect |
-					MFVideoAlphaBitmap_DestRect |
-					MFVideoAlphaBitmap_Alpha;
-				if (TransColor != CLR_INVALID) {
-					ab.params.dwFlags |= MFVideoAlphaBitmap_SrcColorKey;
-					ab.params.clrSrcKey = TransColor;
-				}
-				::SetRect(&ab.params.rcSrc, 0, 0, bm.bmWidth, bm.bmHeight);
-				ab.params.nrcDest.left = static_cast<float>(DestRect.left) / static_cast<float>(NativeSize.cx);
-				ab.params.nrcDest.top = static_cast<float>(DestRect.top) / static_cast<float>(NativeSize.cy);
-				ab.params.nrcDest.right = static_cast<float>(DestRect.right) / static_cast<float>(NativeSize.cx);
-				ab.params.nrcDest.bottom = static_cast<float>(DestRect.bottom) / static_cast<float>(NativeSize.cy);
-				ab.params.fAlpha = static_cast<float>(Opacity) / 100.0f;
+					ab.GetBitmapFromDC = TRUE;
+					ab.bitmap.hdc = m_hdc;
+					ab.params.dwFlags =
+						MFVideoAlphaBitmap_SrcRect |
+						MFVideoAlphaBitmap_DestRect |
+						MFVideoAlphaBitmap_Alpha;
+					if (TransColor != CLR_INVALID) {
+						ab.params.dwFlags |= MFVideoAlphaBitmap_SrcColorKey;
+						ab.params.clrSrcKey = TransColor;
+					}
+					::SetRect(&ab.params.rcSrc, 0, 0, bm.bmWidth, bm.bmHeight);
+					ab.params.nrcDest.left = static_cast<float>(DestRect.left) / static_cast<float>(NativeSize.cx);
+					ab.params.nrcDest.top = static_cast<float>(DestRect.top) / static_cast<float>(NativeSize.cy);
+					ab.params.nrcDest.right = static_cast<float>(DestRect.right) / static_cast<float>(NativeSize.cx);
+					ab.params.nrcDest.bottom = static_cast<float>(DestRect.bottom) / static_cast<float>(NativeSize.cy);
+					ab.params.fAlpha = static_cast<float>(Opacity) / 100.0f;
 
-				hr = pMixerBitmap->SetAlphaBitmap(&ab);
+					hr = pMixerBitmap->SetAlphaBitmap(&ab);
 
-				if (FAILED(hr))
 					::SelectObject(m_hdc, m_hbmOld);
+				} else {
+					hr = E_INVALIDARG;
+				}
 			} else if (SUCCEEDED(hr)) {
 				hr = E_FAIL;
 			}

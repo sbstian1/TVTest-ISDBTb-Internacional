@@ -326,7 +326,7 @@ void CChannelDisplay::LoadSettings()
 			StringFormat(szName, TEXT("Tuner{}_Icon"), i);
 			if (!Settings.Read(szName, Info.szIconFile, lengthof(Info.szIconFile)))
 				Info.szIconFile[0] = '\0';
-			if (::PathIsRelative(Info.szIconFile)) {
+			if (Info.szIconFile[0] != _T('\0') && ::PathIsRelative(Info.szIconFile)) {
 				TCHAR szPath[MAX_PATH];
 
 				GetAppClass().GetAppDirectory(szPath);
@@ -391,10 +391,14 @@ void CChannelDisplay::Layout()
 		m_ChannelDisplayStyle.TunerItemPadding.Vert();
 	const int CategoriesHeight = rc.bottom - m_Style.CategoriesMargin.Vert();
 	m_VisibleTunerItems = CategoriesHeight / m_TunerItemHeight;
-	if (m_VisibleTunerItems < 1)
-		m_VisibleTunerItems = 1;
-	else if (m_VisibleTunerItems > m_TotalTuningSpaces)
-		m_VisibleTunerItems = m_TotalTuningSpaces;
+	if (m_TotalTuningSpaces <= 0) {
+		m_VisibleTunerItems = 0;
+	} else {
+		if (m_VisibleTunerItems < 1)
+			m_VisibleTunerItems = 1;
+		if (m_VisibleTunerItems > m_TotalTuningSpaces)
+			m_VisibleTunerItems = m_TotalTuningSpaces;
+	}
 	m_TunerItemLeft = m_Style.CategoriesMargin.Left;
 	m_TunerItemTop =
 		m_Style.CategoriesMargin.Top +

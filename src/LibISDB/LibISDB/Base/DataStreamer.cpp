@@ -132,22 +132,48 @@ bool DataStreamer::Resume()
 
 bool DataStreamer::InputData(const uint8_t *pData, size_t DataSize)
 {
-	BlockLock Lock(m_Lock);
 	bool Result;
+	bool NotifyError = false;
 
-	if (m_InputBuffer) {
-		Result = m_InputBuffer->PushBack(pData, DataSize) == DataSize;
-	} else if (m_OutputCacheBuffer.GetBufferSize() > 0) {
-		Result = OutputDataWithCache(pData, DataSize);
-	} else {
-		BlockLock OutputLock(m_OutputLock);
+	{
+		BlockLock Lock(m_Lock);
 
-		if (!IsOutputValid())
-			return false;
-		Result = OutputData(pData, DataSize) == DataSize;
+		if (m_InputBuffer) {
+			Result = m_InputBuffer->PushBack(pData, DataSize) == DataSize;
+		} else if (m_OutputCacheBuffer.GetBufferSize() > 0) {
+			Result = OutputDataWithCache(pData, DataSize);
+			if (!Result) {
+				BlockLock OutputLock(m_OutputLock);
+				if ((m_Statistics.OutputErrorCount > 0) && !m_OutputErrorNotified) {
+					m_OutputErrorNotified = true;
+					NotifyError = true;
+				}
+			}
+		} else {
+			BlockLock OutputLock(m_OutputLock);
+
+			if (!IsOutputValid())
+				return false;
+			const size_t Written = OutputData(pData, DataSize);
+			if (Written > 0) {
+				m_Statistics.OutputBytes += Written;
+				m_Statistics.OutputCount++;
+			}
+			Result = (Written == DataSize);
+			if (!Result) {
+				m_Statistics.OutputErrorCount++;
+				if (!m_OutputErrorNotified) {
+					m_OutputErrorNotified = true;
+					NotifyError = true;
+				}
+			}
+		}
+
+		m_Statistics.InputBytes += DataSize;
 	}
 
-	m_Statistics.InputBytes += DataSize;
+	if (NotifyError)
+		m_EventListenerList.CallEventListener(&DataStreamer::EventListener::OnOutputError, this);
 
 	return Result;
 }

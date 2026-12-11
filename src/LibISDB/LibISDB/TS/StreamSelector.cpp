@@ -257,6 +257,14 @@ void StreamSelector::OnPMTSection(const PSITableBase *pTable, const PSISection *
 		ESInfo ES;
 		ES.StreamType = pPMTTable->GetStreamType(i);
 		ES.PID = pPMTTable->GetESPID(i);
+		if (ES.StreamType == STREAM_TYPE_CAPTION) {
+			if (const DescriptorBlock *pESDesc = pPMTTable->GetItemDescriptorBlock(i); pESDesc != nullptr) {
+				if (pESDesc->GetDescriptorByTag(0x6A_u8) != nullptr)
+					ES.StreamType = STREAM_TYPE_AC3;
+				else if (pESDesc->GetDescriptorByTag(0x7A_u8) != nullptr)
+					ES.StreamType = STREAM_TYPE_DOLBY_DIGITAL_PLUS;
+			}
+		}
 		PIDInfo.ESList.push_back(ES);
 	}
 

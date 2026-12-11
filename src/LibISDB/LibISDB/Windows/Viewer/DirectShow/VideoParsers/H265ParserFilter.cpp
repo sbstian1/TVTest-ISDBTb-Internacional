@@ -92,6 +92,8 @@ HRESULT H265ParserFilter::Transform(IMediaSample *pSample)
 	if (FAILED(hr))
 		return hr;
 	const LONG DataSize = pSample->GetActualDataLength();
+	if (DataSize <= 0)
+		return S_OK;
 
 	CAutoLock Lock(&m_ParserLock);
 

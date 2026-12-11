@@ -76,6 +76,8 @@ bool VideoRenderer_EVR::Initialize(
 		wc.lpszMenuName = nullptr;
 		wc.lpszClassName = EVR_VIDEO_WINDOW_CLASS;
 		if (::RegisterClass(&wc) == 0) {
+			if (wc.hbrBackground != nullptr)
+				::DeleteObject(wc.hbrBackground);
 			SetWin32Error(::GetLastError(), LIBISDB_STR("No se pudo registrar la clase de ventana de EVR."));
 			return false;
 		}

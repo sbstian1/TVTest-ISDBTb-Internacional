@@ -4896,8 +4896,21 @@ void CPlugin::CVideoStreamCallback::OnStream(DWORD Format, const void *pData, si
 {
 	BlockLock Lock(CPlugin::m_VideoStreamLock);
 
-	for (auto &e : CPlugin::m_VideoStreamCallbackList) {
-		e.m_pCallback(Format, pData, Size, e.m_pClientData);
+	if (CPlugin::m_VideoStreamCallbackList.empty())
+		return;
+
+	thread_local std::vector<CVideoStreamCallbackInfo> Snapshot;
+	Snapshot = CPlugin::m_VideoStreamCallbackList;
+	for (const auto &e : Snapshot) {
+		bool fStillRegistered = false;
+		for (const auto &cur : CPlugin::m_VideoStreamCallbackList) {
+			if (cur.m_pPlugin == e.m_pPlugin && cur.m_pCallback == e.m_pCallback) {
+				fStillRegistered = true;
+				break;
+			}
+		}
+		if (fStillRegistered)
+			e.m_pCallback(Format, pData, Size, e.m_pClientData);
 	}
 }
 
@@ -4908,8 +4921,21 @@ void CPlugin::CAudioSampleCallback::OnSamples(short *pData, size_t Length, int C
 {
 	BlockLock Lock(CPlugin::m_AudioStreamLock);
 
-	for (auto &e : CPlugin::m_AudioStreamCallbackList) {
-		(e.m_pCallback)(pData, static_cast<DWORD>(Length), Channels, e.m_pClientData);
+	if (CPlugin::m_AudioStreamCallbackList.empty())
+		return;
+
+	thread_local std::vector<CAudioStreamCallbackInfo> Snapshot;
+	Snapshot = CPlugin::m_AudioStreamCallbackList;
+	for (const auto &e : Snapshot) {
+		bool fStillRegistered = false;
+		for (const auto &cur : CPlugin::m_AudioStreamCallbackList) {
+			if (cur.m_pPlugin == e.m_pPlugin && cur.m_pCallback == e.m_pCallback) {
+				fStillRegistered = true;
+				break;
+			}
+		}
+		if (fStillRegistered)
+			(e.m_pCallback)(pData, static_cast<DWORD>(Length), Channels, e.m_pClientData);
 	}
 }
 

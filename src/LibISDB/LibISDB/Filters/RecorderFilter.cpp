@@ -101,12 +101,13 @@ std::shared_ptr<RecorderFilter::RecordingTask> RecorderFilter::CreateTask(
 	Task->AddEventListener(&m_TaskEventListener);
 	Task->SetLogger(m_pLogger);
 
-	constexpr size_t MinCacheSize = 1024;
+	constexpr size_t MinCacheSize = TS_PACKET_SIZE * 6; // 1128 bytes (aligned to 188-byte TS packets)
 	size_t CacheSize;
 	if (pOptions != nullptr)
 		CacheSize = std::max(pOptions->WriteCacheSize, MinCacheSize);
 	else
 		CacheSize = MinCacheSize;
+	CacheSize = ((CacheSize + TS_PACKET_SIZE - 1) / TS_PACKET_SIZE) * TS_PACKET_SIZE;
 	if (!Task->AllocateWriteCacheBuffer(CacheSize)) {
 		Log(Logger::LogType::Error,
 			LIBISDB_STR("Failed to allocate write cache memory. ({} bytes)"),
@@ -249,6 +250,19 @@ bool RecorderFilter::RecordingDataStreamer::ReopenWriter(
 	if (!m_Writer) {
 		SetError(std::errc::operation_not_permitted);
 		return false;
+	}
+
+	// Flush pending write cache to the outgoing file so TS packets are never split across relay files.
+	if (const size_t CachedSize = m_OutputCacheBuffer.GetSize(); CachedSize > 0) {
+		const size_t Written = OutputData(m_OutputCacheBuffer.GetBuffer(), CachedSize);
+		if (Written > 0) {
+			m_Statistics.OutputBytes += Written;
+			m_Statistics.OutputCount++;
+		}
+		if (Written < CachedSize) {
+			m_Statistics.OutputErrorCount++;
+		}
+		m_OutputCacheBuffer.SetSize(0);
 	}
 
 	if (!m_Writer->Reopen(FileName, Flags)) {

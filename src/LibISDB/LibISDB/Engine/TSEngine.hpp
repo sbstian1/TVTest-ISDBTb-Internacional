@@ -118,6 +118,7 @@ namespace LibISDB
 	// AnalyzerFilter::EventListener
 		void OnPATUpdated(AnalyzerFilter *pAnalyzer) override;
 		void OnPMTUpdated(AnalyzerFilter *pAnalyzer, uint16_t ServiceID) override;
+		void OnNITUpdated(AnalyzerFilter *pAnalyzer) override;
 		void OnEITUpdated(AnalyzerFilter *pAnalyzer) override;
 
 	// TSEngine

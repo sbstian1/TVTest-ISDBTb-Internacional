@@ -577,6 +577,10 @@ HRESULT EVRPresenter::OnClockStart(MFTIME hnsSystemTime, LONGLONG llClockStartOf
 
 		if (llClockStartOffset != PRESENTATION_CURRENT_POSITION) {
 			Flush();
+			hr = CheckShutdown();
+			if (FAILED(hr)) {
+				return hr;
+			}
 		}
 	} else {
 		m_RenderState = RenderState::Started;
@@ -889,6 +893,11 @@ HRESULT EVRPresenter::SetVideoPosition(const MFVideoNormalizedRect *pnrcSource, 
 	if (bChanged && m_Mixer) {
 		hr = RenegotiateMediaType();
 		if (hr != MF_E_TRANSFORM_TYPE_NOT_SET) {
+			if (FAILED(hr)) {
+				return hr;
+			}
+
+			hr = CheckShutdown();
 			if (FAILED(hr)) {
 				return hr;
 			}
@@ -1687,6 +1696,7 @@ HRESULT EVRPresenter::DeliverSample(IMFSample *pSample, BOOL bRepaint)
 	}
 
 	if (FAILED(hr)) {
+		BlockLock Lock(m_ObjectLock);
 		NotifyEvent(EC_ERRORABORT, hr, 0);
 	} else if (State == EVRPresentEngine::DeviceState::Reset) {
 		NotifyEvent(EC_DISPLAY_CHANGED, S_OK, 0);
@@ -1800,6 +1810,7 @@ HRESULT EVRPresenter::OnSampleFree(IMFAsyncResult *pResult)
 	}
 
 	if (FAILED(hr)) {
+		BlockLock Lock(m_ObjectLock);
 		NotifyEvent(EC_ERRORABORT, hr, 0);
 	}
 

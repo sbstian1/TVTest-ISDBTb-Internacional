@@ -223,13 +223,16 @@ bool CRecordTask::Start(LPCTSTR pszFileName, const CRecordingSettings &Settings)
 	if (m_RecordingTask) {
 		if (!Settings.m_fEnableTimeShift)
 			m_RecordingTask->ClearBuffer();
-		m_RecordingTask->SetOptions(RecOptions);
-		m_RecordingTask->SetWriter(pWriter);
+		if (!m_RecordingTask->SetOptions(RecOptions)
+				|| !m_RecordingTask->SetWriter(pWriter)) {
+			SetError(m_RecordingTask->GetLastErrorDescription());
+			return false;
+		}
 	} else {
 		m_RecordingTask = m_pRecorderFilter->CreateTask(pWriter, &RecOptions);
 		if (!m_RecordingTask) {
+			// CreateTask() takes ownership of pWriter and frees it on failure.
 			SetError(m_pRecorderFilter->GetLastErrorDescription());
-			delete pWriter;
 			return false;
 		}
 	}
@@ -585,7 +588,7 @@ bool CRecordManager::RelayFile(LPCTSTR pszFileName)
 	if (!m_fRecording)
 		return false;
 	if (!m_RecordTask.RelayFile(pszFileName)) {
-		SetError(m_pRecorderFilter->GetLastErrorDescription());
+		SetError(m_RecordTask.GetLastErrorDescription());
 		return false;
 	}
 	ResetError();

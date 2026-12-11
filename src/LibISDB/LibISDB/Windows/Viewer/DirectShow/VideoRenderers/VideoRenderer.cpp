@@ -78,6 +78,8 @@ bool VideoRenderer_Default::InitializeBasicVideo(
 
 	hr = pGraphBuilder->QueryInterface(IID_PPV_ARGS(m_BasicVideo.GetPP()));
 	if (FAILED(hr)) {
+		m_VideoWindow->put_Visible(OAFALSE);
+		m_VideoWindow->put_Owner(0);
 		m_VideoWindow.Release();
 		SetHRESULTError(hr, LIBISDB_STR("No se pudo obtener IBasicVideo."));
 		return false;

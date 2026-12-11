@@ -85,28 +85,32 @@ bool ImageMixer_VMR7::SetBitmap(HBITMAP hbm, int Opacity, COLORREF TransColor, c
 		}
 		pWindowlessControl->Release();
 
-		BITMAP bm;
-		VMRALPHABITMAP ab;
+		BITMAP bm = {};
+		if ((hbm != nullptr)
+				&& (::GetObject(hbm, sizeof(BITMAP), &bm) == sizeof(BITMAP))
+				&& (bm.bmWidth > 0) && (bm.bmHeight > 0)) {
+			VMRALPHABITMAP ab = {};
 
-		::SelectObject(m_hdc,hbm);
-		::GetObject(hbm, sizeof(BITMAP), &bm);
+			::SelectObject(m_hdc, hbm);
 
-		ab.dwFlags = VMRBITMAP_HDC;
-		if (TransColor != CLR_INVALID)
-			ab.dwFlags |= VMRBITMAP_SRCCOLORKEY;
-		ab.hdc = m_hdc;
-		ab.pDDS = nullptr;
-		::SetRect(&ab.rSrc, 0, 0, bm.bmWidth, bm.bmHeight);
-		ab.rDest.left = static_cast<float>(DestRect.left) / static_cast<float>(NativeWidth);
-		ab.rDest.top = static_cast<float>(DestRect.top) / static_cast<float>(NativeHeight);
-		ab.rDest.right = static_cast<float>(DestRect.right) / static_cast<float>(NativeWidth);
-		ab.rDest.bottom = static_cast<float>(DestRect.bottom) / static_cast<float>(NativeHeight);
-		ab.fAlpha = static_cast<float>(Opacity) / 100.0f;
-		ab.clrSrcKey = TransColor;
+			ab.dwFlags = VMRBITMAP_HDC;
+			if (TransColor != CLR_INVALID)
+				ab.dwFlags |= VMRBITMAP_SRCCOLORKEY;
+			ab.hdc = m_hdc;
+			ab.pDDS = nullptr;
+			::SetRect(&ab.rSrc, 0, 0, bm.bmWidth, bm.bmHeight);
+			ab.rDest.left = static_cast<float>(DestRect.left) / static_cast<float>(NativeWidth);
+			ab.rDest.top = static_cast<float>(DestRect.top) / static_cast<float>(NativeHeight);
+			ab.rDest.right = static_cast<float>(DestRect.right) / static_cast<float>(NativeWidth);
+			ab.rDest.bottom = static_cast<float>(DestRect.bottom) / static_cast<float>(NativeHeight);
+			ab.fAlpha = static_cast<float>(Opacity) / 100.0f;
+			ab.clrSrcKey = TransColor;
 
-		hr = pMixerBitmap->SetAlphaBitmap(&ab);
-		if (FAILED(hr))
+			hr = pMixerBitmap->SetAlphaBitmap(&ab);
 			::SelectObject(m_hdc, m_hbmOld);
+		} else {
+			hr = E_INVALIDARG;
+		}
 	}
 
 	pMixerBitmap->Release();

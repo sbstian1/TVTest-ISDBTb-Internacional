@@ -27,6 +27,8 @@
 #ifndef LIBISDB_EVR_SCHEDULER_H
 #define LIBISDB_EVR_SCHEDULER_H
 
+#include <atomic>
+
 
 namespace LibISDB::DirectShow
 {
@@ -47,10 +49,10 @@ namespace LibISDB::DirectShow
 		void SetCallback(EVRSchedulerCallback *pCallback) { m_pCallback = pCallback; }
 
 		void SetFrameRate(const MFRatio &fps);
-		void SetClockRate(float Rate) { m_Rate = Rate; }
+		void SetClockRate(float Rate) { m_Rate.store(Rate, std::memory_order_relaxed); }
 
-		LONGLONG LastSampleTime() const { return m_LastSampleTime; }
-		LONGLONG FrameDuration() const { return m_PerFrameInterval; }
+		LONGLONG LastSampleTime() const { return m_LastSampleTime.load(std::memory_order_relaxed); }
+		LONGLONG FrameDuration() const { return m_PerFrameInterval.load(std::memory_order_relaxed); }
 
 		HRESULT StartScheduler(IMFClock *pClock);
 		HRESULT StopScheduler();
@@ -65,6 +67,7 @@ namespace LibISDB::DirectShow
 
 		unsigned int SchedulerThread();
 
+		MutexLock m_ControlLock;
 		ThreadSafeQueue<IMFSample> m_ScheduledSamples;
 
 		COMPointer<IMFClock> m_Clock;
@@ -75,10 +78,10 @@ namespace LibISDB::DirectShow
 		HANDLE m_hThreadReadyEvent;
 		HANDLE m_hFlushEvent;
 
-		float m_Rate;
-		MFTIME m_PerFrameInterval;
-		LONGLONG m_PerFrame_1_4th;
-		MFTIME m_LastSampleTime;
+		std::atomic<float> m_Rate;
+		std::atomic<MFTIME> m_PerFrameInterval;
+		std::atomic<LONGLONG> m_PerFrame_1_4th;
+		std::atomic<MFTIME> m_LastSampleTime;
 	};
 
 } // namespace LibISDB::DirectShow

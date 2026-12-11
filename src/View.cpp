@@ -337,7 +337,7 @@ bool CViewWindow::CalcWindowRect(RECT *pRect) const
 {
 	Theme::BorderStyle Border = m_BorderStyle;
 	ConvertBorderWidthsInPixels(&Border);
-	if (!Theme::AddBorderRect(m_BorderStyle, pRect))
+	if (!Theme::AddBorderRect(Border, pRect))
 		return false;
 	Style::Add(pRect, m_Margin);
 	return true;

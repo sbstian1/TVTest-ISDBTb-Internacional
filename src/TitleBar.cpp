@@ -230,8 +230,10 @@ bool CTitleBar::SetFont(const Style::Font &Font)
 {
 	m_StyleFont = Font;
 
-	if (m_hwnd != nullptr)
+	if (m_hwnd != nullptr) {
+		ApplyStyle();
 		RealizeStyle();
+	}
 
 	return true;
 }

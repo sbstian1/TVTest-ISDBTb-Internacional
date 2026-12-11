@@ -95,6 +95,9 @@ TSPacket & TSPacket::operator = (TSPacket &&Src)
 
 TSPacket::ParseResult TSPacket::ParsePacket(uint8_t *pContinuityCounter)
 {
+	if ((m_pData == nullptr) || (m_DataSize < TS_PACKET_SIZE))
+		return ParseResult::FormatError;
+
 	// TSパケットヘッダ解析
 	const uint32_t Header = Load32(m_pData);
 	m_Header.SyncByte                   = static_cast<uint8_t>(Header >> 24);
@@ -159,6 +162,9 @@ TSPacket::ParseResult TSPacket::ParsePacket(uint8_t *pContinuityCounter)
 
 void TSPacket::ReparsePacket()
 {
+	if ((m_pData == nullptr) || (m_DataSize < 6))
+		return;
+
 	// TSパケットヘッダ解析
 	const uint32_t Header = Load32(m_pData);
 	//m_Header.SyncByte                   = static_cast<uint8_t>(Header >> 24);

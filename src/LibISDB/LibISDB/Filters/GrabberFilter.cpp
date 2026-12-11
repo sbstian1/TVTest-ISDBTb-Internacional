@@ -38,8 +38,14 @@ void GrabberFilter::Reset()
 {
 	BlockLock Lock(m_FilterLock);
 
-	for (auto e : m_GrabberList)
-		e->OnReset();
+	if (!m_GrabberList.empty()) {
+		m_GrabberSnapshot = m_GrabberList;
+		for (auto e : m_GrabberSnapshot) {
+			if (std::ranges::find(m_GrabberList, e) == m_GrabberList.end())
+				continue;
+			e->OnReset();
+		}
+	}
 }
 
 
@@ -54,6 +60,8 @@ bool GrabberFilter::ReceiveData(DataStream *pData)
 		if (!m_GrabberList.empty()) {
 			m_GrabberSnapshot = m_GrabberList;
 			for (auto e : m_GrabberSnapshot) {
+				if (std::ranges::find(m_GrabberList, e) == m_GrabberList.end())
+					continue;
 				if (!e->ReceiveData(pBuffer))
 					Filtered = true;
 			}

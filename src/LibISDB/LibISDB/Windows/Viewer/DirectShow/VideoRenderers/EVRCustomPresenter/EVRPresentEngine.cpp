@@ -121,6 +121,12 @@ HRESULT EVRPresentEngine::GetService(REFGUID guidService, REFIID riid, void **pp
 
 HRESULT EVRPresentEngine::CheckFormat(D3DFORMAT Format)
 {
+	BlockLock Lock(m_ObjectLock);
+
+	if (!m_D3D9) {
+		return E_FAIL;
+	}
+
 	HRESULT hr;
 
 	UINT Adapter = D3DADAPTER_DEFAULT;
@@ -180,15 +186,15 @@ HRESULT EVRPresentEngine::SetDestinationRect(const RECT &rcDest)
 HRESULT EVRPresentEngine::CreateVideoSamples(
 	IMFMediaType *pFormat, VideoSampleList &videoSampleQueue)
 {
-	if (m_hwnd == nullptr) {
-		return MF_E_INVALIDREQUEST;
-	}
-
 	if (pFormat == nullptr) {
 		return MF_E_UNEXPECTED;
 	}
 
 	BlockLock Lock(m_ObjectLock);
+
+	if ((m_hwnd == nullptr) || !m_Device) {
+		return MF_E_INVALIDREQUEST;
+	}
 
 	ReleaseResources();
 
@@ -255,6 +261,11 @@ void EVRPresentEngine::ReleaseResources()
 HRESULT EVRPresentEngine::CheckDeviceState(DeviceState *pState)
 {
 	BlockLock Lock(m_ObjectLock);
+
+	if (!m_Device) {
+		*pState = DeviceState::Removed;
+		return D3DERR_DEVICEREMOVED;
+	}
 
 	HRESULT hr;
 

@@ -22,6 +22,7 @@
 #include <algorithm>
 #include "TVTest.h"
 #include "VariableString.h"
+#include "EpgUtil.h"
 #include "AppMain.h"
 #include "Common/DebugDef.h"
 
@@ -419,20 +420,27 @@ bool CEventVariableStringMap::GetLocalString(LPCWSTR pszKeyword, String *pString
 			*pString = TEXT("x");
 			return true;
 		}
-		return GetTimeString(pszKeyword + 6, m_EventInfo.Event.StartTime, pString);
+		LibISDB::DateTime StartTime;
+		if (!EpgUtil::EpgTimeToDisplayTime(m_EventInfo.Event.StartTime, &StartTime))
+			StartTime = m_EventInfo.Event.StartTime;
+		return GetTimeString(pszKeyword + 6, StartTime, pString);
 	} else if (::StrCmpNI(pszKeyword, TEXT("end-"), 4) == 0
 			&& IsDateTimeParameter(pszKeyword + 4)) {
 		LibISDB::DateTime EndTime;
-		if (!m_EventInfo.Event.GetEndTime(&EndTime)) {
+		if (m_EventInfo.Event.Duration == 0 || !m_EventInfo.Event.GetEndTime(&EndTime)) {
 			*pString = TEXT("x");
 			return true;
 		}
+		EpgUtil::EpgTimeToDisplayTime(&EndTime);
 		return GetTimeString(pszKeyword + 4, EndTime, pString);
 	} else if (::StrCmpNI(pszKeyword, TEXT("tot-"), 4) == 0
 			&& IsDateTimeParameter(pszKeyword + 4)) {
 		if (!!(m_Flags & Flag::NoTOTTime))
 			return false;
-		return GetTimeString(pszKeyword + 4, m_EventInfo.TOTTime, pString);
+		LibISDB::DateTime TOTTime;
+		if (!m_EventInfo.TOTTime.IsValid() || !EpgUtil::EpgTimeToDisplayTime(m_EventInfo.TOTTime, &TOTTime))
+			TOTTime = m_EventInfo.TOTTime;
+		return GetTimeString(pszKeyword + 4, TOTTime, pString);
 	} else {
 		return false;
 	}

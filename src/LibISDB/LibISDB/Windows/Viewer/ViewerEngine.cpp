@@ -278,6 +278,20 @@ bool ViewerEngine::GetSelectableServiceList(AnalyzerFilter::ServiceList *pList) 
 }
 
 
+void ViewerEngine::OnNITUpdated(AnalyzerFilter *pAnalyzer)
+{
+	TSEngine::OnNITUpdated(pAnalyzer);
+
+	BlockLock Lock(m_EngineLock);
+	if ((m_pViewer != nullptr) && (m_CurServiceID != SERVICE_ID_INVALID)) {
+		const int ServiceIndex = pAnalyzer->GetServiceIndexByID(m_CurServiceID);
+		if (ServiceIndex >= 0) {
+			m_pViewer->Set1SegMode(pAnalyzer->Is1SegService(ServiceIndex));
+		}
+	}
+}
+
+
 void ViewerEngine::OnFilterRegistered(FilterBase *pFilter, FilterGraph::IDType ID)
 {
 	TSEngine::OnFilterRegistered(pFilter, ID);

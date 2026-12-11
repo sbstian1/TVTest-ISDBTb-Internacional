@@ -390,7 +390,8 @@ INT_PTR CGeneralOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lPa
 				if (sel >= 0) {
 					LRESULT langIdx = DlgComboBox_GetItemData(hDlg, IDC_OPTIONS_LANGUAGE, sel);
 					const auto *pInfo = App.LanguageManager.GetLanguageInfo(static_cast<int>(langIdx));
-					if (pInfo != nullptr && m_Language != pInfo->Code) {
+					const LPCTSTR pszCurLang = m_Language.empty() ? TEXT("es-ES") : m_Language.c_str();
+					if (pInfo != nullptr && ::lstrcmpi(pszCurLang, pInfo->Code.c_str()) != 0) {
 						m_Language = pInfo->Code;
 						SetUpdateFlag(UPDATE_LANGUAGE);
 						::MessageBox(

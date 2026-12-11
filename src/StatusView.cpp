@@ -1258,12 +1258,11 @@ int CStatusView::CalcRows(const std::vector<const CStatusItem*> &ItemList, int M
 		const CStatusItem *pItem = ItemList[i];
 
 		if (pItem->IsFullRow()) {
+			const int ExtraBefore = (i > 0 && RowWidth > 0) ? 1 : 0;
+			const int ExtraAfter = (i + 1 < ItemList.size()) ? 1 : 0;
 			if (pItem->IsForceFullRow()
-					|| (Rows < MaxRegularRows
-						&& (i == 0 || i + 1 == ItemList.size() || Rows + 1 < MaxRegularRows))) {
-				Rows++;
-				if (i + 1 < ItemList.size() && Rows < MaxRegularRows)
-					Rows++;
+					|| (Rows + ExtraBefore + ExtraAfter <= MaxRegularRows)) {
+				Rows += ExtraBefore + ExtraAfter;
 				RowWidth = 0;
 				continue;
 			}
@@ -1292,16 +1291,16 @@ int CStatusView::CalcRows(const std::vector<CStatusItem*> &ItemList, int MaxRowW
 		CStatusItem *pItem = ItemList[i];
 
 		if (pItem->IsFullRow()) {
+			const int ExtraBefore = (i > 0 && RowWidth > 0) ? 1 : 0;
+			const int ExtraAfter = (i + 1 < ItemList.size()) ? 1 : 0;
 			if (pItem->IsForceFullRow()
-					|| (Rows < MaxRegularRows
-						&& (i == 0 || i + 1 == ItemList.size() || Rows + 1 < MaxRegularRows))) {
-				if (i > 0)
+					|| (Rows + ExtraBefore + ExtraAfter <= MaxRegularRows)) {
+				if (ExtraBefore > 0)
 					ItemList[i - 1]->m_fBreak = true;
 				pItem->SetActualWidth(MaxRowWidth - m_Style.ItemPadding.Horz());
-				pItem->m_fBreak = true;
-				Rows++;
-				if (i + 1 < ItemList.size() && Rows < MaxRegularRows)
-					Rows++;
+				if (ExtraAfter > 0)
+					pItem->m_fBreak = true;
+				Rows += ExtraBefore + ExtraAfter;
 				RowWidth = 0;
 				continue;
 			}

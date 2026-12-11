@@ -74,6 +74,8 @@ bool ImageMixer_VMR::SetText(LPCTSTR pszText, int x, int y, HFONT hfont, COLORRE
 		return false;
 
 	HDC hdc = ::CreateDC(TEXT("DISPLAY"), nullptr, nullptr, nullptr);
+	if (hdc == nullptr)
+		return false;
 	HFONT hfontOld = static_cast<HFONT>(::SelectObject(hdc, hfont));
 
 	RECT rc = {};

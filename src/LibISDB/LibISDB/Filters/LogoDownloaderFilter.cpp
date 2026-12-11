@@ -216,15 +216,18 @@ DSMCCSection::DSMCCSection(const LogoDataHandler &Handler)
 
 bool DSMCCSection::EnumLogoData(uint32_t DownloadID)
 {
+	bool Result = false;
+
 	for (auto const &e : m_LogoDataMap) {
 		if (e.second->GetDownloadID() == DownloadID) {
 			if (e.second->IsComplete()) {
-				return e.second->EnumLogoData();
+				if (e.second->EnumLogoData())
+					Result = true;
 			}
 		}
 	}
 
-	return false;
+	return Result;
 }
 
 
@@ -266,6 +269,12 @@ void DSMCCSection::OnDataModule(
 		pModuleInfo->ModuleID,
 		pModuleInfo->ModuleSize);
 #endif
+
+	// Reject corrupted/oversized broadcast DII module allocations (logo modules are tens of KB)
+	constexpr uint32_t MaxLogoModuleSize = 4 * 1024 * 1024;
+	if ((pModuleInfo->ModuleSize == 0) || (pModuleInfo->ModuleSize > MaxLogoModuleSize)
+			|| (pMessageInfo->BlockSize == 0))
+		return;
 
 	auto it = m_LogoDataMap.find(pModuleInfo->ModuleID);
 	if (it == m_LogoDataMap.end()) {
@@ -466,8 +475,16 @@ void LogoDownloaderFilter::OnPATSection(const PSITableBase *pTable, const PSISec
 	if (pPATTable == nullptr)
 		return;
 
+	auto IsFixedPID = [](uint16_t PID) -> bool {
+		return (PID == PID_PAT) || (PID == PID_NIT) || (PID == PID_TOT)
+			|| (PID == PID_SDTT) || (PID == PID_CDT);
+	};
+
 	for (size_t i = 0; i < m_ServiceList.size(); i++) {
-		m_PIDMapManager.UnmapTarget(m_ServiceList[i].PMTPID);
+		if (!IsFixedPID(m_ServiceList[i].PMTPID)
+				&& (m_PIDMapManager.GetMapTarget<PMTTable>(m_ServiceList[i].PMTPID) != nullptr)) {
+			m_PIDMapManager.UnmapTarget(m_ServiceList[i].PMTPID);
+		}
 		if (m_ServiceList[i].ServiceType == SERVICE_TYPE_ENGINEERING) {
 			UnmapDataES(static_cast<int>(i));
 		}
@@ -483,7 +500,9 @@ void LogoDownloaderFilter::OnPATSection(const PSITableBase *pTable, const PSISec
 		m_ServiceList[i].ServiceType = SERVICE_TYPE_INVALID;
 		m_ServiceList[i].ESList.clear();
 
-		m_PIDMapManager.MapTarget(PMTPID, PSITableBase::CreateWithHandler<PMTTable>(&LogoDownloaderFilter::OnPMTSection, this));
+		if (!IsFixedPID(PMTPID)) {
+			m_PIDMapManager.MapTarget(PMTPID, PSITableBase::CreateWithHandler<PMTTable>(&LogoDownloaderFilter::OnPMTSection, this));
+		}
 	}
 
 	m_PIDMapManager.MapTarget(PID_NIT, PSITableBase::CreateWithHandler<NITMultiTable>(&LogoDownloaderFilter::OnNITSection, this));
@@ -596,6 +615,12 @@ bool LogoDownloaderFilter::MapDataES(int Index)
 		Info.ServiceID, Info.ESList.size());
 
 	for (const uint16_t PID : Info.ESList) {
+		if ((PID == PID_PAT) || (PID == PID_NIT) || (PID == PID_TOT)
+				|| (PID == PID_SDTT) || (PID == PID_CDT))
+			continue;
+		if (m_PIDMapManager.GetMapTarget(PID) != nullptr
+				&& m_PIDMapManager.GetMapTarget<DSMCCSection>(PID) == nullptr)
+			continue;
 		m_PIDMapManager.MapTarget(
 			PID,
 			new DSMCCSection(
@@ -613,7 +638,24 @@ bool LogoDownloaderFilter::UnmapDataES(int Index)
 
 	ServiceInfo &Info = m_ServiceList[Index];
 	for (const uint16_t PID : Info.ESList) {
-		m_PIDMapManager.UnmapTarget(PID);
+		if (m_PIDMapManager.GetMapTarget<DSMCCSection>(PID) == nullptr)
+			continue;
+		bool UsedByOther = false;
+		for (size_t i = 0; i < m_ServiceList.size(); i++) {
+			if (static_cast<int>(i) == Index
+					|| m_ServiceList[i].ServiceType != SERVICE_TYPE_ENGINEERING)
+				continue;
+			for (const uint16_t OtherPID : m_ServiceList[i].ESList) {
+				if (OtherPID == PID) {
+					UsedByOther = true;
+					break;
+				}
+			}
+			if (UsedByOther)
+				break;
+		}
+		if (!UsedByOther)
+			m_PIDMapManager.UnmapTarget(PID);
 	}
 
 	return true;

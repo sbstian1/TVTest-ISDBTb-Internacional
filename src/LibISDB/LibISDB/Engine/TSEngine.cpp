@@ -748,6 +748,24 @@ void TSEngine::OnPMTUpdated(AnalyzerFilter *pAnalyzer, uint16_t ServiceID)
 }
 
 
+void TSEngine::OnNITUpdated(AnalyzerFilter *pAnalyzer)
+{
+	BlockLock Lock(m_EngineLock);
+
+	// ISDB-Tb 1-Seg services with PMT PIDs outside 0x1FC8..0x1FCF are only identified
+	// once NIT PartialReceptionDescriptor arrives; re-evaluate service selection if needed.
+	if (m_ServiceSel.OneSegSelect == OneSegSelectType::HighPriority) {
+		const int CurIndex = (m_CurServiceID != SERVICE_ID_INVALID)
+			? pAnalyzer->GetServiceIndexByID(m_CurServiceID) : -1;
+		if (CurIndex < 0 || !pAnalyzer->Is1SegService(CurIndex)) {
+			if (pAnalyzer->GetFirst1SegServiceID() != SERVICE_ID_INVALID) {
+				OnPATUpdated(pAnalyzer);
+			}
+		}
+	}
+}
+
+
 void TSEngine::OnEITUpdated(AnalyzerFilter *pAnalyzer)
 {
 	BlockLock Lock(m_EngineLock);

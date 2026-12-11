@@ -2534,7 +2534,7 @@ void AnalyzerFilter::OnNITSection(const PSITableBase *pTable, const PSISection *
 								const int Index = GetServiceIndexByID(Info.ServiceID);
 								if (Index >= 0) {
 									ServiceInfo &Service = m_ServiceList[Index];
-									if (Service.ServiceType == SERVICE_TYPE_INVALID)
+									if (Service.ServiceType == SERVICE_TYPE_INVALID || !m_SDTUpdated)
 										Service.ServiceType = Info.ServiceType;
 								}
 							}

@@ -519,6 +519,7 @@ bool EPGDataFile::LoadMerged()
 		return false;
 	if (!File.Load())
 		return false;
+	m_UpdateCount = File.m_UpdateCount;
 	File.Close();
 
 	m_pEPGDatabase->Merge(&Database, EPGDatabase::MergeFlag::Database, m_SourceID);
@@ -598,6 +599,8 @@ bool EPGDataFile::Save()
 				Service.NetworkID, Service.TransportStreamID, Service.ServiceID,
 				&EarliestTime, nullptr,
 				[&EventCount](const EventInfo &Event) -> bool {
+					if (EventCount == 0xFFFF_u16)
+						return false;
 					EventCount++;
 					return true;
 				});
@@ -605,6 +608,8 @@ bool EPGDataFile::Save()
 			m_pEPGDatabase->EnumEventsUnsorted(
 				Service.NetworkID, Service.TransportStreamID, Service.ServiceID,
 				[&EventCount](const EventInfo &Event) -> bool {
+					if (EventCount == 0xFFFF_u16)
+						return false;
 					EventCount++;
 					return true;
 				});
@@ -892,11 +897,12 @@ void EPGDataFile::LoadEvent(Stream &File, const ServiceInfo *pServiceInfo, Event
 			break;
 
 		default:
-			if (ChunkHeader.Size > 0) {
-				if (!File.SetPos(ChunkHeader.Size, Stream::SetPosType::Current))
-					throw Exception::Seek;
-			}
 			break;
+		}
+
+		if (Size > 0) {
+			if (!File.SetPos(Size, Stream::SetPosType::Current))
+				throw Exception::Seek;
 		}
 	} while (ChunkHeader.Tag != EPGData::Tag::EventEnd);
 }
@@ -948,65 +954,73 @@ void EPGDataFile::SaveEvent(Stream &File, const EventInfo &Event)
 	WriteChunk(File, EPGData::Tag::Event, EventHeader);
 
 	if (!Event.AudioList.empty()) {
+		const size_t AudioCount = std::min<size_t>(Event.AudioList.size(), 255);
 		size_t Size =
 			sizeof(EPGData::EventAudioHeader) +
-			(Event.AudioList.size() * (sizeof(EPGData::EventAudioInfo) + sizeof(uint16_t)));
-		for (auto &e : Event.AudioList)
-			Size += e.Text.length() * sizeof(CharType);
+			(AudioCount * (sizeof(EPGData::EventAudioInfo) + sizeof(uint16_t)));
+		for (size_t i = 0; i < AudioCount; i++)
+			Size += Event.AudioList[i].Text.length() * sizeof(CharType);
 
-		WriteChunkHeader(File, EPGData::Tag::EventAudio, Size);
+		if (Size <= 0xFFFF) {
+			WriteChunkHeader(File, EPGData::Tag::EventAudio, Size);
 
-		EPGData::EventAudioHeader Header;
-		Header.AudioCount = static_cast<uint8_t>(Event.AudioList.size());
-		WriteData(File, Header);
+			EPGData::EventAudioHeader Header;
+			Header.AudioCount = static_cast<uint8_t>(AudioCount);
+			WriteData(File, Header);
 
-		for (auto &Audio : Event.AudioList) {
-			EPGData::EventAudioInfo AudioInfo;
+			for (size_t i = 0; i < AudioCount; i++) {
+				const auto &Audio = Event.AudioList[i];
+				EPGData::EventAudioInfo AudioInfo;
 
-			AudioInfo.Flags = 0;
-			if (Audio.ESMultiLingualFlag)
-				AudioInfo.Flags |= EPGData::EventAudioInfo::Flag_MultiLingual;
-			if (Audio.MainComponentFlag)
-				AudioInfo.Flags |= EPGData::EventAudioInfo::Flag_MainComponent;
-			AudioInfo.StreamContent     = Audio.StreamContent;
-			AudioInfo.ComponentType     = Audio.ComponentType;
-			AudioInfo.ComponentTag      = Audio.ComponentTag;
-			AudioInfo.SimulcastGroupTag = Audio.SimulcastGroupTag;
-			AudioInfo.QualityIndicator  = Audio.QualityIndicator;
-			AudioInfo.SamplingRate      = Audio.SamplingRate;
-			AudioInfo.Reserved          = 0;
-			AudioInfo.LanguageCode      = Audio.LanguageCode;
-			AudioInfo.LanguageCode2     = Audio.LanguageCode2;
+				AudioInfo.Flags = 0;
+				if (Audio.ESMultiLingualFlag)
+					AudioInfo.Flags |= EPGData::EventAudioInfo::Flag_MultiLingual;
+				if (Audio.MainComponentFlag)
+					AudioInfo.Flags |= EPGData::EventAudioInfo::Flag_MainComponent;
+				AudioInfo.StreamContent     = Audio.StreamContent;
+				AudioInfo.ComponentType     = Audio.ComponentType;
+				AudioInfo.ComponentTag      = Audio.ComponentTag;
+				AudioInfo.SimulcastGroupTag = Audio.SimulcastGroupTag;
+				AudioInfo.QualityIndicator  = Audio.QualityIndicator;
+				AudioInfo.SamplingRate      = Audio.SamplingRate;
+				AudioInfo.Reserved          = 0;
+				AudioInfo.LanguageCode      = Audio.LanguageCode;
+				AudioInfo.LanguageCode2     = Audio.LanguageCode2;
 
-			WriteData(File, AudioInfo);
-			WriteString(File, Audio.Text);
+				WriteData(File, AudioInfo);
+				WriteString(File, Audio.Text);
+			}
 		}
 	}
 
 	if (!Event.VideoList.empty()) {
+		const size_t VideoCount = std::min<size_t>(Event.VideoList.size(), 255);
 		size_t Size =
 			sizeof(EPGData::EventVideoHeader) +
-			(Event.VideoList.size() * (sizeof(EPGData::EventVideoInfo) + sizeof(uint16_t)));
-		for (auto &e : Event.VideoList)
-			Size += e.Text.length() * sizeof(CharType);
+			(VideoCount * (sizeof(EPGData::EventVideoInfo) + sizeof(uint16_t)));
+		for (size_t i = 0; i < VideoCount; i++)
+			Size += Event.VideoList[i].Text.length() * sizeof(CharType);
 
-		WriteChunkHeader(File, EPGData::Tag::EventVideo, Size);
+		if (Size <= 0xFFFF) {
+			WriteChunkHeader(File, EPGData::Tag::EventVideo, Size);
 
-		EPGData::EventVideoHeader Header;
-		Header.VideoCount = static_cast<uint8_t>(Event.VideoList.size());
-		WriteData(File, Header);
+			EPGData::EventVideoHeader Header;
+			Header.VideoCount = static_cast<uint8_t>(VideoCount);
+			WriteData(File, Header);
 
-		for (auto &Video : Event.VideoList) {
-			EPGData::EventVideoInfo VideoInfo;
+			for (size_t i = 0; i < VideoCount; i++) {
+				const auto &Video = Event.VideoList[i];
+				EPGData::EventVideoInfo VideoInfo;
 
-			VideoInfo.StreamContent = Video.StreamContent;
-			VideoInfo.ComponentType = Video.ComponentType;
-			VideoInfo.ComponentTag  = Video.ComponentTag;
-			VideoInfo.Reserved      = 0;
-			VideoInfo.LanguageCode  = Video.LanguageCode;
+				VideoInfo.StreamContent = Video.StreamContent;
+				VideoInfo.ComponentType = Video.ComponentType;
+				VideoInfo.ComponentTag  = Video.ComponentTag;
+				VideoInfo.Reserved      = 0;
+				VideoInfo.LanguageCode  = Video.LanguageCode;
 
-			WriteData(File, VideoInfo);
-			WriteString(File, Video.Text);
+				WriteData(File, VideoInfo);
+				WriteString(File, Video.Text);
+			}
 		}
 	}
 
@@ -1043,54 +1057,69 @@ void EPGDataFile::SaveEvent(Stream &File, const EventInfo &Event)
 	}
 
 	if (!Event.ExtendedText.empty()) {
-		size_t Size =
-			sizeof(EPGData::EventExtendedTextHeader) +
-			(2 * sizeof(uint16_t) * Event.ExtendedText.size());
-		for (auto &e : Event.ExtendedText)
-			Size += (e.Description.length() + e.Text.length()) * sizeof(CharType);
+		size_t TextCount = 0;
+		size_t Size = sizeof(EPGData::EventExtendedTextHeader);
+		const size_t MaxTextCount = std::min<size_t>(Event.ExtendedText.size(), 255);
+		for (size_t i = 0; i < MaxTextCount; i++) {
+			const size_t ItemSize =
+				2 * sizeof(uint16_t) +
+				(Event.ExtendedText[i].Description.length() + Event.ExtendedText[i].Text.length()) * sizeof(CharType);
+			if (Size + ItemSize > 0xFFFF)
+				break;
+			Size += ItemSize;
+			TextCount++;
+		}
 
-		WriteChunkHeader(File, EPGData::Tag::EventExtendedText, Size);
+		if (TextCount > 0) {
+			WriteChunkHeader(File, EPGData::Tag::EventExtendedText, Size);
 
-		EPGData::EventExtendedTextHeader Header;
+			EPGData::EventExtendedTextHeader Header;
+			Header.TextCount = static_cast<uint8_t>(TextCount);
+			WriteData(File, Header);
 
-		Header.TextCount = static_cast<uint8_t>(Event.ExtendedText.size());
-
-		WriteData(File, Header);
-
-		for (auto &e : Event.ExtendedText) {
-			WriteString(File, e.Description);
-			WriteString(File, e.Text);
+			for (size_t i = 0; i < TextCount; i++) {
+				WriteString(File, Event.ExtendedText[i].Description);
+				WriteString(File, Event.ExtendedText[i].Text);
+			}
 		}
 	}
 
 	if (!Event.EventGroupList.empty()) {
+		const size_t GroupCount = std::min<size_t>(Event.EventGroupList.size(), 255);
 		size_t Size = sizeof(EPGData::EventGroupHeader);
-		for (auto &e : Event.EventGroupList)
-			Size += sizeof(EPGData::EventGroupInfoHeader) + e.EventList.size() * sizeof(EPGData::EventGroupInfo);
+		for (size_t i = 0; i < GroupCount; i++) {
+			const size_t EvCount = std::min<size_t>(Event.EventGroupList[i].EventList.size(), 255);
+			Size += sizeof(EPGData::EventGroupInfoHeader) + EvCount * sizeof(EPGData::EventGroupInfo);
+		}
 
-		WriteChunkHeader(File, EPGData::Tag::EventGroup, Size);
+		if (Size <= 0xFFFF) {
+			WriteChunkHeader(File, EPGData::Tag::EventGroup, Size);
 
-		EPGData::EventGroupHeader Header;
-		Header.GroupCount = static_cast<uint8_t>(Event.EventGroupList.size());
-		WriteData(File, Header);
+			EPGData::EventGroupHeader Header;
+			Header.GroupCount = static_cast<uint8_t>(GroupCount);
+			WriteData(File, Header);
 
-		for (auto &Group : Event.EventGroupList) {
-			EPGData::EventGroupInfoHeader GroupHeader;
+			for (size_t i = 0; i < GroupCount; i++) {
+				const auto &Group = Event.EventGroupList[i];
+				const size_t EvCount = std::min<size_t>(Group.EventList.size(), 255);
+				EPGData::EventGroupInfoHeader GroupHeader;
 
-			GroupHeader.GroupType = Group.GroupType;
-			GroupHeader.EventCount = static_cast<uint8_t>(Group.EventList.size());
+				GroupHeader.GroupType = Group.GroupType;
+				GroupHeader.EventCount = static_cast<uint8_t>(EvCount);
 
-			WriteData(File, GroupHeader);
+				WriteData(File, GroupHeader);
 
-			for (auto &Event : Group.EventList) {
-				EPGData::EventGroupInfo GroupInfo;
+				for (size_t j = 0; j < EvCount; j++) {
+					const auto &GrpEv = Group.EventList[j];
+					EPGData::EventGroupInfo GroupInfo;
 
-				GroupInfo.ServiceID         = Event.ServiceID;
-				GroupInfo.EventID           = Event.EventID;
-				GroupInfo.NetworkID         = Event.NetworkID;
-				GroupInfo.TransportStreamID = Event.TransportStreamID;
+					GroupInfo.ServiceID         = GrpEv.ServiceID;
+					GroupInfo.EventID           = GrpEv.EventID;
+					GroupInfo.NetworkID         = GrpEv.NetworkID;
+					GroupInfo.TransportStreamID = GrpEv.TransportStreamID;
 
-				WriteData(File, GroupInfo);
+					WriteData(File, GroupInfo);
+				}
 			}
 		}
 	}

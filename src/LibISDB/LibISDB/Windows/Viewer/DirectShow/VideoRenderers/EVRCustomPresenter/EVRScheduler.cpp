@@ -74,13 +74,16 @@ void EVRScheduler::SetFrameRate(const MFRatio &fps)
 
 	::MFFrameRateToAverageTimePerFrame(fps.Numerator, fps.Denominator, &AvgTimePerFrame);
 
-	m_PerFrameInterval = static_cast<MFTIME>(AvgTimePerFrame);
-	m_PerFrame_1_4th = m_PerFrameInterval / 4;
+	const MFTIME Interval = static_cast<MFTIME>(AvgTimePerFrame);
+	m_PerFrameInterval.store(Interval, std::memory_order_relaxed);
+	m_PerFrame_1_4th.store(Interval / 4, std::memory_order_relaxed);
 }
 
 
 HRESULT EVRScheduler::StartScheduler(IMFClock *pClock)
 {
+	BlockLock Lock(m_ControlLock);
+
 	if (m_hSchedulerThread != nullptr) {
 		return MF_E_UNEXPECTED;
 	}
@@ -144,6 +147,8 @@ Done:
 
 HRESULT EVRScheduler::StopScheduler()
 {
+	BlockLock Lock(m_ControlLock);
+
 	if (m_hSchedulerThread != nullptr) {
 		::PostThreadMessage(m_ThreadID, MESSAGE_TERMINATE, 0, 0);
 
@@ -169,6 +174,8 @@ HRESULT EVRScheduler::StopScheduler()
 
 HRESULT EVRScheduler::Flush()
 {
+	BlockLock Lock(m_ControlLock);
+
 	if (m_hSchedulerThread == nullptr) {
 		return S_OK;
 	}
@@ -189,6 +196,8 @@ HRESULT EVRScheduler::Flush()
 
 HRESULT EVRScheduler::ScheduleSample(IMFSample *pSample, bool bPresentNow)
 {
+	BlockLock Lock(m_ControlLock);
+
 	if (m_pCallback == nullptr) {
 		return MF_E_NOT_INITIALIZED;
 	}

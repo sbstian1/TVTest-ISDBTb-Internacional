@@ -105,11 +105,11 @@ bool OneSegPATGenerator::GetPATPacket(TSPacket *pPacket)
 			PMTList[i] = pTable;
 			PMTCount++;
 		} else {
-			if (i == 0)
-				return false; // 先頭 PMT が無い
 			PMTList[i] = nullptr;
 		}
 	}
+	if (PMTCount == 0)
+		return false;
 
 	const uint16_t SectionLength = 5 + (PMTCount + 1) * 4 + 4;
 
@@ -127,7 +127,7 @@ bool OneSegPATGenerator::GetPATPacket(TSPacket *pPacket)
 
 	// PAT
 	pData[5] = 0x00; // table_id
-	pData[6] = 0xF0 | (SectionLength >> 8);
+	pData[6] = 0xB0 | (SectionLength >> 8);
 	pData[7] = SectionLength & 0xFF;
 	pData[8] = m_TransportStreamID >> 8;
 	pData[9] = m_TransportStreamID & 0xFF;
@@ -189,23 +189,31 @@ void OneSegPATGenerator::OnNITSection(const PSITableBase *pTable, const PSISecti
 	uint16_t TransportStreamID = TRANSPORT_STREAM_ID_INVALID;
 
 	if (pNITMultiTable != nullptr) {
-		const NITTable *pNITTable = pNITMultiTable->GetNITTable(0);
+		for (uint16_t SectionNo = 0; ; SectionNo++) {
+			const NITTable *pNITTable = pNITMultiTable->GetNITTable(SectionNo);
+			if (pNITTable == nullptr)
+				break;
 
-		if (pNITTable != nullptr) {
-			const DescriptorBlock *pDescBlock = pNITTable->GetItemDescriptorBlock(0);
+			for (int i = 0; i < pNITTable->GetTransportStreamCount(); i++) {
+				const DescriptorBlock *pDescBlock = pNITTable->GetItemDescriptorBlock(i);
+				if (pDescBlock == nullptr)
+					continue;
 
-			if (pDescBlock != nullptr) {
 				const PartialReceptionDescriptor *pPartialReceptionDesc =
 					pDescBlock->GetDescriptor<PartialReceptionDescriptor>();
 				if ((pPartialReceptionDesc != nullptr)
 						&& (pPartialReceptionDesc->GetServiceCount() > 0)) {
-					TransportStreamID = pNITTable->GetTransportStreamID(0);
+					TransportStreamID = pNITTable->GetTransportStreamID(i);
+					break;
 				}
 			}
+			if (TransportStreamID != TRANSPORT_STREAM_ID_INVALID)
+				break;
 		}
 	}
 
-	if (m_TransportStreamID != TransportStreamID) {
+	if ((TransportStreamID != TRANSPORT_STREAM_ID_INVALID)
+			&& (m_TransportStreamID != TransportStreamID)) {
 		m_TransportStreamID = TransportStreamID;
 		m_HasPAT = false;
 	}

@@ -83,7 +83,12 @@ bool H265AccessUnit::ParseHeader()
 			m_RBSPBuffer.assign(&m_pData[Pos], &m_pData[Pos] + NALUnitSize);
 			const size_t RBSPSize = EBSPToRBSP(m_RBSPBuffer.data(), m_RBSPBuffer.size());
 			if (RBSPSize == static_cast<size_t>(-1))
-				break;
+				return false;
+
+			// Parse into a temporary SPS so a corrupt/truncated SPS never poisons m_Header.SPS
+			const auto PrevSPS = m_Header.SPS;
+			m_Header.SPS = {};
+			auto RestoreSPS = [&]() { m_Header.SPS = PrevSPS; };
 
 			BitstreamReader Bitstream(m_RBSPBuffer.data(), RBSPSize);
 
@@ -129,14 +134,29 @@ bool H265AccessUnit::ParseHeader()
 			m_Header.SPS.ChromaFormatIDC = Bitstream.GetUE_V();
 			if (m_Header.SPS.ChromaFormatIDC == 3)
 				m_Header.SPS.SeparateColourPlaneFlag = Bitstream.GetFlag();
-			m_Header.SPS.PicWidthInLumaSamples = Bitstream.GetUE_V();
-			m_Header.SPS.PicHeightInLumaSamples = Bitstream.GetUE_V();
+			const int PicWidth = Bitstream.GetUE_V();
+			const int PicHeight = Bitstream.GetUE_V();
+			if ((PicWidth <= 0) || (PicWidth > 65535) || (PicHeight <= 0) || (PicHeight > 65535)) {
+				RestoreSPS();
+				return false;
+			}
+			m_Header.SPS.PicWidthInLumaSamples = static_cast<uint16_t>(PicWidth);
+			m_Header.SPS.PicHeightInLumaSamples = static_cast<uint16_t>(PicHeight);
 			m_Header.SPS.ConformanceWindowFlag = Bitstream.GetFlag();
 			if (m_Header.SPS.ConformanceWindowFlag) {
-				m_Header.SPS.ConfWinLeftOffset = Bitstream.GetUE_V();
-				m_Header.SPS.ConfWinRightOffset = Bitstream.GetUE_V();
-				m_Header.SPS.ConfWinTopOffset = Bitstream.GetUE_V();
-				m_Header.SPS.ConfWinBottomOffset = Bitstream.GetUE_V();
+				const int Left = Bitstream.GetUE_V();
+				const int Right = Bitstream.GetUE_V();
+				const int Top = Bitstream.GetUE_V();
+				const int Bottom = Bitstream.GetUE_V();
+				if (Left < 0 || Right < 0 || Top < 0 || Bottom < 0
+						|| Left > 65535 || Right > 65535 || Top > 65535 || Bottom > 65535) {
+					RestoreSPS();
+					return false;
+				}
+				m_Header.SPS.ConfWinLeftOffset = static_cast<uint16_t>(Left);
+				m_Header.SPS.ConfWinRightOffset = static_cast<uint16_t>(Right);
+				m_Header.SPS.ConfWinTopOffset = static_cast<uint16_t>(Top);
+				m_Header.SPS.ConfWinBottomOffset = static_cast<uint16_t>(Bottom);
 			}
 			m_Header.SPS.BitDepthLumaMinus8 = Bitstream.GetUE_V();
 			m_Header.SPS.BitDepthChromaMinus8 = Bitstream.GetUE_V();
@@ -190,15 +210,22 @@ bool H265AccessUnit::ParseHeader()
 				m_Header.SPS.Log2DiffMaxMinPCMLumaCodingBlockSize = Bitstream.GetUE_V();
 				m_Header.SPS.PCMLoopFilterDisabledFlag = Bitstream.GetFlag();
 			}
-			m_Header.SPS.NumShortTermRefPicSets = Bitstream.GetUE_V();
+			const int NumSTRPS = Bitstream.GetUE_V();
+			if ((NumSTRPS < 0) || (NumSTRPS > 64)) {
+				RestoreSPS();
+				return false;
+			}
+			m_Header.SPS.NumShortTermRefPicSets = static_cast<uint8_t>(NumSTRPS);
 			// num_negative_pics / num_positive_pics are bounded by the DPB size (at most 16).
 			// They come straight from ue(v) (up to INT_MAX), so reject larger values
 			// instead of looping billions of times.
 			constexpr int MaxDPBPictures = 16;
 			int NumPics = 0;
 			for (int i = 0; i < m_Header.SPS.NumShortTermRefPicSets; i++) {
-				if (Bitstream.IsOverrun())
+				if (Bitstream.IsOverrun()) {
+					RestoreSPS();
 					return false;
+				}
 				// short_term_ref_pic_set
 				bool InterRefPicSetPredictionFlag = false;
 				if (i != 0)
@@ -222,8 +249,10 @@ bool H265AccessUnit::ParseHeader()
 					const int NumNegativePics = Bitstream.GetUE_V();
 					const int NumPositivePics = Bitstream.GetUE_V();
 					if ((NumNegativePics < 0) || (NumNegativePics > MaxDPBPictures)
-							|| (NumPositivePics < 0) || (NumPositivePics > MaxDPBPictures - NumNegativePics))
+							|| (NumPositivePics < 0) || (NumPositivePics > MaxDPBPictures - NumNegativePics)) {
+						RestoreSPS();
 						return false;
+					}
 					NumPics = NumNegativePics + NumPositivePics;
 					for (int j = 0; j < NumNegativePics; j++) {
 						Bitstream.GetUE_V(); // delta_poc_s0_minus1
@@ -237,7 +266,12 @@ bool H265AccessUnit::ParseHeader()
 			}
 			m_Header.SPS.LongTermRefPicsPresentFlag = Bitstream.GetFlag();
 			if (m_Header.SPS.LongTermRefPicsPresentFlag) {
-				m_Header.SPS.NumLongTermRefPicsSPS = Bitstream.GetUE_V();
+				const int NumLTRPS = Bitstream.GetUE_V();
+				if ((NumLTRPS < 0) || (NumLTRPS > 32)) {
+					RestoreSPS();
+					return false;
+				}
+				m_Header.SPS.NumLongTermRefPicsSPS = static_cast<uint8_t>(NumLTRPS);
 				for (int i = 0; i < m_Header.SPS.NumLongTermRefPicsSPS; i++) {
 					Bitstream.Skip(m_Header.SPS.Log2MaxPicOrderCntLsbMinus4 + 4); // lt_ref_pic_poc_lsb_sps
 					Bitstream.GetFlag(); // used_by_curr_pic_lt_sps_flag
@@ -315,8 +349,10 @@ bool H265AccessUnit::ParseHeader()
 			}
 
 			// GetUE_V()/GetSE_V() のエラー値は有効な値と区別できないため、まとめて確認する
-			if (Bitstream.IsOverrun())
+			if (Bitstream.IsOverrun()) {
+				RestoreSPS();
 				return false;
+			}
 
 			m_FoundSPS = true;
 		} else if (NALUnitType == 0x23) {

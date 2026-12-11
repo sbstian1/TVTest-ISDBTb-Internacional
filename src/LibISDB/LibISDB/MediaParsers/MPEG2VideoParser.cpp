@@ -99,6 +99,8 @@ bool MPEG2Sequence::ParseHeader()
 				// シーケンス拡張(48ビット)
 				if (i + 6 > m_DataSize)
 					break;
+				if ((m_pData[i + 3] & 0x01) == 0) // marker bit
+					break;
 				m_Header.Extension.Sequence.ProfileAndLevel = (m_pData[i + 0] & 0x0F) << 4 | (m_pData[i + 1] >> 4);
 				m_Header.Extension.Sequence.Progressive     = (m_pData[i + 1] & 0x08) != 0;
 				m_Header.Extension.Sequence.ChromaFormat    = (m_pData[i + 1] & 0x06) >> 1;
@@ -106,8 +108,6 @@ bool MPEG2Sequence::ParseHeader()
 				m_Header.VerticalSize   |= ((m_pData[i + 2] & 0x60) >> 5) << 12; // vertical size extension
 				m_Header.BitRate        |= (static_cast<uint32_t>(m_pData[i + 2] & 0x1F) << 25) |
 				                           (static_cast<uint32_t>(m_pData[i + 3] >> 1) << 18); // bit rate extension
-				if ((m_pData[i + 3] & 0x01) == 0) // marker bit
-					break;
 				m_Header.VBVBufferSize  |= static_cast<uint32_t>(m_pData[i + 4]) << 10; // vbv buffer size extension
 				m_Header.Extension.Sequence.LowDelay      = (m_pData[i + 5] & 0x80) != 0;
 				m_Header.Extension.Sequence.FrameRateExtN = (m_pData[i + 5] & 0x60) >> 5;
@@ -134,11 +134,17 @@ bool MPEG2Sequence::ParseHeader()
 					break;
 				if ((m_pData[i + 4] & 0x07) != 0) // marker bit
 					break;
-				m_Header.Extension.Display.DisplayHorizontalSize =
-					static_cast<uint16_t>((m_pData[i + 1] << 6) | ((m_pData[i + 2] & 0xFC) >> 2));
-				m_Header.Extension.Display.DisplayVerticalSize   =
-					static_cast<uint16_t>(((m_pData[i + 2] & 0x01) << 13) | (m_pData[i + 3] << 5) | ((m_pData[i + 4] & 0xF8) >> 3));
-				m_Header.Extension.Display.IsValid = true;
+				{
+					const uint16_t DispW =
+						static_cast<uint16_t>((m_pData[i + 1] << 6) | ((m_pData[i + 2] & 0xFC) >> 2));
+					const uint16_t DispH =
+						static_cast<uint16_t>(((m_pData[i + 2] & 0x01) << 13) | (m_pData[i + 3] << 5) | ((m_pData[i + 4] & 0xF8) >> 3));
+					if (DispW == 0 || DispH == 0)
+						break;
+					m_Header.Extension.Display.DisplayHorizontalSize = DispW;
+					m_Header.Extension.Display.DisplayVerticalSize   = DispH;
+					m_Header.Extension.Display.IsValid = true;
+				}
 				i += 5;
 				break;
 			}

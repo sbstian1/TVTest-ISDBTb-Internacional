@@ -94,6 +94,8 @@ void EPGDatabaseFilter::SetEPGDatabase(EPGDatabase *pDatabase)
 
 EPGDatabase * EPGDatabaseFilter::GetEPGDatabase() const
 {
+	BlockLock Lock(m_FilterLock);
+
 	return m_pEPGDatabase;
 }
 
@@ -108,6 +110,8 @@ void EPGDatabaseFilter::SetSourceID(EventInfo::SourceIDType ID)
 
 EventInfo::SourceIDType EPGDatabaseFilter::GetSourceID() const
 {
+	BlockLock Lock(m_FilterLock);
+
 	return m_SourceID;
 }
 
@@ -116,7 +120,7 @@ void EPGDatabaseFilter::OnScheduleStatusReset(
 	EPGDatabase *pEPGDatabase,
 	uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID)
 {
-	m_ResetTable = true;
+	m_ResetTable.store(true, std::memory_order_release);
 }
 
 
@@ -129,11 +133,11 @@ void EPGDatabaseFilter::OnEITSection(const PSITableBase *pTable, const PSISectio
 			const EITTable *pEITTable = pEITScheduleTable->GetLastUpdatedEITTable();
 
 			if (pEITTable != nullptr) {
-				m_ResetTable = false;
+				m_ResetTable.store(false, std::memory_order_release);
 
 				m_pEPGDatabase->UpdateSection(pEITScheduleTable, pEITTable, m_SourceID);
 
-				if (m_ResetTable) {
+				if (m_ResetTable.load(std::memory_order_acquire)) {
 					const uint16_t NetworkID = pEITTable->GetOriginalNetworkID();
 					const uint16_t TransportStreamID = pEITTable->GetTransportStreamID();
 					const uint16_t ServiceID = pEITTable->GetServiceID();

@@ -228,7 +228,10 @@ bool PSITable::IsSectionComplete(int Index, uint16_t LastSectionNumber) const
 
 	const TableItem &Table = m_TableList[Index];
 
-	for (size_t i = 0; (i < Table.SectionList.size()) && (i <= LastSectionNumber); i++) {
+	if (LastSectionNumber >= Table.SectionList.size())
+		return false;
+
+	for (size_t i = 0; i <= LastSectionNumber; i++) {
 		const TableItem::SectionItem &Section = Table.SectionList[i];
 
 		if (!Section.Table || !Section.IsUpdated)
@@ -489,6 +492,8 @@ bool PSITableSet::OnPSISection(const PSISectionParser *pSectionParser, const PSI
 
 			if (m_SectionHandler)
 				m_SectionHandler(this, pSection);
+
+			return true;
 		}
 	}
 

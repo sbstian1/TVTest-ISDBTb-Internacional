@@ -835,7 +835,7 @@ void CProgramListPanel::ShowChannelListMenu()
 	m_ChannelMenu.Destroy();
 
 	if (fDarkMenu)
-		::SetWindowTheme(m_hwnd, nullptr, nullptr);
+		SetWindowDarkTheme(m_hwnd, IsDarkThemeColor(m_Theme.MarginColor));
 
 	if (Result > 0) {
 		const CChannelInfo *pChannelInfo = ChannelList.GetChannelInfo(Result - 1);

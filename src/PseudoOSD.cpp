@@ -162,9 +162,9 @@ bool CPseudoOSD::Show(DWORD Time, bool fAnimation)
 		return false;
 
 	if (m_fPopupLayeredWindow) {
+		POINT pt = {m_Position.Left, m_Position.Top};
+		::ClientToScreen(m_hwndParent, &pt);
 		if (Time > 0) {
-			POINT pt = {m_Position.Left, m_Position.Top};
-			::ClientToScreen(m_hwndParent, &pt);
 			m_Timer.BeginTimer(TIMER_ID_HIDE, Time);
 			if (fAnimation) {
 				m_AnimationCount = 0;
@@ -174,6 +174,7 @@ bool CPseudoOSD::Show(DWORD Time, bool fAnimation)
 					SWP_NOZORDER | SWP_NOACTIVATE);
 				m_Timer.BeginTimer(TIMER_ID_ANIMATION, ANIMATION_INTERVAL);
 			} else {
+				m_Timer.EndTimer(TIMER_ID_ANIMATION);
 				::SetWindowPos(
 					m_hwnd, nullptr, pt.x, pt.y,
 					m_Position.Width, m_Position.Height,
@@ -181,6 +182,11 @@ bool CPseudoOSD::Show(DWORD Time, bool fAnimation)
 			}
 		} else {
 			m_Timer.EndTimer(TIMER_ID_HIDE);
+			m_Timer.EndTimer(TIMER_ID_ANIMATION);
+			::SetWindowPos(
+				m_hwnd, nullptr, pt.x, pt.y,
+				m_Position.Width, m_Position.Height,
+				SWP_NOZORDER | SWP_NOACTIVATE);
 		}
 		UpdateLayeredWindow();
 		::ShowWindow(m_hwnd, SW_SHOWNA);
@@ -198,12 +204,17 @@ bool CPseudoOSD::Show(DWORD Time, bool fAnimation)
 				TRUE);
 			m_Timer.BeginTimer(TIMER_ID_ANIMATION, ANIMATION_INTERVAL);
 		} else {
+			m_Timer.EndTimer(TIMER_ID_ANIMATION);
 			::MoveWindow(
 				m_hwnd, m_Position.Left, m_Position.Top,
 				m_Position.Width, m_Position.Height, TRUE);
 		}
 	} else {
 		m_Timer.EndTimer(TIMER_ID_HIDE);
+		m_Timer.EndTimer(TIMER_ID_ANIMATION);
+		::MoveWindow(
+			m_hwnd, m_Position.Left, m_Position.Top,
+			m_Position.Width, m_Position.Height, TRUE);
 	}
 	if (m_fLayeredWindow) {
 		UpdateLayeredWindow();
@@ -228,6 +239,8 @@ bool CPseudoOSD::Hide()
 {
 	if (m_hwnd == nullptr)
 		return false;
+	m_Timer.EndTimer(TIMER_ID_HIDE);
+	m_Timer.EndTimer(TIMER_ID_ANIMATION);
 	::ShowWindow(m_hwnd, SW_HIDE);
 	m_Text.clear();
 	m_hbm = nullptr;

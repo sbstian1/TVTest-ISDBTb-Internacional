@@ -371,6 +371,10 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 	if (FAILED(hr))
 		return hr;
 	const LONG InDataSize = pIn->GetActualDataLength();
+	if (InDataSize <= 0) {
+		pOut->SetActualDataLength(0);
+		return S_FALSE;
+	}
 
 	// 出力データポインタを取得する
 	BYTE *pOutData = nullptr;

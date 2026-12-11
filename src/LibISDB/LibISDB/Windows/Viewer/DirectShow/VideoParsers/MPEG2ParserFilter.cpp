@@ -161,17 +161,23 @@ HRESULT MPEG2ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 	if (FAILED(hr))
 		return hr;
 	LONG InDataSize = pIn->GetActualDataLength();
+	if (InDataSize <= 0) {
+		pOut->SetActualDataLength(0);
+		return S_FALSE;
+	}
 
 	pOut->SetActualDataLength(0);
-	m_pOutSample = pOut;
 
 	CAutoLock Lock(&m_ParserLock);
+	m_pOutSample = pOut;
 
 	// シーケンスを取得
 	m_MPEG2Parser.StoreES(pInData, InDataSize);
 
 	if (m_pStreamCallback)
 		m_pStreamCallback->OnStream(MAKEFOURCC('m','p','2','v'), pInData, InDataSize);
+
+	m_pOutSample = nullptr;
 
 	return pOut->GetActualDataLength() > 0 ? S_OK : S_FALSE;
 }
@@ -187,15 +193,19 @@ HRESULT MPEG2ParserFilter::Transform(IMediaSample *pSample)
 	if (FAILED(hr))
 		return hr;
 	const LONG DataSize = pSample->GetActualDataLength();
-	m_pOutSample = pSample;
+	if (DataSize <= 0)
+		return S_OK;
 
 	CAutoLock Lock(&m_ParserLock);
+	m_pOutSample = pSample;
 
 	// シーケンスを取得
 	m_MPEG2Parser.StoreES(pData, DataSize);
 
 	if (m_pStreamCallback)
 		m_pStreamCallback->OnStream(MAKEFOURCC('m','p','2','v'), pData, DataSize);
+
+	m_pOutSample = nullptr;
 
 	return S_OK;
 }

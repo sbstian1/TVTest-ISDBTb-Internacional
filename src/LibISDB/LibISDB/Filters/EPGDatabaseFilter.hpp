@@ -31,6 +31,7 @@
 #include "FilterBase.hpp"
 #include "../EPG/EPGDatabase.hpp"
 #include "../TS/PIDMap.hpp"
+#include <atomic>
 #include "../TS/Tables.hpp"
 #include <memory>
 
@@ -65,7 +66,7 @@ namespace LibISDB
 	protected:
 		PIDMapManager m_PIDMapManager;
 		EPGDatabase *m_pEPGDatabase;
-		bool m_ResetTable;
+		std::atomic<bool> m_ResetTable{false};
 		EventInfo::SourceIDType m_SourceID;
 
 	private:

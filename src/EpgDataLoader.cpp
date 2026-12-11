@@ -216,6 +216,7 @@ bool CEpgDataLoader::Load(LPCTSTR pszFolder, HANDLE hAbortEvent, CEventHandler *
 	if (pEventHandler != nullptr)
 		pEventHandler->OnStart();
 
+	bool fAborted = false;
 	do {
 		if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0
 				&& ftCurrent - fd.ftLastWriteTime < FILETIME_HOUR * 24 * 14
@@ -225,16 +226,18 @@ bool CEpgDataLoader::Load(LPCTSTR pszFolder, HANDLE hAbortEvent, CEventHandler *
 			::PathCombine(szFilePath, pszFolder, fd.cFileName);
 			LoadFromFile(szFilePath);
 			if (hAbortEvent != nullptr
-					&& ::WaitForSingleObject(hAbortEvent, 0) == WAIT_OBJECT_0)
+					&& ::WaitForSingleObject(hAbortEvent, 0) == WAIT_OBJECT_0) {
+				fAborted = true;
 				break;
+			}
 		}
 	} while (::FindNextFile(hFind, &fd));
 	::FindClose(hFind);
 
 	if (pEventHandler != nullptr)
-		pEventHandler->OnEnd(true, &m_EPGDatabase);
+		pEventHandler->OnEnd(!fAborted, &m_EPGDatabase);
 
-	return true;
+	return !fAborted;
 }
 
 

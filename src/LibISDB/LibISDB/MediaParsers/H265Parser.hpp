@@ -103,10 +103,10 @@ namespace LibISDB
 				uint16_t PicWidthInLumaSamples;
 				uint16_t PicHeightInLumaSamples;
 				bool ConformanceWindowFlag;
-				uint8_t ConfWinLeftOffset;
-				uint8_t ConfWinRightOffset;
-				uint8_t ConfWinTopOffset;
-				uint8_t ConfWinBottomOffset;
+				uint16_t ConfWinLeftOffset;
+				uint16_t ConfWinRightOffset;
+				uint16_t ConfWinTopOffset;
+				uint16_t ConfWinBottomOffset;
 				uint8_t BitDepthLumaMinus8;
 				uint8_t BitDepthChromaMinus8;
 				uint8_t Log2MaxPicOrderCntLsbMinus4;
