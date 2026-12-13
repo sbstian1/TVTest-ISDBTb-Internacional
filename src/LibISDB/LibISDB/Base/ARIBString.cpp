@@ -448,10 +448,10 @@ bool ARIBStringDecoder::DecodeString(const uint8_t *pSrcData, size_t SrcLength, 
 					} else {
 						switch (pSrcData[SrcPos] & 0xF0) {
 						case 0x40:
-							m_CharColorIndex = pSrcData[SrcPos] & 0x0F;
+							m_CharColorIndex = (m_DefPalette << 4) | (pSrcData[SrcPos] & 0x0F);
 							break;
 						case 0x50:
-							m_BackColorIndex = pSrcData[SrcPos] & 0x0F;
+							m_BackColorIndex = (m_DefPalette << 4) | (pSrcData[SrcPos] & 0x0F);
 							break;
 						}
 						SetFormat(pDstString->length());

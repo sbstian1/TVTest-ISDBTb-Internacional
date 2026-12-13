@@ -177,7 +177,7 @@ bool CProgramGuideTool::Execute(
 	Info.Channel = pServiceInfo->GetChannelInfo();
 	Info.Event = *pEventInfo;
 	Info.ServiceName = pServiceInfo->GetServiceName();
-	Info.TOTTime.NowLocal();
+	LibISDB::GetCurrentEPGTime(&Info.TOTTime);
 
 	CEpgVariableStringMap VarStrMap(Info);
 	String Parameter;

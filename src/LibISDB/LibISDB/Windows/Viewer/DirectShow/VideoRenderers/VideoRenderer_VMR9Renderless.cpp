@@ -193,6 +193,7 @@ STDMETHODIMP VMR9Allocator::QueryInterface(REFIID riid, void **ppvObject)
 	} else if (riid == IID_IUnknown) {
 		*ppvObject = static_cast<IUnknown *>(static_cast<IVMRSurfaceAllocator9 *>(this));
 	} else {
+		*ppvObject = nullptr;
 		return E_NOINTERFACE;
 	}
 
@@ -519,7 +520,14 @@ HRESULT VMR9Allocator::PresentHelper(VMR9PresentationInfo *lpPresInfo)
 			m_D3DDev->StretchRect(lpPresInfo->lpSurf, nullptr, pDstSurface, nullptr, D3DTEXF_NONE);
 			hr = m_D3DDev->EndScene();
 			if (SUCCEEDED(hr)) {
-				hr = m_D3DDev->Present(&rcSource, &rcDest, nullptr, nullptr);
+				if (::IsIconic(m_window)
+						|| ::IsIconic(::GetAncestor(m_window, GA_ROOT))
+						|| (rcDest.right <= rcDest.left)
+						|| (rcDest.bottom <= rcDest.top)) {
+					hr = S_OK;
+				} else {
+					hr = m_D3DDev->Present(&rcSource, &rcDest, nullptr, nullptr);
+				}
 			}
 		}
 		pDstSurface->Release();
@@ -592,6 +600,13 @@ bool VMR9Allocator::RepaintVideo()
 		return false;
 	pDstSurface->GetDesc(&desc);
 	CalcTransferRect(desc.Width, desc.Height, &rcSource, &rcDest);
+	if (::IsIconic(m_window)
+			|| ::IsIconic(::GetAncestor(m_window, GA_ROOT))
+			|| (rcDest.right <= rcDest.left)
+			|| (rcDest.bottom <= rcDest.top)) {
+		pDstSurface->Release();
+		return false;
+	}
 	hr = m_D3DDev->Present(&rcSource, &rcDest, nullptr, nullptr);
 	pDstSurface->Release();
 	return SUCCEEDED(hr);

@@ -2064,6 +2064,7 @@ void CProgramGuide::DrawDayHeader(int Day, HDC hdc, const RECT &Rect, Theme::CTh
 	GetCurrentTimeRange(&Time, nullptr);
 	if (Day > 0)
 		Time.OffsetDays(Day);
+	EpgUtil::EpgTimeToDisplayTime(&Time);
 
 	DrawHeaderBackground(ThemeDraw, Rect, false);
 
@@ -2905,6 +2906,8 @@ void CProgramGuide::SetCaption()
 				TCHAR szText[256];
 
 				GetCurrentDateInfo(&Info);
+				EpgUtil::EpgTimeToDisplayTime(&Info.BeginningTime);
+				EpgUtil::EpgTimeToDisplayTime(&Info.EndTime);
 				if (m_ListMode == ListMode::Services) {
 					Info.EndTime.OffsetHours(-1);
 					StringFormat(
@@ -3458,46 +3461,14 @@ bool CProgramGuide::GetDayTimeRange(int Day, LibISDB::DateTime *pFirstTime, LibI
 		if (m_BeginHour < 0) {
 			Offset = Day * 24;
 		} else {
-			int Begin = m_BeginHour * 60;
-			const CEpgOptions::EpgTimeMode TimeMode = GetAppClass().EpgOptions.GetEpgTimeMode();
+			LibISDB::DateTime DispFirst = First;
+			EpgUtil::EpgTimeToDisplayTime(&DispFirst);
 
-			if (TimeMode == CEpgOptions::EpgTimeMode::JST || TimeMode == CEpgOptions::EpgTimeMode::UTC) {
-				if (TimeMode == CEpgOptions::EpgTimeMode::JST) {
-					TIME_ZONE_INFORMATION tziJST;
-
-					if (GetJSTTimeZoneInformation(&tziJST)) {
-						SYSTEMTIME stUTC, stJST;
-
-						::GetSystemTime(&stUTC);
-						if (::SystemTimeToTzSpecificLocalTime(&tziJST, &stUTC, &stJST)) {
-							Begin -= static_cast<int>(DiffSystemTime(&stJST, &stUTC) / TimeConsts::SYSTEMTIME_MINUTE);
-						}
-					}
-				}
-
-				TIME_ZONE_INFORMATION tzi;
-				const DWORD Result = ::GetTimeZoneInformation(&tzi);
-				switch (Result) {
-				case TIME_ZONE_ID_UNKNOWN:
-					Begin -= tzi.Bias;
-					break;
-				case TIME_ZONE_ID_STANDARD:
-					Begin -= tzi.Bias + tzi.StandardBias;
-					break;
-				case TIME_ZONE_ID_DAYLIGHT:
-					Begin -= tzi.Bias + tzi.DaylightBias;
-					break;
-				}
-				Begin = ((Begin % (24 * 60)) + (24 * 60)) % (24 * 60);
-			}
-
-			Begin = Begin / 60 % 24;
-
-			Offset = Day * 24 - First.Hour;
-			if (First.Hour >= Begin)
-				Offset += Begin;
+			Offset = Day * 24 - DispFirst.Hour;
+			if (DispFirst.Hour >= m_BeginHour)
+				Offset += m_BeginHour;
 			else
-				Offset -= 24 - Begin;
+				Offset -= 24 - m_BeginHour;
 		}
 		First.OffsetHours(Offset);
 		Last.OffsetHours(Offset);
@@ -4938,6 +4909,7 @@ void CProgramGuide::ShowPopupMenu(int x, int y)
 		LibISDB::DateTime Time;
 
 		GetDayTimeRange(i - CM_PROGRAMGUIDE_DAY_FIRST, &Time, nullptr);
+		EpgUtil::EpgTimeToDisplayTime(&Time);
 		mii.cch = lengthof(szText);
 		::GetMenuItemInfo(hmenuPopup, i, FALSE, &mii);
 		const int Length = ::lstrlen(szText);
@@ -5234,9 +5206,8 @@ bool CProgramGuide::CEventInfoPopupHandler::ShowPopup(LPARAM Param, CEventInfoPo
 			const ProgramGuide::CServiceInfo *pServiceInfo = pLayout->GetServiceInfo();
 			int IconWidth, IconHeight;
 			pPopup->GetPreferredIconSize(&IconWidth, &IconHeight);
-			const HICON hIcon = GetAppClass().LogoManager.CreateLogoIcon(
-				pServiceInfo->GetNetworkID(), pServiceInfo->GetServiceID(),
-				IconWidth, IconHeight);
+			const HICON hIcon = GetAppClass().LogoManager.CreateChannelLogoIcon(
+				pServiceInfo->GetChannelInfo(), IconWidth, IconHeight);
 
 			RECT rc;
 			m_pProgramGuide->GetEventRect(List, Event, &rc);

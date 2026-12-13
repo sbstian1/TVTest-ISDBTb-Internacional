@@ -70,7 +70,9 @@ bool H264AccessUnit::ParseHeader()
 			break;
 
 		const uint8_t NALUnitType = m_pData[Pos++] & 0x1F;
-		const size_t NALUnitSize = NextPos - 3 - Pos;
+		size_t NALUnitSize = NextPos - 3 - Pos;
+		while ((NALUnitSize > 0) && (m_pData[Pos + NALUnitSize - 1] == 0x00))
+			--NALUnitSize;
 
 		if (NALUnitType == 0x07) {
 			// Sequence parameter set (decode RBSP in a private copy so m_pData is never mutated in-place)
@@ -78,6 +80,12 @@ bool H264AccessUnit::ParseHeader()
 			const size_t RBSPSize = EBSPToRBSP(m_RBSPBuffer.data(), m_RBSPBuffer.size());
 			if (RBSPSize == static_cast<size_t>(-1))
 				break;
+
+			// Parse into a fresh SPS and roll back on error so a corrupt SPS never poisons m_Header.SPS
+			const auto PrevSPS = m_Header.SPS;
+			m_Header.SPS = {};
+			auto RestoreSPS = [&]() { m_Header.SPS = PrevSPS; };
+
 			BitstreamReader Bitstream(m_RBSPBuffer.data(), RBSPSize);
 
 			m_Header.SPS.ProfileIDC = static_cast<uint8_t>(Bitstream.GetBits(8));
@@ -86,8 +94,10 @@ bool H264AccessUnit::ParseHeader()
 			m_Header.SPS.ConstraintSet2Flag = Bitstream.GetFlag();
 			m_Header.SPS.ConstraintSet3Flag = Bitstream.GetFlag();
 			(void)Bitstream.GetBits(2); // constraint_set4_flag, constraint_set5_flag
-			if (Bitstream.GetBits(2) != 0) // reserved_zero_2bits
+			if (Bitstream.GetBits(2) != 0) { // reserved_zero_2bits
+				RestoreSPS();
 				return false;
+			}
 			m_Header.SPS.LevelIDC = static_cast<uint8_t>(Bitstream.GetBits(8));
 			m_Header.SPS.SeqParameterSetID = Bitstream.GetUE_V();
 			m_Header.SPS.ChromaFormatIDC = 1;
@@ -232,13 +242,16 @@ bool H264AccessUnit::ParseHeader()
 					|| m_Header.SPS.VUI.NumUnitsInTick % 1001 != 0
 					|| (m_Header.SPS.VUI.TimeScale != 24000
 						&& m_Header.SPS.VUI.TimeScale != 30000)) {
+				RestoreSPS();
 				return false;
 			}
 #endif
 
 			// GetUE_V()/GetSE_V() のエラー値は有効な値と区別できないため、まとめて確認する
-			if (Bitstream.IsOverrun())
+			if (Bitstream.IsOverrun()) {
+				RestoreSPS();
 				return false;
+			}
 
 			m_FoundSPS = true;
 		} else if (NALUnitType == 0x09) {
@@ -269,11 +282,11 @@ uint16_t H264AccessUnit::GetHorizontalSize() const noexcept
 {
 	uint16_t Width = (m_Header.SPS.PicWidthInMBSMinus1 + 1) * 16;
 	if (m_Header.SPS.FrameCroppingFlag) {
-		uint16_t Crop = m_Header.SPS.FrameCropLeftOffset + m_Header.SPS.FrameCropRightOffset;
+		uint32_t Crop = static_cast<uint32_t>(m_Header.SPS.FrameCropLeftOffset) + m_Header.SPS.FrameCropRightOffset;
 		if (m_Header.SPS.ChromaArrayType != 0)
 			Crop *= GetSubWidthC();
 		if (Crop < Width)
-			Width -= Crop;
+			Width -= static_cast<uint16_t>(Crop);
 	}
 	return Width;
 }
@@ -285,13 +298,13 @@ uint16_t H264AccessUnit::GetVerticalSize() const noexcept
 	if (!m_Header.SPS.FrameMBSOnlyFlag)
 		Height *= 2;
 	if (m_Header.SPS.FrameCroppingFlag) {
-		uint16_t Crop = m_Header.SPS.FrameCropTopOffset + m_Header.SPS.FrameCropBottomOffset;
+		uint32_t Crop = static_cast<uint32_t>(m_Header.SPS.FrameCropTopOffset) + m_Header.SPS.FrameCropBottomOffset;
 		if (m_Header.SPS.ChromaArrayType != 0)
-			 Crop *= GetSubHeightC();
+			Crop *= GetSubHeightC();
 		if (!m_Header.SPS.FrameMBSOnlyFlag)
 			Crop *= 2;
 		if (Crop < Height)
-			Height -= Crop;
+			Height -= static_cast<uint16_t>(Crop);
 	}
 	return Height;
 }

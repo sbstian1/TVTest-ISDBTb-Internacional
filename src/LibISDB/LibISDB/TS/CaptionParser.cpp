@@ -153,12 +153,8 @@ void CaptionParser::OnPESPacket(const PESParser *pParser, const PESPacket *pPack
 		// (不正なデータで言語リストが消えないよう、バージョン変更の反映は検証後に行う)
 		ParseManagementData(&pData[Pos], DataGroupSize, DataGroupVersion);
 	} else {
-		if (m_DataGroupVersion != DataGroupVersion) {
-			m_LanguageList.clear();
-			m_DataGroupVersion = DataGroupVersion;
-		}
-
 		// 字幕データ
+		// (data_group_version は data_group_id 単位で管理されるため、字幕文データ側で管理リストを消さない)
 		ParseCaptionData(&pData[Pos], DataGroupSize, (DataGroupID & 0x1F));
 	}
 }

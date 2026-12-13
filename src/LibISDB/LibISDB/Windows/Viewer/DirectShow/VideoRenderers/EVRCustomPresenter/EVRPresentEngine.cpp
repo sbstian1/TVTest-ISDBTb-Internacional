@@ -356,6 +356,8 @@ HRESULT EVRPresentEngine::PresentSample(IMFSample *pSample, LONGLONG llTarget)
 			(hr == D3DERR_DEVICEHUNG)) {
 			PaintFrameWithGDI();
 			hr = S_OK;
+		} else if (hr == D3DERR_WASSTILLDRAWING) {
+			hr = S_OK;
 		}
 	}
 
@@ -648,6 +650,13 @@ HRESULT EVRPresentEngine::PresentSwapChain(IDirect3DSwapChain9 *pSwapChain, IDir
 		return MF_E_INVALIDREQUEST;
 	}
 
+	if (::IsIconic(hwnd)
+			|| ::IsIconic(::GetAncestor(hwnd, GA_ROOT))
+			|| (rcDest.right <= rcDest.left)
+			|| (rcDest.bottom <= rcDest.top)) {
+		return S_OK;
+	}
+
 	return pSwapChain->Present(nullptr, &rcDest, hwnd, nullptr, 0);
 }
 
@@ -724,12 +733,28 @@ HRESULT EVRPresentEngine::UpdateDestRect()
 	RECT rcView;
 	::GetClientRect(m_hwnd, &rcView);
 
+	if (::IsRectEmpty(&rcView)) {
+		::SetRectEmpty(&m_rcDestRect);
+		return S_OK;
+	}
+
+	if (m_rcDestRect.left < rcView.left) {
+		m_rcDestRect.left = rcView.left;
+	}
+	if (m_rcDestRect.top < rcView.top) {
+		m_rcDestRect.top = rcView.top;
+	}
 	if (m_rcDestRect.right > rcView.right) {
 		m_rcDestRect.right = rcView.right;
 	}
-
 	if (m_rcDestRect.bottom > rcView.bottom) {
 		m_rcDestRect.bottom = rcView.bottom;
+	}
+	if (m_rcDestRect.left > m_rcDestRect.right) {
+		m_rcDestRect.left = m_rcDestRect.right;
+	}
+	if (m_rcDestRect.top > m_rcDestRect.bottom) {
+		m_rcDestRect.top = m_rcDestRect.bottom;
 	}
 
 	return S_OK;

@@ -1442,10 +1442,8 @@ bool CProgramListPanel::CEventInfoPopupHandler::ShowPopup(LPARAM Param, CEventIn
 
 	int IconWidth, IconHeight;
 	pPopup->GetPreferredIconSize(&IconWidth, &IconHeight);
-	const HICON hIcon = GetAppClass().LogoManager.CreateLogoIcon(
-		m_pPanel->m_SelectedChannel.GetNetworkID(),
-		m_pPanel->m_SelectedChannel.GetServiceID(),
-		IconWidth, IconHeight);
+	const HICON hIcon = GetAppClass().LogoManager.CreateChannelLogoIcon(
+		m_pPanel->m_SelectedChannel, IconWidth, IconHeight);
 
 	RECT rc;
 	m_pPanel->GetItemRect(ItemIndex, &rc);

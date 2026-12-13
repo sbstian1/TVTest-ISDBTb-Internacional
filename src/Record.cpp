@@ -223,8 +223,13 @@ bool CRecordTask::Start(LPCTSTR pszFileName, const CRecordingSettings &Settings)
 	if (m_RecordingTask) {
 		if (!Settings.m_fEnableTimeShift)
 			m_RecordingTask->ClearBuffer();
-		if (!m_RecordingTask->SetOptions(RecOptions)
-				|| !m_RecordingTask->SetWriter(pWriter)) {
+		if (!m_RecordingTask->SetOptions(RecOptions)) {
+			delete pWriter;
+			SetError(m_RecordingTask->GetLastErrorDescription());
+			return false;
+		}
+		if (!m_RecordingTask->SetWriter(pWriter)) {
+			// SetWriter() takes ownership of pWriter immediately.
 			SetError(m_RecordingTask->GetLastErrorDescription());
 			return false;
 		}

@@ -320,7 +320,7 @@ bool StreamSelector::MakePAT(const TSPacket *pSrcPacket, TSPacket *pDstPacket)
 	const uint16_t SectionLength = static_cast<uint16_t>(((pPayloadData[1] & 0x0F) << 8) | pPayloadData[2]);
 	// The section needs at least the extended header (5 bytes) and CRC_32 (4 bytes).
 	// Written as an addition so that it cannot wrap around when HeaderSize is large.
-	if ((SectionLength < 5 + 4) || (static_cast<size_t>(SectionLength) + 3 + 4 > TS_PACKET_SIZE - HeaderSize))
+	if ((SectionLength < 5 + 4) || (static_cast<size_t>(SectionLength) + 3 > TS_PACKET_SIZE - HeaderSize))
 		return false;
 
 	const uint32_t CRC = Load32(&pPayloadData[3 + SectionLength - 4]);

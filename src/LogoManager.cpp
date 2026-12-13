@@ -528,6 +528,29 @@ HICON CLogoManager::CreateLogoIcon(WORD NetworkID, WORD ServiceID, int Width, in
 }
 
 
+HICON CLogoManager::CreateChannelLogoIcon(const CChannelInfo &Channel, int Width, int Height)
+{
+	if (Width < 1 || Height < 1)
+		return nullptr;
+
+	BlockLock Lock(m_Lock);
+
+	const HBITMAP hbm = GetChannelLogoBitmap(
+		Channel,
+		(Width <= 36 && Height <= 24) ? LOGOTYPE_SMALL : LOGOTYPE_BIG);
+	if (hbm == nullptr)
+		return nullptr;
+
+	// 本来の比率より縦長にしている(見栄えのため)
+	const int ImageWidth = Height * 16 / 10;
+	const int ImageHeight = Width * 10 / 16;
+	return CreateIconFromBitmap(
+		hbm, Width, Height,
+		std::min(Width, ImageWidth),
+		std::min(Height, ImageHeight));
+}
+
+
 bool CLogoManager::SaveLogoIcon(
 	WORD NetworkID, WORD ServiceID, BYTE LogoType,
 	int Width, int Height, LPCTSTR pszFileName)

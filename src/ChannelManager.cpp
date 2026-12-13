@@ -139,21 +139,43 @@ bool CChannelManager::MakeDriverTuningSpaceList(const LibISDB::BonDriverSourceFi
 		for (int j = 0; (pszName = pSrcDecoder->GetChannelName(i, j)) != nullptr; j++) {
 			CChannelInfo ChInfo(i, j, j + 1, pszName);
 
-			LPCTSTR p = pszName;
 			int Channel = 0;
-			while (*p != _T('\0')) {
-				if (*p >= _T('0') && *p <= _T('9')) {
-					int Value = 0;
-					do {
-						Value = Value * 10 + (*p - _T('0'));
-						p++;
-					} while (*p >= _T('0') && *p <= _T('9'));
-					if (::StrCmpNI(p, TEXT("ch"), 2) == 0) {
-						Channel = Value;
-						break;
+			static const LPCTSTR Prefixes[] = { TEXT("CH"), TEXT("CANAL"), TEXT("UHF"), TEXT("VHF") };
+			for (LPCTSTR Prefix : Prefixes) {
+				LPCTSTR pFound = ::StrStrI(pszName, Prefix);
+				if (pFound != nullptr) {
+					pFound += ::lstrlen(Prefix);
+					while (*pFound == _T(' ') || *pFound == _T(':') || *pFound == _T('-') || *pFound == _T('_'))
+						pFound++;
+					if (*pFound >= _T('0') && *pFound <= _T('9')) {
+						int Value = 0;
+						while (*pFound >= _T('0') && *pFound <= _T('9')) {
+							Value = Value * 10 + (*pFound - _T('0'));
+							pFound++;
+						}
+						if (Value > 0 && Value <= 99) {
+							Channel = Value;
+							break;
+						}
 					}
-				} else {
-					p++;
+				}
+			}
+			if (Channel == 0) {
+				LPCTSTR p = pszName;
+				while (*p != _T('\0')) {
+					if (*p >= _T('0') && *p <= _T('9')) {
+						int Value = 0;
+						do {
+							Value = Value * 10 + (*p - _T('0'));
+							p++;
+						} while (*p >= _T('0') && *p <= _T('9'));
+						if (::StrCmpNI(p, TEXT("ch"), 2) == 0) {
+							Channel = Value;
+							break;
+						}
+					} else {
+						p++;
+					}
 				}
 			}
 			ChInfo.SetPhysicalChannel(Channel);

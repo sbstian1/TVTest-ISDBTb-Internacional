@@ -266,7 +266,9 @@ bool PSITable::OnPSISection(const PSISectionParser *pSectionParser, const PSISec
 	const unsigned long long UniqueID = GetSectionTableUniqueID(pSection);
 	int Index = GetTableIndexByUniqueID(UniqueID);
 
-	if (Index < 0) {
+	const bool IsNewTable = (Index < 0);
+
+	if (IsNewTable) {
 		// 新規テーブルの追加
 		Index = static_cast<int>(m_TableList.size());
 		m_TableList.emplace_back();
@@ -289,13 +291,19 @@ bool PSITable::OnPSISection(const PSISectionParser *pSectionParser, const PSISec
 	TableItem::SectionItem &Section = m_TableList[Index].SectionList[SectionNumber];
 	if (!Section.Table) {
 		Section.Table.reset(CreateSectionTable(pSection));
-		if (!Section.Table)
+		if (!Section.Table) {
+			if (IsNewTable)
+				m_TableList.pop_back();
 			return false;
+		}
 		Section.Table->SetUniqueID(UniqueID);
 	}
 
-	if (!Section.Table->OnPSISection(pSectionParser, pSection))
+	if (!Section.Table->OnPSISection(pSectionParser, pSection)) {
+		if (IsNewTable)
+			m_TableList.pop_back();
 		return false;
+	}
 
 	Section.IsUpdated = true;
 

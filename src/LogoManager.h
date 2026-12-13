@@ -71,6 +71,7 @@ namespace TVTest
 		const Graphics::CImage *GetAssociatedLogoImage(WORD NetworkID, WORD ServiceID, BYTE LogoType);
 		const Graphics::CImage *GetChannelLogoImage(const CChannelInfo &Channel, BYTE LogoType);
 		HICON CreateLogoIcon(WORD NetworkID, WORD ServiceID, int Width, int Height);
+		HICON CreateChannelLogoIcon(const CChannelInfo &Channel, int Width, int Height);
 		bool SaveLogoIcon(
 			WORD NetworkID, WORD ServiceID, BYTE LogoType,
 			int Width, int Height, LPCTSTR pszFileName);

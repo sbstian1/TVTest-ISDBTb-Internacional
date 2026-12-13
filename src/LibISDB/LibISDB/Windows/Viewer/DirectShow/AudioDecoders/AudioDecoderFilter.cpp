@@ -349,6 +349,9 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 	{
 		CAutoLock Lock(&m_cPropLock);
 
+		if (m_DecoderType == DecoderType::Invalid)
+			return S_OK;
+
 		if (!m_Decoder) {
 			m_Decoder.reset(CreateDecoder(m_DecoderType));
 			if (!m_Decoder)
@@ -427,7 +430,12 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 		}
 
 		if (SUCCEEDED(hr)) {
+			CMediaType PrevMediaType;
 			if (SampleInfo.MediaTypeChanged) {
+				{
+					CAutoLock PropLock(&m_cPropLock);
+					PrevMediaType = m_MediaType;
+				}
 				hr = ReconnectOutput(SampleInfo.MediaBufferSize, SampleInfo.MediaType);
 				if (FAILED(hr))
 					break;
@@ -439,7 +447,6 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 				}
 				{
 					CAutoLock PropLock(&m_cPropLock);
-					m_MediaType = SampleInfo.MediaType;
 					m_Discontinuity = true;
 					m_InputDiscontinuity = true;
 					m_HasPrevResamplePCM = false;
@@ -450,6 +457,8 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 			IMediaSample *pOutSample = nullptr;
 			hr = m_pOutput->GetDeliveryBuffer(&pOutSample, nullptr, nullptr, 0);
 			if (FAILED(hr)) {
+				if (SampleInfo.MediaTypeChanged)
+					m_pOutput->SetMediaType(&PrevMediaType);
 				LIBISDB_TRACE(LIBISDB_STR("出力メディアサンプルを取得できません。({:08x})\n"), hr);
 				break;
 			}
@@ -525,7 +534,14 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 			}
 
 			hr = m_pOutput->Deliver(pOutSample);
-			if (FAILED(hr)) {
+			if (SUCCEEDED(hr)) {
+				if (SampleInfo.MediaTypeChanged) {
+					CAutoLock PropLock(&m_cPropLock);
+					m_MediaType = SampleInfo.MediaType;
+				}
+			} else {
+				if (SampleInfo.MediaTypeChanged)
+					m_pOutput->SetMediaType(&PrevMediaType);
 				LIBISDB_TRACE(LIBISDB_STR("サンプルを送信できません。({:08x})\n"), hr);
 				bool NotifyError = false;
 				{
@@ -569,6 +585,16 @@ HRESULT AudioDecoderFilter::Receive(IMediaSample *pSample)
 bool AudioDecoderFilter::SetDecoderType(DecoderType Type)
 {
 	CAutoLock AutoLock(&m_cPropLock);
+
+	if (Type == DecoderType::Invalid) {
+		m_Decoder.reset();
+		m_DecoderType = DecoderType::Invalid;
+		m_CurChannelNum = 0;
+		m_OutChannelNum = 0;
+		m_DualMono = false;
+		ResetSync();
+		return true;
+	}
 
 	if (m_Decoder) {
 		AudioDecoder *pDecoder = CreateDecoder(Type);

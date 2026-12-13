@@ -72,12 +72,10 @@ bool VideoRenderer_EVR::Initialize(
 		wc.hInstance = hinst;
 		wc.hIcon = nullptr;
 		wc.hCursor = nullptr;
-		wc.hbrBackground = ::CreateSolidBrush(RGB(0, 0, 0));
+		wc.hbrBackground = static_cast<HBRUSH>(::GetStockObject(BLACK_BRUSH));
 		wc.lpszMenuName = nullptr;
 		wc.lpszClassName = EVR_VIDEO_WINDOW_CLASS;
 		if (::RegisterClass(&wc) == 0) {
-			if (wc.hbrBackground != nullptr)
-				::DeleteObject(wc.hbrBackground);
 			SetWin32Error(::GetLastError(), LIBISDB_STR("No se pudo registrar la clase de ventana de EVR."));
 			return false;
 		}
@@ -502,12 +500,14 @@ LRESULT CALLBACK VideoRenderer_EVR::VideoWndProc(HWND hwnd, UINT uMsg, WPARAM wP
 	case WM_SIZE:
 		{
 			VideoRenderer_EVR *pThis = GetThis(hwnd);
+			const int Width = LOWORD(lParam);
+			const int Height = HIWORD(lParam);
 
-			if (pThis->m_Renderer) {
+			if ((pThis != nullptr) && pThis->m_Renderer && (Width > 0) && (Height > 0)) {
 				IMFVideoDisplayControl *pDisplayControl = pThis->GetVideoDisplayControl();
 
 				if (pDisplayControl) {
-					RECT rc = {0, 0, LOWORD(lParam), HIWORD(lParam)};
+					RECT rc = {0, 0, Width, Height};
 
 					pDisplayControl->SetVideoPosition(nullptr, &rc);
 					pDisplayControl->Release();
@@ -515,6 +515,16 @@ LRESULT CALLBACK VideoRenderer_EVR::VideoWndProc(HWND hwnd, UINT uMsg, WPARAM wP
 			}
 		}
 		return 0;
+
+	case WM_MOUSEACTIVATE:
+		{
+			VideoRenderer_EVR *pThis = GetThis(hwnd);
+
+			if ((pThis != nullptr) && pThis->m_hwndMessageDrain) {
+				return ::SendMessage(pThis->m_hwndMessageDrain, uMsg, wParam, lParam);
+			}
+		}
+		break;
 
 	case WM_CHAR:
 	case WM_DEADCHAR:
@@ -524,7 +534,6 @@ LRESULT CALLBACK VideoRenderer_EVR::VideoWndProc(HWND hwnd, UINT uMsg, WPARAM wP
 	case WM_SYSDEADCHAR:
 	case WM_SYSKEYDOWN:
 	case WM_SYSKEYUP:
-	case WM_MOUSEACTIVATE:
 	case WM_NCLBUTTONDBLCLK:
 	case WM_NCLBUTTONDOWN:
 	case WM_NCLBUTTONUP:
@@ -538,7 +547,7 @@ LRESULT CALLBACK VideoRenderer_EVR::VideoWndProc(HWND hwnd, UINT uMsg, WPARAM wP
 		{
 			VideoRenderer_EVR *pThis = GetThis(hwnd);
 
-			if (pThis->m_hwndMessageDrain) {
+			if ((pThis != nullptr) && pThis->m_hwndMessageDrain) {
 				::PostMessage(pThis->m_hwndMessageDrain, uMsg, wParam, lParam);
 				return 0;
 			}
@@ -558,7 +567,7 @@ LRESULT CALLBACK VideoRenderer_EVR::VideoWndProc(HWND hwnd, UINT uMsg, WPARAM wP
 		{
 			VideoRenderer_EVR *pThis = GetThis(hwnd);
 
-			if (pThis->m_hwndMessageDrain) {
+			if ((pThis != nullptr) && pThis->m_hwndMessageDrain) {
 				POINT pt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
 
 				::MapWindowPoints(hwnd, pThis->m_hwndMessageDrain, &pt, 1);
@@ -572,8 +581,10 @@ LRESULT CALLBACK VideoRenderer_EVR::VideoWndProc(HWND hwnd, UINT uMsg, WPARAM wP
 		if (LOWORD(lParam) == HTCLIENT) {
 			VideoRenderer_EVR *pThis = GetThis(hwnd);
 
-			::SetCursor(pThis->m_ShowCursor ? ::LoadCursor(nullptr, IDC_ARROW) : nullptr);
-			return TRUE;
+			if (pThis != nullptr) {
+				::SetCursor(pThis->m_ShowCursor ? ::LoadCursor(nullptr, IDC_ARROW) : nullptr);
+				return TRUE;
+			}
 		}
 		break;
 
@@ -581,7 +592,9 @@ LRESULT CALLBACK VideoRenderer_EVR::VideoWndProc(HWND hwnd, UINT uMsg, WPARAM wP
 		{
 			VideoRenderer_EVR *pThis = GetThis(hwnd);
 
-			pThis->m_hwndVideo = nullptr;
+			if (pThis != nullptr)
+				pThis->m_hwndVideo = nullptr;
+			::SetWindowLongPtr(hwnd, GWLP_USERDATA, 0);
 		}
 		return 0;
 	}

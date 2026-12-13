@@ -71,6 +71,10 @@ void AC3Decoder::GetVersion(std::string *pVersion)
 
 AC3Decoder::AC3Decoder() noexcept
 	: m_pA52State(nullptr)
+	, m_A52Info{}
+	, m_SyncWord(0)
+	, m_FrameLength(0)
+	, m_FramePos(0)
 	, m_DecodeError(false)
 {
 }
@@ -289,6 +293,9 @@ bool AC3Decoder::OpenDecoder()
 	if (!m_pA52State)
 		return false;
 
+	m_pA52State->clev = static_cast<sample_t>(LEVEL_3DB);
+	m_pA52State->slev = static_cast<sample_t>(LEVEL_3DB);
+
 	m_SyncWord = 0;
 	m_FrameLength = 0;
 	m_FramePos = 0;
@@ -458,6 +465,9 @@ bool AC3Decoder::DecodeFrame(const uint8_t *pData, size_t *pDataSize, ReturnArg<
 		FrameFlags = A52_3F2R;
 	}
 
+	m_pA52State->clev = static_cast<sample_t>(LEVEL_3DB);
+	m_pA52State->slev = static_cast<sample_t>(LEVEL_3DB);
+
 	sample_t Level = 1.0f;
 	if (a52_frame(m_pA52State, m_FrameBuffer, &FrameFlags, &Level, 384.0f)) {
 		LIBISDB_TRACE(LIBISDB_STR("a52_frame() error\n"));
@@ -467,7 +477,7 @@ bool AC3Decoder::DecodeFrame(const uint8_t *pData, size_t *pDataSize, ReturnArg<
 
 	// a52 はアップミックスしないため、要求した構成ではなく
 	// a52_frame() が返した実際の出力構成に従って並べる
-	int ChannelMap[6];
+	int ChannelMap[6] = { 0, 1, 2, 3, 4, 5 };
 	int A52Channels;
 	if (OutChannels == 6) {
 		A52Channels = GetA52OutputChannelMap(FrameFlags, ChannelMap);
@@ -477,9 +487,11 @@ bool AC3Decoder::DecodeFrame(const uint8_t *pData, size_t *pDataSize, ReturnArg<
 			return false;
 		}
 	} else {
-		A52Channels = std::min<int>(OutChannels, 6);
-		for (int j = 0; j < A52Channels; j++)
-			ChannelMap[j] = j;
+		if (OutChannels > 2) {
+			ResetDecoder();
+			return false;
+		}
+		A52Channels = OutChannels;
 	}
 
 	const bool SplitMonoSurround =

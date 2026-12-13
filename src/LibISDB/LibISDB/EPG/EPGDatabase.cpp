@@ -371,6 +371,10 @@ bool EPGDatabase::EnumEventsSortedByTime(
 		itEnd = pService->TimeMap.end();
 	}
 
+	if ((itTime != pService->TimeMap.end()) && (itEnd != pService->TimeMap.end())
+			&& !(itTime->StartTime < itEnd->StartTime))
+		return true;
+
 	for (; (itTime != itEnd) && (itTime != pService->TimeMap.end()); ++itTime) {
 		auto itEvent = pService->EventMap.find(itTime->EventID);
 		if (itEvent != pService->EventMap.end()) {
@@ -399,8 +403,9 @@ bool EPGDatabase::SetServiceEventList(const ServiceInfo &Info, EventList &&List)
 	Service.EventMap.rehash(300);
 
 	for (EventInfo &Event : List) {
-		Service.EventMap.emplace(Event.EventID, std::move(Event));
-		Service.TimeMap.emplace(Event);
+		const auto [it, Inserted] = Service.EventMap.emplace(Event.EventID, std::move(Event));
+		if (Inserted)
+			Service.TimeMap.emplace(it->second);
 	}
 
 	return true;
@@ -779,7 +784,7 @@ bool EPGDatabase::UpdateSection(
 						Info.LanguageCode = pAudioDesc->GetLanguageCode();
 						Info.LanguageCode2 = pAudioDesc->GetLanguageCode2();
 						if (pAudioDesc->GetText(&StrBuf))
-							m_StringDecoder.Decode(StrBuf, &Info.Text);
+							m_StringDecoder.Decode(StrBuf, &Info.Text, m_StringDecodeFlags);
 					});
 			}
 
@@ -941,8 +946,7 @@ bool EPGDatabase::UpdateTOT(const TOTTable *pTOTTable)
 
 	// Guard against CRC-less TDT RF bit-flip producing a far-future timestamp that would
 	// poison UpdatedTime and block subsequent real EPG updates.
-	const DescriptorBlock *pTOTDesc = pTOTTable->GetTOTDescriptorBlock();
-	if (HasNowUTC && (pTOTDesc == nullptr || pTOTDesc->GetDescriptorCount() == 0)) {
+	if (HasNowUTC && (pTOTTable->GetTableID() == TOTTable::TDT_TABLE_ID)) {
 		const long long FutureDiff = static_cast<long long>(Time.GetLinearSeconds())
 			- static_cast<long long>(NowUTC.GetLinearSeconds());
 		if (FutureDiff > 366LL * 24 * 60 * 60)
@@ -1038,18 +1042,22 @@ bool EPGDatabase::MergeEventMap(
 
 #ifdef LIBISDB_DEBUG
 	// 更新される範囲をトレース出力
-	{
+	if (!Map.TimeMap.empty()) {
 		DateTime OldestTime, NewestTime;
 
-		Map.EventMap.find(Map.TimeMap.begin()->EventID)->second.GetStartTime(&OldestTime);
-		Map.EventMap.find(Map.TimeMap.rbegin()->EventID)->second.GetEndTime(&NewestTime);
+		auto itOldest = Map.EventMap.find(Map.TimeMap.begin()->EventID);
+		auto itNewest = Map.EventMap.find(Map.TimeMap.rbegin()->EventID);
+		if ((itOldest != Map.EventMap.end()) && (itNewest != Map.EventMap.end())) {
+			itOldest->second.GetStartTime(&OldestTime);
+			itNewest->second.GetEndTime(&NewestTime);
 
-		LIBISDB_TRACE(
-			LIBISDB_STR("EPGDatabase::MergeEventMap() : [{:x} {:x} {:x}] {}/{} {}:{:02} - {}/{} {}:{:02} {} Events\n"),
-			Info.NetworkID, Info.TransportStreamID, Info.ServiceID,
-			OldestTime.Month, OldestTime.Day, OldestTime.Hour, OldestTime.Minute,
-			NewestTime.Month, NewestTime.Day, NewestTime.Hour, NewestTime.Minute,
-			Map.EventMap.size());
+			LIBISDB_TRACE(
+				LIBISDB_STR("EPGDatabase::MergeEventMap() : [{:x} {:x} {:x}] {}/{} {}:{:02} - {}/{} {}:{:02} {} Events\n"),
+				Info.NetworkID, Info.TransportStreamID, Info.ServiceID,
+				OldestTime.Month, OldestTime.Day, OldestTime.Hour, OldestTime.Minute,
+				NewestTime.Month, NewestTime.Day, NewestTime.Hour, NewestTime.Minute,
+				Map.EventMap.size());
+		}
 	}
 #endif
 
@@ -1523,8 +1531,7 @@ bool EPGDatabase::ScheduleInfo::OnSection(const EITTable *pTable, int Hour)
 		Segment.SectionFlags |= SectionFlag;
 		m_SectionUpdateCount++;
 
-		LIBISDB_ASSERT(!Table.IsComplete);
-		if (Segment.SectionFlags == (1 << Segment.SectionCount) - 1) {
+		if (!Table.IsComplete && (Segment.SectionFlags == (1 << Segment.SectionCount) - 1)) {
 			Table.IsComplete = IsTableComplete(TableIndex, Hour, IsExtended);
 		}
 	}

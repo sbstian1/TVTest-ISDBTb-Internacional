@@ -300,9 +300,11 @@ INT_PTR CInitialSettings::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lP
 					Message = GetAppClass().LanguageManager.Translate(
 						TEXT("No se encontró decodificador para {0}, por lo que no se podrá reproducir.\n")
 						TEXT("Para reproducir video, instale el decodificador correspondiente."));
-					const size_t Pos = Message.find(TEXT("{0}"));
-					if (Pos != String::npos)
+					size_t Pos = 0;
+					while ((Pos = Message.find(TEXT("{0}"), Pos)) != String::npos) {
 						Message.replace(Pos, 3, Codecs);
+						Pos += Codecs.length();
+					}
 					::MessageBox(
 						hDlg, Message.c_str(),
 						GetAppClass().LanguageManager.Translate(TEXT("Información")),

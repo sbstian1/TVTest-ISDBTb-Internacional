@@ -110,14 +110,21 @@ bool VideoParser::SARToDAR(
 	int SARX, int SARY, int Width, int Height,
 	int *pDARX, int *pDARY)
 {
-	const int DispWidth = Width * SARX, DispHeight = Height * SARY;
-	const int Denom = std::gcd(DispWidth, DispHeight);
+	if ((SARX <= 0) || (SARY <= 0) || (Width <= 0) || (Height <= 0))
+		return false;
+
+	const int64_t DispWidth = static_cast<int64_t>(Width) * SARX;
+	const int64_t DispHeight = static_cast<int64_t>(Height) * SARY;
+	const int64_t Denom = std::gcd(DispWidth, DispHeight);
 
 	if (Denom != 0) {
-		int DARX = DispWidth / Denom, DARY = DispHeight / Denom;
-		*pDARX = DARX;
-		*pDARY = DARY;
-		return true;
+		const int64_t DARX = DispWidth / Denom;
+		const int64_t DARY = DispHeight / Denom;
+		if ((DARX <= INT_MAX) && (DARY <= INT_MAX)) {
+			*pDARX = static_cast<int>(DARX);
+			*pDARY = static_cast<int>(DARY);
+			return true;
+		}
 	}
 
 	return false;

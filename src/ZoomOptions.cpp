@@ -272,7 +272,14 @@ int CZoomOptions::GetIndexByCommand(int Command) const
 
 void CZoomOptions::FormatCommandText(int Command, const ZoomInfo &Info, LPTSTR pszText, size_t MaxLength) const
 {
-	const int Length = ::LoadString(GetAppClass().GetResourceInstance(), Command, pszText, static_cast<int>(MaxLength));
+	int Length = ::LoadString(GetAppClass().GetResourceInstance(), Command, pszText, static_cast<int>(MaxLength));
+	if (Length > 0) {
+		LPCTSTR pszTranslated = GetAppClass().LanguageManager.Translate(pszText);
+		if (pszTranslated != pszText) {
+			StringCopy(pszText, pszTranslated, MaxLength);
+			Length = ::lstrlen(pszText);
+		}
+	}
 	if (Command >= CM_CUSTOMZOOM_FIRST && Command <= CM_CUSTOMZOOM_LAST) {
 		if (Info.Type == ZoomType::Rate)
 			StringFormat(pszText + Length, MaxLength - Length, TEXT(" : {}%"), Info.Rate.GetPercentage());

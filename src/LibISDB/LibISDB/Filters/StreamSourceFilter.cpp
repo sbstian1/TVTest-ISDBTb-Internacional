@@ -121,13 +121,15 @@ bool StreamSourceFilter::StopStreaming()
 		m_IsStreaming = false;
 	}
 
+	const bool Result = FilterBase::StopStreaming();
+
 	m_OutputBuffer.FreeBuffer();
 
 	ResetError();
 
 	m_EventListenerList.CallEventListener(&EventListener::OnStreamingStop, this);
 
-	return FilterBase::StopStreaming();
+	return Result;
 }
 
 

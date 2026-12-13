@@ -93,7 +93,15 @@ int CWheelCommandManager::GetCommandText(int ID, LPTSTR pszText, int MaxText) co
 	if (pszText == nullptr || MaxText < 1)
 		return 0;
 
-	return ::LoadString(GetAppClass().GetResourceInstance(), ID, pszText, MaxText);
+	const int Length = ::LoadString(GetAppClass().GetResourceInstance(), ID, pszText, MaxText);
+	if (Length > 0) {
+		LPCTSTR pszTranslated = GetAppClass().LanguageManager.Translate(pszText);
+		if (pszTranslated != pszText) {
+			StringCopy(pszText, pszTranslated, MaxText);
+			return ::lstrlen(pszText);
+		}
+	}
+	return Length;
 }
 
 

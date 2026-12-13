@@ -679,6 +679,15 @@ bool NITMultiTable::IsNITComplete() const
 }
 
 
+bool NITMultiTable::OnPSISection(const PSISectionParser *pSectionParser, const PSISection *pSection)
+{
+	if (pSection->GetTableID() != NITTable::TABLE_ID)
+		return false;
+
+	return PSITable::OnPSISection(pSectionParser, pSection);
+}
+
+
 PSITableBase * NITMultiTable::CreateSectionTable(const PSISection *pSection)
 {
 	return new NITTable;
@@ -1146,6 +1155,15 @@ bool BITMultiTable::IsBITComplete() const
 }
 
 
+bool BITMultiTable::OnPSISection(const PSISectionParser *pSectionParser, const PSISection *pSection)
+{
+	if (pSection->GetTableID() != BITTable::TABLE_ID)
+		return false;
+
+	return PSITable::OnPSISection(pSectionParser, pSection);
+}
+
+
 PSITableBase * BITMultiTable::CreateSectionTable(const PSISection *pSection)
 {
 	return new BITTable;
@@ -1313,13 +1331,13 @@ bool TOTTable::OnTableUpdate(const PSISection *pCurSection, const PSISection *pO
 
 	if (TableID == TDT_TABLE_ID) {
 		// TDT (table_id 0x70): 5-byte MJD+BCD time, no descriptors, no CRC-32
+		// Keep previously received TOT descriptors (e.g. LocalTimeOffsetDescriptor) intact.
 		if (DataSize < 5)
 			return false;
 		DateTime NewTime;
 		if (!MJDBCDTimeToDateTime(pData, &NewTime))
 			return false;
 		m_DateTime = NewTime;
-		m_DescriptorBlock.Reset();
 		return true;
 	}
 

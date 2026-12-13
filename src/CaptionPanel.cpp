@@ -243,6 +243,8 @@ void CCaptionPanel::AddNextCaption(BYTE Language)
 	if (Language == m_CurLanguage) {
 		::PostMessage(m_hwnd, WM_APP_ADD_CAPTION, Language, 0);
 	} else {
+		if (Lang.CaptionList.size() >= MAX_QUEUE_TEXT)
+			Lang.CaptionList.pop_front();
 		Lang.CaptionList.push_back(Lang.NextCaption);
 		Lang.NextCaption.clear();
 	}

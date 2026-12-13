@@ -1335,9 +1335,8 @@ bool CChannelPanel::ShowEventInfoPopup(LPARAM Param, CEventInfoPopup *pPopup)
 	if (m_pLogoManager != nullptr) {
 		int IconWidth, IconHeight;
 		pPopup->GetPreferredIconSize(&IconWidth, &IconHeight);
-		hIcon = m_pLogoManager->CreateLogoIcon(
-			pChEventInfo->GetNetworkID(),
-			pChEventInfo->GetServiceID(),
+		hIcon = m_pLogoManager->CreateChannelLogoIcon(
+			pChEventInfo->GetChannelInfo(),
 			IconWidth, IconHeight);
 	}
 

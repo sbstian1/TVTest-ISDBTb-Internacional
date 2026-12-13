@@ -135,7 +135,11 @@ INT_PTR CChannelPropDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM 
 
 				::GetDlgItemText(hDlg, IDC_CHANNELPROP_NAME, szName, lengthof(szName));
 				if (szName[0] == '\0') {
-					::MessageBox(hDlg, TEXT("Ingrese un nombre."), TEXT("Aviso"), MB_OK | MB_ICONINFORMATION);
+					::MessageBox(
+						hDlg,
+						GetAppClass().LanguageManager.Translate(TEXT("Ingrese un nombre.")),
+						GetAppClass().LanguageManager.Translate(TEXT("Aviso")),
+						MB_OK | MB_ICONINFORMATION);
 					SetDlgItemFocus(hDlg, IDC_CHANNELPROP_NAME);
 					return TRUE;
 				}
@@ -150,16 +154,27 @@ INT_PTR CChannelPropDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM 
 				if (szControlKey[0] != _T('\0')) {
 					LPTSTR pEnd = nullptr;
 					const long ParsedMajor = std::_tcstol(szControlKey, &pEnd, 10);
-					if (ParsedMajor < 0 || ParsedMajor > 9999) {
-						::MessageBox(hDlg, TEXT("Número de canal inválido."), TEXT("Aviso"), MB_OK | MB_ICONINFORMATION);
+					if (pEnd == szControlKey || (*pEnd != _T('\0') && *pEnd != _T('.'))
+							|| ParsedMajor < 0 || ParsedMajor > 9999) {
+						::MessageBox(
+							hDlg,
+							GetAppClass().LanguageManager.Translate(TEXT("Número de canal inválido.")),
+							GetAppClass().LanguageManager.Translate(TEXT("Aviso")),
+							MB_OK | MB_ICONINFORMATION);
 						SetDlgItemFocus(hDlg, IDC_CHANNELPROP_CONTROLKEY);
 						return TRUE;
 					}
 					ControlKey = static_cast<int>(ParsedMajor);
-					if (pEnd != nullptr && *pEnd == _T('.')) {
-						const long ParsedMinor = std::_tcstol(pEnd + 1, nullptr, 10);
-						if (ParsedMinor < 0 || ParsedMinor > 999) {
-							::MessageBox(hDlg, TEXT("Número de subcanal inválido."), TEXT("Aviso"), MB_OK | MB_ICONINFORMATION);
+					if (*pEnd == _T('.')) {
+						LPTSTR pMinorEnd = nullptr;
+						const long ParsedMinor = std::_tcstol(pEnd + 1, &pMinorEnd, 10);
+						if (pMinorEnd == pEnd + 1 || *pMinorEnd != _T('\0')
+								|| ParsedMinor < 0 || ParsedMinor > 999) {
+							::MessageBox(
+								hDlg,
+								GetAppClass().LanguageManager.Translate(TEXT("Número de subcanal inválido.")),
+								GetAppClass().LanguageManager.Translate(TEXT("Aviso")),
+								MB_OK | MB_ICONINFORMATION);
 							SetDlgItemFocus(hDlg, IDC_CHANNELPROP_CONTROLKEY);
 							return TRUE;
 						}
@@ -752,10 +767,11 @@ bool CChannelScan::SetPreset(bool fAuto)
 			return false;
 		if (::MessageBox(
 					m_hDlg,
-					TEXT("Este BonDriver puede tener canales diferentes a los predeterminados.\n")
-					TEXT("Se recomienda escanear sin usar los preajustes.\n")
-					TEXT("¿Desea cargar los preajustes?"),
-					TEXT("Cargar preajustes"),
+					GetAppClass().LanguageManager.Translate(
+						TEXT("Este BonDriver puede tener canales diferentes a los predeterminados.\n")
+						TEXT("Se recomienda escanear sin usar los preajustes.\n")
+						TEXT("¿Desea cargar los preajustes?")),
+					GetAppClass().LanguageManager.Translate(TEXT("Cargar preajustes")),
 					MB_YESNO | MB_DEFBUTTON2 | MB_ICONINFORMATION) != IDYES)
 			return false;
 	}
@@ -922,10 +938,11 @@ INT_PTR CChannelScan::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam
 					if (pSourceFilter->GetChannelName(Space, 0) == nullptr) {
 						::MessageBox(
 							hDlg,
-							TEXT("No hay canales en este espacio de sintonización.\n")
-							TEXT("Compruebe si seleccionó el espacio correcto\n")
-							TEXT("o si el sintonizador está configurado adecuadamente."),
-							TEXT("Escaneo de canales"),
+							GetAppClass().LanguageManager.Translate(
+								TEXT("No hay canales en este espacio de sintonización.\n")
+								TEXT("Compruebe si seleccionó el espacio correcto\n")
+								TEXT("o si el sintonizador está configurado adecuadamente.")),
+							GetAppClass().LanguageManager.Translate(TEXT("Escaneo de canales")),
 							MB_OK | MB_ICONEXCLAMATION);
 						return TRUE;
 					}
@@ -996,7 +1013,7 @@ INT_PTR CChannelScan::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam
 
 							int SortColumn;
 							if (m_ScanningChannelList.HasRemoteControlKeyID()
-									&& GetAppClass().NetworkDefinition.IsTerrestrialNetworkID(
+									&& !GetAppClass().NetworkDefinition.IsSatelliteNetworkID(
 										m_ScanningChannelList.GetChannelInfo(0)->GetNetworkID()))
 								SortColumn = COLUMN_REMOTECONTROLKEYID;
 							else
@@ -1014,21 +1031,26 @@ INT_PTR CChannelScan::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam
 							ListView_EnsureVisible(hwndList, 0, FALSE);
 						} else {
 							// チャンネルが検出できなかった
+							const auto &LangMgr = GetAppClass().LanguageManager;
 							String Message;
 
-							Message = TEXT("No se detectaron canales.");
+							Message = LangMgr.Translate(TEXT("No se detectaron canales."));
 							if ((m_fIgnoreSignalLevel
 										&& m_MaxSignalLevel < 1.0f)
 									|| (!m_fIgnoreSignalLevel
 										&& m_MaxSignalLevel < m_SignalLevelThreshold)) {
-								Message += TEXT("\nEl nivel de señal es demasiado bajo o no se puede obtener.");
+								Message += TEXT("\n");
+								Message += LangMgr.Translate(TEXT("El nivel de señal es demasiado bajo o no se puede obtener."));
 								if (!m_fIgnoreSignalLevel
-										&& m_MaxBitRate > 8000000)
-									Message += TEXT("\nIntente marcar [Ignorar nivel de señal] y volver a escanear.");
+										&& m_MaxBitRate > 8000000) {
+									Message += TEXT("\n");
+									Message += LangMgr.Translate(TEXT("Intente marcar [Ignorar nivel de señal] y volver a escanear."));
+								}
 							} else if (m_MaxBitRate < 8000000) {
-								Message += TEXT("\nNo se puede recibir el flujo.");
+								Message += TEXT("\n");
+								Message += LangMgr.Translate(TEXT("No se puede recibir el flujo."));
 							}
-							::MessageBox(hDlg, Message.c_str(), TEXT("Resultado del escaneo"), MB_OK | MB_ICONEXCLAMATION);
+							::MessageBox(hDlg, Message.c_str(), LangMgr.Translate(TEXT("Resultado del escaneo")), MB_OK | MB_ICONEXCLAMATION);
 						}
 						m_fUpdated = true;
 					} else {
@@ -1224,16 +1246,23 @@ INT_PTR CChannelScan::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam
 								TCHAR szText[256 + MAX_PATH * 10];
 								CStaticStringFormatter Formatter(szText, lengthof(szText));
 
-								Formatter.AppendFormat(
-									TEXT("¿Desea aplicar los resultados del escaneo de {}\ntambién a los siguientes BonDriver?\n\n"),
+								TCHAR szHeader[256];
+								StringVFormat(
+									szHeader,
+									GetAppClass().LanguageManager.Translate(
+										TEXT("¿Desea aplicar los resultados del escaneo de {}\ntambién a los siguientes BonDriver?\n\n")),
 									::PathFindFileName(szFileName));
+								Formatter.Append(szHeader);
 								for (int i = 1; i <= 9; i++) {
 									if ((Exists & (1U << i)) != 0) {
 										*pSequence = _T('0') + i;
 										Formatter.AppendFormat(TEXT("- {}\n"), pszName);
 									}
 								}
-								if (::MessageBox(hDlg, Formatter.GetString(), TEXT("Escaneo de canales"), MB_YESNO | MB_ICONINFORMATION) == IDYES) {
+								if (::MessageBox(
+										hDlg, Formatter.GetString(),
+										GetAppClass().LanguageManager.Translate(TEXT("Escaneo de canales")),
+										MB_YESNO | MB_ICONINFORMATION) == IDYES) {
 									for (int i = 1; i <= 9; i++) {
 										if ((Exists & (1U << i)) != 0) {
 											::PathRenameExtension(szSequenceFileName, CHANNEL_FILE_EXTENSION);
@@ -1430,9 +1459,9 @@ INT_PTR CChannelScan::ScanDlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lP
 			if (m_fIgnoreSignalLevel)
 				EstimateRemain += (NumChannels - CurChannel) * m_RetryCount * m_RetryInterval;
 			EstimateRemain = (EstimateRemain + 500) / 1000;
-			StringFormat(
+			StringVFormat(
 				szText,
-				TEXT("Escaneando canal {}/{}... (Restante {}:{:02})"),
+				GetAppClass().LanguageManager.Translate(TEXT("Escaneando canal {}/{}... (Restante {}:{:02})")),
 				CurChannel + 1, NumChannels,
 				EstimateRemain / 60, EstimateRemain % 60);
 			::SetDlgItemText(hDlg, IDC_CHANNELSCAN_INFO, szText);
@@ -1475,25 +1504,27 @@ INT_PTR CChannelScan::ScanDlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lP
 				CMessageDialog Dialog;
 
 				if (Result == ScanResult::SetChannelPartiallyFailed) {
+					const auto &LangMgr = GetAppClass().LanguageManager;
 					const int ChannelCount = LOWORD(lParam);
 					const int ErrorCount = HIWORD(lParam);
 					String Message;
 					if (ErrorCount < ChannelCount) {
-						StringFormat(
+						StringVFormat(
 							&Message,
-							TEXT("De {} canales, {} cambios de canal no fueron aceptados por el BonDriver.\n")
-							TEXT("(Si todos los canales recibibles fueron escaneados, no hay inconveniente)"),
+							LangMgr.Translate(
+								TEXT("De {} canales, {} cambios de canal no fueron aceptados por el BonDriver.\n")
+								TEXT("(Si todos los canales recibibles fueron escaneados, no hay inconveniente)")),
 							ChannelCount, ErrorCount);
-						Dialog.Show(hDlg, CMessageDialog::MessageType::Info, Message.c_str(), nullptr, nullptr, TEXT("Información"));
+						Dialog.Show(hDlg, CMessageDialog::MessageType::Info, Message.c_str(), nullptr, nullptr, LangMgr.Translate(TEXT("Información")));
 					} else {
 						Dialog.Show(
 							hDlg, CMessageDialog::MessageType::Warning,
-							TEXT("No se pudo escanear porque el BonDriver no aceptó la solicitud de cambio de canal."));
+							LangMgr.Translate(TEXT("No se pudo escanear porque el BonDriver no aceptó la solicitud de cambio de canal.")));
 					}
 				} else if (Result == ScanResult::SetChannelTimeout) {
 					Dialog.Show(
 						hDlg, CMessageDialog::MessageType::Warning,
-						TEXT("Tiempo de espera agotado al cambiar de canal."));
+						GetAppClass().LanguageManager.Translate(TEXT("Tiempo de espera agotado al cambiar de canal.")));
 				}
 
 				::EndDialog(hDlg, IDOK);
@@ -1870,6 +1901,9 @@ void CChannelScan::Scan()
 					if ((ServiceInfo.ServiceType != LibISDB::SERVICE_TYPE_DIGITAL_TV
 								&& ServiceInfo.ServiceType != LibISDB::SERVICE_TYPE_PROMOTION_VIDEO
 								&& ServiceInfo.ServiceType != LibISDB::SERVICE_TYPE_4K_TV
+								&& ServiceInfo.ServiceType != 0x16
+								&& ServiceInfo.ServiceType != 0x19
+								&& ServiceInfo.ServiceType != 0x1F
 								&& !(bIs1Seg && m_fDetect1SegService)
 #ifdef TVTEST_FOR_1SEG
 								&& ServiceInfo.ServiceType != LibISDB::SERVICE_TYPE_DATA
@@ -1956,12 +1990,23 @@ void CChannelScan::Scan()
 #else
 								it->ServiceType == LibISDB::SERVICE_TYPE_DIGITAL_TV
 								|| it->ServiceType == LibISDB::SERVICE_TYPE_4K_TV
+								|| it->ServiceType == 0x16
+								|| it->ServiceType == 0x19
+								|| it->ServiceType == 0x1F
 #endif
 								|| it->ServiceType == LibISDB::SERVICE_TYPE_DIGITAL_AUDIO)) {
 						pChInfo->SetServiceID(it->ServiceID);
 						pChInfo->SetServiceType(it->ServiceType);
-						if (RemoteControlKeyID > 0)
-							pChInfo->SetSubChannelNo((it->ServiceID != 0) ? ((it->ServiceID & 0x07) + 1) : 1);
+						if (!fIsSatellite && RemoteControlKeyID > 0) {
+							const int SrvIdx = pAnalyzer->GetServiceIndexByID(it->ServiceID);
+							const bool bIs1Seg =
+								(SrvIdx >= 0 && pAnalyzer->Is1SegService(SrvIdx))
+								|| (it->ServiceID != 0 && ((it->ServiceID & 0x0180) == 0x0180));
+							if (bIs1Seg)
+								pChInfo->SetSubChannelNo(31 + (it->ServiceID & 0x07));
+							else
+								pChInfo->SetSubChannelNo((it->ServiceID != 0) ? ((it->ServiceID & 0x07) + 1) : 1);
+						}
 						break;
 					}
 				}
@@ -2031,6 +2076,9 @@ bool CChannelScan::IsScanServiceType(BYTE ServiceType, bool fData) const
 	return ServiceType == LibISDB::SERVICE_TYPE_DIGITAL_TV
 		|| ServiceType == LibISDB::SERVICE_TYPE_PROMOTION_VIDEO
 		|| ServiceType == LibISDB::SERVICE_TYPE_4K_TV
+		|| ServiceType == 0x16
+		|| ServiceType == 0x19
+		|| ServiceType == 0x1F
 		|| (m_fDetectAudioService && ServiceType == LibISDB::SERVICE_TYPE_DIGITAL_AUDIO)
 		|| (fData && ServiceType == LibISDB::SERVICE_TYPE_DATA);
 }

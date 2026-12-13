@@ -87,13 +87,30 @@ int CAudioManager::GetDefaultAudio(AudioSelectInfo *pSelectInfo) const
 
 	const CAudioOptions &AudioOptions = GetAppClass().AudioOptions;
 
+	auto NormalizeISO639LanguageCode = [](DWORD Code) -> DWORD {
+		switch (Code) {
+		case 0x65736C: // esl -> spa
+			return 0x737061;
+		case 0x667265: // fre -> fra
+			return 0x667261;
+		case 0x676572: // ger -> deu
+			return 0x646575;
+		case 0x636869: // chi -> zho
+			return 0x7A686F;
+		default:
+			return Code;
+		}
+	};
+
 	if (AudioOptions.GetEnableLanguagePriority()) {
 		const CAudioOptions::AudioLanguageList &PriorityList = AudioOptions.GetLanguagePriority();
 
 		if (!PriorityList.empty()) {
 			for (auto const &Priority : PriorityList) {
+				const DWORD PriorityLang = NormalizeISO639LanguageCode(Priority.Language);
 				for (auto itAudio = m_AudioList.begin(); itAudio != m_AudioList.end(); ++itAudio) {
-					if (itAudio->Language == Priority.Language
+					if ((itAudio->Language == Priority.Language
+								|| NormalizeISO639LanguageCode(itAudio->Language) == PriorityLang)
 							&& itAudio->DualMono != DualMonoMode::Both) {
 						if (!Priority.fSub
 								|| itAudio != m_AudioList.begin()
@@ -419,7 +436,12 @@ void CAudioManager::MakeAudioList()
 				const AudioInfo &Info = m_EventAudioList[j];
 
 				if (Info.ComponentTag == ComponentTag) {
-					m_AudioList.emplace_back(Info).ID = ID;
+					const DWORD PMTLang =
+						(i < m_AudioStreamLanguageList.size()) ? m_AudioStreamLanguageList[i] : 0;
+					AudioInfo &Added = m_AudioList.emplace_back(Info);
+					Added.ID = ID;
+					if ((Added.Language == 0 || Added.Language == 0x756E64) && PMTLang != 0)
+						Added.Language = PMTLang;
 					if (Info.IsDualMono()) {
 						m_AudioList.emplace_back(m_EventAudioList[j + 1]).ID = ID;
 						m_AudioList.emplace_back(m_EventAudioList[j + 2]).ID = ID;

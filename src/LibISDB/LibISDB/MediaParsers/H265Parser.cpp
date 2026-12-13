@@ -75,7 +75,9 @@ bool H265AccessUnit::ParseHeader()
 		Pos += 2;
 		if (NextPos - 3 < Pos)
 			break;
-		const size_t NALUnitSize = NextPos - 3 - Pos;
+		size_t NALUnitSize = NextPos - 3 - Pos;
+		while ((NALUnitSize > 0) && (m_pData[Pos + NALUnitSize - 1] == 0x00))
+			--NALUnitSize;
 
 		if (NALUnitType == 0x21) {
 			// Sequence parameter set
@@ -383,9 +385,11 @@ uint16_t H265AccessUnit::GetHorizontalSize() const noexcept
 {
 	uint16_t Width = m_Header.SPS.PicWidthInLumaSamples;
 	if (m_Header.SPS.ConformanceWindowFlag) {
-		const uint16_t Crop = (m_Header.SPS.ConfWinLeftOffset + m_Header.SPS.ConfWinRightOffset) * GetSubWidthC();
+		const uint32_t Crop =
+			(static_cast<uint32_t>(m_Header.SPS.ConfWinLeftOffset) + m_Header.SPS.ConfWinRightOffset)
+			* GetSubWidthC();
 		if (Crop < Width)
-			Width -= Crop;
+			Width -= static_cast<uint16_t>(Crop);
 	}
 	return Width;
 }
@@ -395,9 +399,11 @@ uint16_t H265AccessUnit::GetVerticalSize() const noexcept
 {
 	uint16_t Height = m_Header.SPS.PicHeightInLumaSamples;
 	if (m_Header.SPS.ConformanceWindowFlag) {
-		const uint16_t Crop = (m_Header.SPS.ConfWinTopOffset + m_Header.SPS.ConfWinBottomOffset) * GetSubHeightC();
+		const uint32_t Crop =
+			(static_cast<uint32_t>(m_Header.SPS.ConfWinTopOffset) + m_Header.SPS.ConfWinBottomOffset)
+			* GetSubHeightC();
 		if (Crop < Height)
-			Height -= Crop;
+			Height -= static_cast<uint16_t>(Crop);
 	}
 	return Height;
 }

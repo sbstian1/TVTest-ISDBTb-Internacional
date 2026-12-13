@@ -255,6 +255,7 @@ namespace LibISDB
 
 	protected:
 	// PSITable
+		bool OnPSISection(const PSISectionParser *pSectionParser, const PSISection *pSection) override;
 		PSITableBase * CreateSectionTable(const PSISection *pSection) override;
 	};
 
@@ -408,6 +409,7 @@ namespace LibISDB
 
 	protected:
 	// PSITable
+		bool OnPSISection(const PSISectionParser *pSectionParser, const PSISection *pSection) override;
 		PSITableBase * CreateSectionTable(const PSISection *pSection) override;
 	};
 

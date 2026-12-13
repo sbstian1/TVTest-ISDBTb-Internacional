@@ -724,10 +724,22 @@ int CUICore::FormatCurrentAudioText(LPTSTR pszText, int MaxLength) const
 						TEXT("Secundario") :
 						TEXT("Princ.+Sec.")));
 		}
-	} else if (NumAudio > 1
-			&& pAnalyzer->GetEventAudioInfo(m_App.CoreEngine.GetServiceIndex(), GetAudioStream(), &AudioInfo)) {
-		TCHAR szFormat[16];
+	} else {
+		const bool fHasEITAudio =
+			(NumAudio > 1)
+			&& pAnalyzer->GetEventAudioInfo(m_App.CoreEngine.GetServiceIndex(), GetAudioStream(), &AudioInfo);
+		uint32_t PMTLanguage = 0;
+		if (NumAudio > 1) {
+			LibISDB::AnalyzerFilter::ESInfoList AudioESList;
+			const int AudioStream = GetAudioStream();
+			if (AudioStream >= 0
+					&& pAnalyzer->GetAudioESList(m_App.CoreEngine.GetServiceIndex(), &AudioESList)
+					&& static_cast<size_t>(AudioStream) < AudioESList.size()) {
+				PMTLanguage = AudioESList[AudioStream].LanguageCode;
+			}
+		}
 
+		TCHAR szFormat[16];
 		switch (NumChannels) {
 		case 1:
 			StringCopy(szFormat, TEXT("[M]"));
@@ -747,7 +759,9 @@ int CUICore::FormatCurrentAudioText(LPTSTR pszText, int MaxLength) const
 		}
 
 		TCHAR szAudio[64];
-		if (!AudioInfo.Text.empty()) {
+		szAudio[0] = _T('\0');
+
+		if (fHasEITAudio && !AudioInfo.Text.empty()) {
 			LibISDB::String::size_type Pos = AudioInfo.Text.find(TEXT('\r'));
 			if (Pos != LibISDB::String::npos) {
 				TCHAR szBuf[64];
@@ -775,39 +789,51 @@ int CUICore::FormatCurrentAudioText(LPTSTR pszText, int MaxLength) const
 				if (p[Length] == _T(' '))
 					Length++;
 				if (p == szAudio && ::lstrlen(szAudio) == Length) {
-					GetLocalizedAudioLanguageText(m_App.LanguageManager, 
-						AudioInfo.LanguageCode,
+					const uint32_t LangCode =
+						(AudioInfo.LanguageCode != 0 && AudioInfo.LanguageCode != 0x756E64)
+							? AudioInfo.LanguageCode
+							: (PMTLanguage != 0 ? PMTLanguage : AudioInfo.LanguageCode);
+					GetLocalizedAudioLanguageText(m_App.LanguageManager,
+						LangCode,
 						szAudio, lengthof(szAudio),
 						LibISDB::LanguageTextType::Simple);
 				} else {
 					std::memmove(p, p + Length, (::lstrlen(p + Length) + 1) * sizeof(TCHAR));
 				}
 			}
-		} else {
-			GetLocalizedAudioLanguageText(m_App.LanguageManager, 
-				AudioInfo.LanguageCode,
-				szAudio, lengthof(szAudio),
-				LibISDB::LanguageTextType::Simple);
+		} else if (NumAudio > 1) {
+			const uint32_t LangCode =
+				(fHasEITAudio && AudioInfo.LanguageCode != 0 && AudioInfo.LanguageCode != 0x756E64)
+					? AudioInfo.LanguageCode
+					: (PMTLanguage != 0 ? PMTLanguage : (fHasEITAudio ? AudioInfo.LanguageCode : 0));
+			if (LangCode != 0) {
+				GetLocalizedAudioLanguageText(m_App.LanguageManager,
+					LangCode,
+					szAudio, lengthof(szAudio),
+					LibISDB::LanguageTextType::Simple);
+			}
 		}
 
-		Formatter.AppendFormat(TEXT("{} {}"), szFormat, szAudio);
-	} else {
-		switch (NumChannels) {
-		case 1:
-			Formatter.Append(m_App.LanguageManager.Translate(TEXT("Mono")));
-			break;
+		if (szAudio[0] != _T('\0')) {
+			Formatter.AppendFormat(TEXT("{} {}"), szFormat, szAudio);
+		} else {
+			switch (NumChannels) {
+			case 1:
+				Formatter.Append(m_App.LanguageManager.Translate(TEXT("Mono")));
+				break;
 
-		case 2:
-			Formatter.Append(m_App.LanguageManager.Translate(TEXT("Estéreo")));
-			break;
+			case 2:
+				Formatter.Append(m_App.LanguageManager.Translate(TEXT("Estéreo")));
+				break;
 
-		case 6:
-			Formatter.Append(TEXT("5.1ch"));
-			break;
+			case 6:
+				Formatter.Append(TEXT("5.1ch"));
+				break;
 
-		default:
-			Formatter.AppendFormat(TEXT("{}ch"), NumChannels);
-			break;
+			default:
+				Formatter.AppendFormat(TEXT("{}ch"), NumChannels);
+				break;
+			}
 		}
 	}
 
@@ -869,15 +895,50 @@ bool CUICore::GetSelectedAudioText(LPTSTR pszText, int MaxLength) const
 			}
 		} else {
 			TCHAR szText[LibISDB::MAX_LANGUAGE_TEXT_LENGTH];
-			if (AudioInfo.Text.empty())
-				GetLocalizedAudioLanguageText(m_App.LanguageManager, AudioInfo.LanguageCode, szText, lengthof(szText));
-			StringFormat(
-				pszText, MaxLength, TEXT("Audio {}: {}"),
-				GetAudioStream() + 1,
-				AudioInfo.Text.empty() ? szText : AudioInfo.Text.c_str());
+			szText[0] = _T('\0');
+			if (AudioInfo.Text.empty()) {
+				uint32_t LangCode = AudioInfo.LanguageCode;
+				if (LangCode == 0 || LangCode == 0x756E64) {
+					LibISDB::AnalyzerFilter::ESInfoList AudioESList;
+					const int AudioStream = GetAudioStream();
+					if (AudioStream >= 0
+							&& pAnalyzer->GetAudioESList(m_App.CoreEngine.GetServiceIndex(), &AudioESList)
+							&& static_cast<size_t>(AudioStream) < AudioESList.size()
+							&& AudioESList[AudioStream].LanguageCode != 0) {
+						LangCode = AudioESList[AudioStream].LanguageCode;
+					}
+				}
+				if (LangCode != 0)
+					GetLocalizedAudioLanguageText(m_App.LanguageManager, LangCode, szText, lengthof(szText));
+			}
+			LPCTSTR pszLabel = !AudioInfo.Text.empty() ? AudioInfo.Text.c_str() : szText;
+			if (pszLabel[0] != _T('\0')) {
+				StringFormat(pszText, MaxLength, TEXT("Audio {}: {}"), GetAudioStream() + 1, pszLabel);
+			} else {
+				StringFormat(pszText, MaxLength, TEXT("Audio {}"), GetAudioStream() + 1);
+			}
 		}
 	} else {
-		StringFormat(pszText, MaxLength, TEXT("Audio {}"), GetAudioStream() + 1);
+		TCHAR szText[LibISDB::MAX_LANGUAGE_TEXT_LENGTH];
+		szText[0] = _T('\0');
+		if (pAnalyzer != nullptr) {
+			LibISDB::AnalyzerFilter::ESInfoList AudioESList;
+			const int AudioStream = GetAudioStream();
+			if (AudioStream >= 0
+					&& pAnalyzer->GetAudioESList(m_App.CoreEngine.GetServiceIndex(), &AudioESList)
+					&& static_cast<size_t>(AudioStream) < AudioESList.size()
+					&& AudioESList[AudioStream].LanguageCode != 0) {
+				GetLocalizedAudioLanguageText(
+					m_App.LanguageManager,
+					AudioESList[AudioStream].LanguageCode,
+					szText, lengthof(szText));
+			}
+		}
+		if (szText[0] != _T('\0')) {
+			StringFormat(pszText, MaxLength, TEXT("Audio {}: {}"), GetAudioStream() + 1, szText);
+		} else {
+			StringFormat(pszText, MaxLength, TEXT("Audio {}"), GetAudioStream() + 1);
+		}
 	}
 
 	return true;
@@ -1496,14 +1557,12 @@ bool CUICore::UpdateIcon()
 		const CChannelInfo *pCurChannel = m_App.ChannelManager.GetCurrentChannelInfo();
 
 		if (pCurChannel != nullptr) {
-			hicoBig = m_App.LogoManager.CreateLogoIcon(
-				pCurChannel->GetNetworkID(),
-				pCurChannel->GetServiceID(),
+			hicoBig = m_App.LogoManager.CreateChannelLogoIcon(
+				*pCurChannel,
 				::GetSystemMetrics(SM_CXICON),
 				::GetSystemMetrics(SM_CYICON));
-			hicoSmall = m_App.LogoManager.CreateLogoIcon(
-				pCurChannel->GetNetworkID(),
-				pCurChannel->GetServiceID(),
+			hicoSmall = m_App.LogoManager.CreateChannelLogoIcon(
+				*pCurChannel,
 				::GetSystemMetrics(SM_CXSMICON),
 				::GetSystemMetrics(SM_CYSMICON));
 		}

@@ -153,7 +153,7 @@ int BitstreamReader::GetVLCSymbol(int *pInfo) noexcept
 		return -1;
 	}
 
-	int Info = 0;
+	uint32_t Info = 0;
 	while (Length-- > 0) {
 		Shift--;
 		if (Shift < 0) {
@@ -164,7 +164,7 @@ int BitstreamReader::GetVLCSymbol(int *pInfo) noexcept
 		Info |= (*p >> Shift) & 0x01;
 	}
 
-	*pInfo = Info;
+	*pInfo = static_cast<int>(Info);
 	m_BitPos += BitCount;
 
 	return static_cast<int>(BitCount);

@@ -218,7 +218,7 @@ bool CRecentChannelList::ReadSettings(CSettings &Settings)
 
 	for (int i = 0; i < Count; i++) {
 		TCHAR szName[32], szDriverName[MAX_PATH], szChannelName[MAX_CHANNEL_NAME];
-		int Space, Channel, ServiceID, NetworkID;
+		int Space, Channel, ServiceID, NetworkID, TransportStreamID, ChannelNo, SubChannelNo;
 
 		StringFormat(szName, TEXT("History{}_Driver"), i);
 		if (!Settings.Read(szName, szDriverName, lengthof(szDriverName))
@@ -240,9 +240,20 @@ bool CRecentChannelList::ReadSettings(CSettings &Settings)
 		StringFormat(szName, TEXT("History{}_NetworkID"), i);
 		if (!Settings.Read(szName, &NetworkID))
 			NetworkID = 0;
-		CChannelInfo ChannelInfo(Space, Channel, 0, szChannelName);
+		StringFormat(szName, TEXT("History{}_TransportStreamID"), i);
+		if (!Settings.Read(szName, &TransportStreamID))
+			TransportStreamID = 0;
+		StringFormat(szName, TEXT("History{}_ChannelNo"), i);
+		if (!Settings.Read(szName, &ChannelNo))
+			ChannelNo = 0;
+		StringFormat(szName, TEXT("History{}_SubChannelNo"), i);
+		if (!Settings.Read(szName, &SubChannelNo))
+			SubChannelNo = 0;
+		CChannelInfo ChannelInfo(Space, Channel, ChannelNo, szChannelName);
+		ChannelInfo.SetSubChannelNo(SubChannelNo);
 		ChannelInfo.SetServiceID(ServiceID);
 		ChannelInfo.SetNetworkID(NetworkID);
+		ChannelInfo.SetTransportStreamID(TransportStreamID);
 		m_ChannelList.emplace_back(std::make_unique<CTunerChannelInfo>(ChannelInfo, szDriverName));
 	}
 
@@ -272,6 +283,12 @@ bool CRecentChannelList::WriteSettings(CSettings &Settings)
 		Settings.Write(szName, pChannelInfo->GetServiceID());
 		StringFormat(szName, TEXT("History{}_NetworkID"), i);
 		Settings.Write(szName, pChannelInfo->GetNetworkID());
+		StringFormat(szName, TEXT("History{}_TransportStreamID"), i);
+		Settings.Write(szName, pChannelInfo->GetTransportStreamID());
+		StringFormat(szName, TEXT("History{}_ChannelNo"), i);
+		Settings.Write(szName, pChannelInfo->GetChannelNo());
+		StringFormat(szName, TEXT("History{}_SubChannelNo"), i);
+		Settings.Write(szName, pChannelInfo->GetSubChannelNo());
 	}
 	return true;
 }

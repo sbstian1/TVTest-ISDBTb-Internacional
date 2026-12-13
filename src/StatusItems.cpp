@@ -1048,9 +1048,8 @@ void CProgramInfoStatusItem::ShowPopupInfo()
 
 			int IconWidth, IconHeight;
 			m_EventInfoPopup.GetPreferredIconSize(&IconWidth, &IconHeight);
-			const HICON hIcon = App.LogoManager.CreateLogoIcon(
-				ChInfo.GetNetworkID(), ChInfo.GetServiceID(),
-				IconWidth, IconHeight);
+			const HICON hIcon = App.LogoManager.CreateChannelLogoIcon(
+				ChInfo, IconWidth, IconHeight);
 
 			if (!m_EventInfoPopup.Show(&EventInfo, &rc, hIcon, ChInfo.GetName())) {
 				if (hIcon != nullptr)

@@ -1079,18 +1079,31 @@ bool CTuningSpaceList::LoadFromFile(LPCTSTR pszFileName)
 #endif
 	} else {
 #ifdef UNICODE
-		int Length = ::MultiByteToWideChar(
-			CP_SHIFT_JIS, 0,
-			reinterpret_cast<LPCSTR>(FileBuffer.get()), FileSize.LowPart,
-			nullptr, 0);
+		LPCSTR pszSrc = reinterpret_cast<LPCSTR>(FileBuffer.get());
+		int SrcSize = static_cast<int>(FileSize.LowPart);
+		UINT CodePage = CP_UTF8;
+		DWORD Flags = MB_ERR_INVALID_CHARS;
+
+		if (SrcSize >= 3
+				&& static_cast<BYTE>(pszSrc[0]) == 0xEF
+				&& static_cast<BYTE>(pszSrc[1]) == 0xBB
+				&& static_cast<BYTE>(pszSrc[2]) == 0xBF) {
+			pszSrc += 3;
+			SrcSize -= 3;
+			Flags = 0;
+		}
+
+		int Length = ::MultiByteToWideChar(CodePage, Flags, pszSrc, SrcSize, nullptr, 0);
+		if (Length < 1 && Flags != 0) {
+			CodePage = (::GetACP() == CP_SHIFT_JIS) ? CP_SHIFT_JIS : CP_ACP;
+			Flags = 0;
+			Length = ::MultiByteToWideChar(CodePage, Flags, pszSrc, SrcSize, nullptr, 0);
+		}
 		if (Length < 1) {
 			return false;
 		}
 		Buffer.resize(Length);
-		Length = ::MultiByteToWideChar(
-			CP_SHIFT_JIS, 0,
-			reinterpret_cast<LPCSTR>(FileBuffer.get()), FileSize.LowPart,
-			Buffer.data(), Length);
+		Length = ::MultiByteToWideChar(CodePage, Flags, pszSrc, SrcSize, Buffer.data(), Length);
 		p = Buffer.c_str();
 #else
 		LPSTR pszBuffer = reinterpret_cast<LPSTR>(FileBuffer.get());

@@ -292,10 +292,8 @@ static void InitServiceListView(
 		lvi.iItem = i;
 		lvi.pszText = const_cast<LPTSTR>(pChannelInfo->GetName());
 
-		const HICON hico = LogoManager.CreateLogoIcon(
-			pChannelInfo->GetNetworkID(),
-			pChannelInfo->GetServiceID(),
-			IconWidth, IconHeight);
+		const HICON hico = LogoManager.CreateChannelLogoIcon(
+			*pChannelInfo, IconWidth, IconHeight);
 		if (hico != nullptr) {
 			lvi.iImage = ImageList_AddIcon(himl, hico);
 			::DestroyIcon(hico);

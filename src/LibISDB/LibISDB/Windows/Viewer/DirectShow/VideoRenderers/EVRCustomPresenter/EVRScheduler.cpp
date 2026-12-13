@@ -275,19 +275,25 @@ HRESULT EVRScheduler::ProcessSample(IMFSample *pSample, LONG *pNextSleep)
 			hr = m_Clock->GetCorrelatedTime(0, &hnsTimeNow, &hnsSystemTime);
 		}
 
-		LONGLONG hnsDelta = hnsPresentationTime - hnsTimeNow;
-		if (m_Rate < 0) {
-			hnsDelta = -hnsDelta;
-		}
-
-		if (hnsDelta < -m_PerFrameInterval * 6) {
-			bDrop = true;
-		} else if (hnsDelta > 3 * m_PerFrame_1_4th) {
-			if (m_Rate != 0.0f) {
-				NextSleep = MFTimeToMsec(hnsDelta - (3 * m_PerFrame_1_4th));
-				NextSleep = static_cast<LONG>(static_cast<float>(NextSleep) / std::fabs(m_Rate));
-				bPresentNow = false;
+		if (SUCCEEDED(hr)) {
+			LONGLONG hnsDelta = hnsPresentationTime - hnsTimeNow;
+			if (m_Rate < 0) {
+				hnsDelta = -hnsDelta;
 			}
+
+			if (hnsDelta < -m_PerFrameInterval * 6) {
+				bDrop = true;
+			} else if (hnsDelta > 3 * m_PerFrame_1_4th) {
+				if (m_Rate != 0.0f) {
+					NextSleep = MFTimeToMsec(hnsDelta - (3 * m_PerFrame_1_4th));
+					NextSleep = static_cast<LONG>(static_cast<float>(NextSleep) / std::fabs(m_Rate));
+					if (NextSleep > 0) {
+						bPresentNow = false;
+					}
+				}
+			}
+		} else {
+			hr = S_OK;
 		}
 	}
 

@@ -902,12 +902,20 @@ void ViewerFilter::CloseViewer()
 	m_SourceFilter.Release();
 
 	m_VideoDecoderFilter.Release();
-	m_AudioDecoder.Release();
+	if (m_AudioDecoder) {
+		m_AudioDecoder->RemoveEventListener(this);
+		m_AudioDecoder->SetSampleCallback(nullptr);
+		m_AudioDecoder.Release();
+	}
 	m_AudioFilterList.clear();
 	m_AudioRenderer.Release();
 
+	if (m_pVideoParser) {
+		m_pVideoParser->RemoveEventListener(this);
+		m_pVideoParser->SetStreamCallback(nullptr);
+		m_pVideoParser = nullptr;
+	}
 	m_VideoParserFilter.Release();
-	m_pVideoParser = nullptr;
 
 	m_MPEG2DemuxerAudioMap.Release();
 	m_MPEG2DemuxerVideoMap.Release();

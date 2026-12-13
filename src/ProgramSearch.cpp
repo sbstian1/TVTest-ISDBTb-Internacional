@@ -613,23 +613,28 @@ bool CEventSearcher::Match(const LibISDB::EventInfo *pEventInfo)
 			return false;
 	}
 
-	if (m_Settings.fDayOfWeek) {
-		if ((m_Settings.DayOfWeekFlags & (1 << pEventInfo->StartTime.DayOfWeek)) == 0)
-			return false;
-	}
+	if (m_Settings.fDayOfWeek || m_Settings.fTime) {
+		LibISDB::DateTime DisplayStartTime;
+		EpgUtil::EpgTimeToDisplayTime(pEventInfo->StartTime, &DisplayStartTime);
 
-	if (m_Settings.fTime) {
-		const int RangeStart = (m_Settings.StartTime.Hour * 60 + m_Settings.StartTime.Minute) % (24 * 60);
-		const int RangeEnd = (m_Settings.EndTime.Hour * 60 + m_Settings.EndTime.Minute) % (24 * 60);
-		const int EventStart = pEventInfo->StartTime.Hour * 60 + pEventInfo->StartTime.Minute;
-		const int EventEnd = EventStart + pEventInfo->Duration / 60;
+		if (m_Settings.fDayOfWeek) {
+			if ((m_Settings.DayOfWeekFlags & (1 << DisplayStartTime.DayOfWeek)) == 0)
+				return false;
+		}
 
-		if (RangeStart <= RangeEnd) {
-			if (EventEnd <= RangeStart || EventStart > RangeEnd)
-				return false;
-		} else {
-			if (EventEnd <= RangeStart && EventStart > RangeEnd)
-				return false;
+		if (m_Settings.fTime) {
+			const int RangeStart = (m_Settings.StartTime.Hour * 60 + m_Settings.StartTime.Minute) % (24 * 60);
+			const int RangeEnd = (m_Settings.EndTime.Hour * 60 + m_Settings.EndTime.Minute) % (24 * 60);
+			const int EventStart = DisplayStartTime.Hour * 60 + DisplayStartTime.Minute;
+			const int EventEnd = EventStart + pEventInfo->Duration / 60;
+
+			if (RangeStart <= RangeEnd) {
+				if (EventEnd <= RangeStart || EventStart > RangeEnd)
+					return false;
+			} else {
+				if (EventEnd <= RangeStart && EventStart > RangeEnd)
+					return false;
+			}
 		}
 	}
 
@@ -1751,10 +1756,11 @@ void CEventSearchSettingsDialog::SetGenreStatus()
 	}
 
 	TCHAR szText[256];
+	const auto &LangMgr = GetAppClass().LanguageManager;
 	if (CheckCount > 0)
-		StringFormat(szText, TEXT("{} seleccionados"), CheckCount);
+		StringVFormat(szText, LangMgr.Translate(TEXT("{} seleccionados")), CheckCount);
 	else
-		StringCopy(szText, TEXT("Sin especificar"));
+		StringCopy(szText, LangMgr.Translate(TEXT("Sin especificar")));
 	::SetDlgItemText(m_hDlg, IDC_EVENTSEARCH_GENRE_STATUS, szText);
 }
 

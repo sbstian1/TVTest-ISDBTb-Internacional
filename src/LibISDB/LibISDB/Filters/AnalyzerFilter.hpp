@@ -433,6 +433,7 @@ namespace LibISDB
 		TOTInterpolationInfo m_TOTInterpolation;
 
 	private:
+		void UpdateNITCurrentTSInfo();
 		void OnPATSection(const PSITableBase *pTable, const PSISection *pSection);
 		void OnPMTSection(const PSITableBase *pTable, const PSISection *pSection);
 		void OnSDTSection(const PSITableBase *pTable, const PSISection *pSection);

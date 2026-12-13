@@ -29,6 +29,7 @@
 
 
 #include "../Utilities/Lock.hpp"
+#include <algorithm>
 #include <vector>
 #include <utility>
 
@@ -95,8 +96,11 @@ namespace LibISDB
 		{
 			BlockLock Lock(m_Lock);
 
-			for (T *p : m_EventListenerList)
-				(p->*Member)(Args...);
+			const std::vector<T *> Snapshot = m_EventListenerList;
+			for (T *p : Snapshot) {
+				if (std::find(m_EventListenerList.begin(), m_EventListenerList.end(), p) != m_EventListenerList.end())
+					(p->*Member)(Args...);
+			}
 		}
 
 	protected:

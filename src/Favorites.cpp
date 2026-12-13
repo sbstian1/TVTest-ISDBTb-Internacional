@@ -1773,16 +1773,13 @@ void COrganizeFavoritesDialog::InsertTreeItems(HWND hwndTree, HTREEITEM hParent,
 					tvis.item.lParam = reinterpret_cast<LPARAM>(pChannel->Duplicate());
 
 					const CChannelInfo &ChannelInfo = pChannel->GetChannelInfo();
-					if (ChannelInfo.GetNetworkID() != 0 && ChannelInfo.GetServiceID() != 0) {
-						const HICON hico = GetAppClass().LogoManager.CreateLogoIcon(
-							ChannelInfo.GetNetworkID(), ChannelInfo.GetServiceID(),
-							m_IconWidth, m_IconHeight);
-						if (hico != nullptr) {
-							tvis.item.iImage = ImageList_AddIcon(
-								TreeView_GetImageList(hwndTree, TVSIL_NORMAL), hico);
-							tvis.item.iSelectedImage = tvis.item.iImage;
-							::DestroyIcon(hico);
-						}
+					const HICON hico = GetAppClass().LogoManager.CreateChannelLogoIcon(
+						ChannelInfo, m_IconWidth, m_IconHeight);
+					if (hico != nullptr) {
+						tvis.item.iImage = ImageList_AddIcon(
+							TreeView_GetImageList(hwndTree, TVSIL_NORMAL), hico);
+						tvis.item.iSelectedImage = tvis.item.iImage;
+						::DestroyIcon(hico);
 					}
 
 					TreeView_InsertItem(hwndTree, &tvis);
