@@ -310,6 +310,14 @@ void ViewerEngine::OnServiceChanged(uint16_t ServiceID)
 }
 
 
+void ViewerEngine::OnServiceSwitched(uint16_t ServiceID)
+{
+	if (m_pViewer != nullptr) {
+		m_pViewer->Flush();
+	}
+}
+
+
 void ViewerEngine::OnVideoStreamTypeChanged(uint8_t StreamType)
 {
 }

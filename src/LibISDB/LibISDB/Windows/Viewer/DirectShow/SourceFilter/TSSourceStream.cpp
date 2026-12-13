@@ -409,6 +409,8 @@ void TSSourceStream::SetVideoPID(uint16_t PID)
 {
 	BlockLock Lock(m_Lock);
 
+	if ((m_VideoPID != PID_INVALID) && (m_VideoPID != PID))
+		ResetSync();
 	m_VideoPID = PID;
 }
 
@@ -417,6 +419,8 @@ void TSSourceStream::SetAudioPID(uint16_t PID)
 {
 	BlockLock Lock(m_Lock);
 
+	if ((m_AudioPID != PID_INVALID) && (m_AudioPID != PID))
+		ResetSync();
 	m_AudioPID = PID;
 	m_MapAudioPID = PID_INVALID;
 }

@@ -283,9 +283,13 @@ bool CAudioManager::OnServiceUpdated()
 	if (m_AudioComponentList == ComponentList && m_AudioStreamLanguageList == LanguageList) {
 		if (!fServiceChanged)
 			return false;
+		m_EventAudioList.clear();
+		MakeAudioList();
 	} else {
 		m_AudioComponentList = std::move(ComponentList);
 		m_AudioStreamLanguageList = std::move(LanguageList);
+		if (fServiceChanged)
+			m_EventAudioList.clear();
 		MakeAudioList();
 	}
 

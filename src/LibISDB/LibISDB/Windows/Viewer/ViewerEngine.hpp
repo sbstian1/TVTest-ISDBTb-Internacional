@@ -68,6 +68,7 @@ namespace LibISDB
 		void OnNITUpdated(AnalyzerFilter *pAnalyzer) override;
 		void OnFilterRegistered(FilterBase *pFilter, FilterGraph::IDType ID) override;
 		void OnServiceChanged(uint16_t ServiceID) override;
+		void OnServiceSwitched(uint16_t ServiceID) override;
 		void OnVideoStreamTypeChanged(uint8_t StreamType) override;
 		void OnAudioStreamTypeChanged(uint8_t StreamType) override;
 

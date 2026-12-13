@@ -132,6 +132,7 @@ namespace LibISDB
 		virtual void OnEngineClosed() {}
 		virtual void OnFilterRegistered(FilterBase *pFilter, FilterGraph::IDType ID);
 		virtual void OnServiceChanged(uint16_t ServiceID) {}
+		virtual void OnServiceSwitched(uint16_t ServiceID) {}
 		virtual void OnEventChanged(uint16_t EventID) {}
 		virtual void OnVideoStreamTypeChanged(uint8_t StreamType) {}
 		virtual void OnAudioStreamTypeChanged(uint8_t StreamType) {}

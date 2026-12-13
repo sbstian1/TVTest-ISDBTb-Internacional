@@ -314,7 +314,8 @@ bool TSEngine::SelectService(uint16_t ServiceID, bool No1Seg)
 		}
 	}
 
-	const bool ServiceChanged = (ServiceID != m_CurServiceID);
+	const uint16_t OldServiceID = m_CurServiceID;
+	const bool ServiceChanged = (ServiceID != OldServiceID);
 	const int CurServiceIndex = m_pAnalyzer->GetServiceIndexByID(ServiceID);
 
 	m_CurServiceID = ServiceID;
@@ -322,8 +323,7 @@ bool TSEngine::SelectService(uint16_t ServiceID, bool No1Seg)
 	LIBISDB_TRACE(LIBISDB_STR("Select service : [{}] (service_id {:04X})\n"), CurServiceIndex, ServiceID);
 
 	int VideoIndex;
-	if (m_CurVideoComponentTag != COMPONENT_TAG_INVALID
-			/* && !ServiceChanged */) {
+	if ((m_CurVideoComponentTag != COMPONENT_TAG_INVALID) && !ServiceChanged) {
 		VideoIndex = m_pAnalyzer->GetVideoIndexByComponentTag(CurServiceIndex, m_CurVideoComponentTag);
 		if (VideoIndex < 0)
 			VideoIndex = 0;
@@ -341,8 +341,7 @@ bool TSEngine::SelectService(uint16_t ServiceID, bool No1Seg)
 	LIBISDB_TRACE(LIBISDB_STR("Select video : [{}] (component_tag {:02X})\n"), m_CurVideoStream, m_CurVideoComponentTag);
 
 	int AudioIndex;
-	if (m_CurAudioComponentTag != COMPONENT_TAG_INVALID
-			/* && !ServiceChanged */) {
+	if ((m_CurAudioComponentTag != COMPONENT_TAG_INVALID) && !ServiceChanged) {
 		AudioIndex = m_pAnalyzer->GetAudioIndexByComponentTag(CurServiceIndex, m_CurAudioComponentTag);
 		if (AudioIndex < 0)
 			AudioIndex = 0;
@@ -380,6 +379,9 @@ bool TSEngine::SelectService(uint16_t ServiceID, bool No1Seg)
 	SetPCRPID(m_pAnalyzer->GetPCRPID(CurServiceIndex), ServiceChanged);
 	SetVideoPID(VideoPID, true);
 	SetAudioPID(AudioPID, true);
+
+	if (ServiceChanged && (OldServiceID != SERVICE_ID_INVALID))
+		OnServiceSwitched(ServiceID);
 
 #if 0
 	if (m_WriteCurServiceOnly)

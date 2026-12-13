@@ -3661,6 +3661,8 @@ void CMainWindow::OnTunerChanged()
 		m_App.SideBar.Invalidate();
 	m_fForceResetPanAndScan = true;
 
+	OnAudioStreamChanged(m_pCore->GetAudioStream());
+
 	m_pCore->UpdateTitle();
 	m_pCore->UpdateIcon();
 }
@@ -3806,6 +3808,8 @@ void CMainWindow::OnChannelChanged(AppEvent::ChannelChangeStatus Status)
 	else
 		m_Timer.EndTimer(TIMER_ID_RESETERRORCOUNT);
 	m_fForceResetPanAndScan = true;
+
+	OnAudioStreamChanged(m_pCore->GetAudioStream());
 
 	m_pCore->UpdateTitle();
 	m_pCore->UpdateIcon();
@@ -4104,14 +4108,30 @@ void CMainWindow::OnServiceChanged()
 		CM_SERVICE_FIRST + CurService);
 
 	m_App.StatusView.UpdateItem(STATUS_ITEM_CHANNEL);
+	m_App.Panel.ControlPanel.UpdateItem(CONTROLPANEL_ITEM_CHANNEL);
 
 	m_App.Panel.InfoPanel.UpdateItem(CInformationPanel::ITEM_SERVICE);
 	if (m_App.Panel.Form.GetCurPageID() == PANEL_ID_INFORMATION)
 		m_App.Panel.InfoPanel.UpdateItem(CInformationPanel::ITEM_PROGRAMINFO);
 
+	CChannelInfo Channel;
+	if (m_App.Core.GetCurrentStreamChannelInfo(&Channel, true) && Channel.GetServiceID() != 0) {
+		const bool fEpgLoading = m_App.EpgOptions.IsEpgDataLoading();
+		m_App.Panel.ProgramListPanel.SetCurrentChannel(&Channel);
+		m_App.Panel.ProgramListPanel.SelectChannel(&Channel, !fEpgLoading);
+		m_App.Epg.ProgramGuide.SetCurrentService(
+			Channel.GetNetworkID(),
+			Channel.GetTransportStreamID(),
+			Channel.GetServiceID());
+	}
+
+	m_App.Panel.CaptionPanel.Reset();
+	m_fForceResetPanAndScan = true;
+
 	OnAudioStreamChanged(m_pCore->GetAudioStream());
 
 	m_pCore->UpdateTitle();
+	m_pCore->UpdateIcon();
 }
 
 

@@ -351,6 +351,8 @@ void ViewerFilter::SetActiveAudioPID(uint16_t PID, bool ServiceChanged)
 			m_AudioPID = PID_INVALID;
 			return;
 		}
+		if (m_AudioDecoder)
+			m_AudioDecoder->Reset();
 	}
 
 	m_AudioPID = PID;
@@ -1007,11 +1009,9 @@ bool ViewerFilter::Flush()
 {
 	LIBISDB_TRACE(LIBISDB_STR("ViewerFilter::Flush()\n"));
 
-	/*
 	TryBlockLock Lock(m_FilterLock);
 	if (!Lock.TryLock(LOCK_TIMEOUT))
 		return false;
-	*/
 
 	if (!m_SourceFilter)
 		return false;

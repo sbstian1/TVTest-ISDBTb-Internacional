@@ -1615,7 +1615,10 @@ void CAppMain::CEngineEventListener::OnServiceChanged(uint16_t ServiceID)
 		m_EWBSAreaCodeList.clear();
 	}
 	m_App.MainWindow.PostMessage(WM_APP_SERVICECHANGED, ServiceID, 0);
-	if (m_App.AudioManager.OnServiceUpdated())
+	bool fAudioListChanged = m_App.AudioManager.OnServiceUpdated();
+	if (m_App.AudioManager.OnEventUpdated())
+		fAudioListChanged = true;
+	if (fAudioListChanged)
 		m_App.MainWindow.PostMessage(WM_APP_AUDIOLISTCHANGED, 0, 0);
 	if (m_App.AudioOptions.GetResetAudioDelayOnChannelChange()) {
 		LibISDB::ViewerFilter *pViewer = m_App.CoreEngine.GetFilter<LibISDB::ViewerFilter>();
@@ -1747,9 +1750,11 @@ void CAppMain::CEngineEventListener::OnEventChanged(LibISDB::AnalyzerFilter *pAn
 	TRACE(TEXT("CEngineEventListener::OnEventChanged() : event_id {:#04x}\n"), EventID);
 	if (EventID != LibISDB::EVENT_ID_INVALID) {
 		m_App.CoreEngine.SetAsyncStatusUpdatedFlag(CCoreEngine::StatusFlag::EventID);
-		if (m_App.AudioManager.OnEventUpdated())
-			m_App.MainWindow.PostMessage(WM_APP_AUDIOLISTCHANGED, 0, 0);
+	} else {
+		m_App.CoreEngine.SetAsyncStatusUpdatedFlag(CCoreEngine::StatusFlag::EventInfo);
 	}
+	if (m_App.AudioManager.OnEventUpdated())
+		m_App.MainWindow.PostMessage(WM_APP_AUDIOLISTCHANGED, 0, 0);
 }
 
 void CAppMain::CEngineEventListener::OnEventUpdated(LibISDB::AnalyzerFilter *pAnalyzer)
