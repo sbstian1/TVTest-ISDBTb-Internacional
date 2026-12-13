@@ -93,6 +93,7 @@ namespace TVTest
 		IDType GetSelectedID() const;
 		bool SetSelectedDualMonoMode(DualMonoMode Mode);
 		DualMonoMode GetSelectedDualMonoMode() const;
+		void Reset();
 		bool OnServiceUpdated();
 		bool OnEventUpdated();
 

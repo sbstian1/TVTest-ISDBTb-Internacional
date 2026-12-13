@@ -410,6 +410,8 @@ bool CAppCore::SetChannel(int Space, int Channel, int ServiceID/* = -1*/, bool f
 			return false;
 		}
 
+		m_App.AudioManager.Reset();
+		m_App.ResetEWBSState();
 		m_App.ChannelManager.SetCurrentServiceID(ServiceID);
 		m_App.AppEventManager.OnChannelChanged(
 			Space != OldSpace ?
@@ -711,12 +713,61 @@ bool CAppCore::SetCommandLineChannel(const CCommandLineOptions *pCmdLine)
 
 bool CAppCore::FollowChannelChange(WORD TransportStreamID, WORD ServiceID)
 {
+	const LibISDB::BonDriverSourceFilter *pSourceFilter =
+		m_App.CoreEngine.GetFilter<LibISDB::BonDriverSourceFilter>();
+	const bool fHasPhysicalChannel =
+		pSourceFilter != nullptr && pSourceFilter->IsIBonDriver2();
+	const int CurSpace = fHasPhysicalChannel ? static_cast<int>(pSourceFilter->GetCurSpace()) : -1;
+	const int CurChannel = fHasPhysicalChannel ? static_cast<int>(pSourceFilter->GetCurChannel()) : -1;
+	const bool fValidPhysicalChannel =
+		fHasPhysicalChannel
+		&& CurSpace != static_cast<int>(LibISDB::BonDriverSourceFilter::SPACE_INVALID)
+		&& CurChannel != static_cast<int>(LibISDB::BonDriverSourceFilter::CHANNEL_INVALID)
+		&& CurSpace >= 0 && CurChannel >= 0;
+
+	const LibISDB::AnalyzerFilter *pAnalyzer =
+		m_App.CoreEngine.GetFilter<LibISDB::AnalyzerFilter>();
+	const WORD NetworkID =
+		(pAnalyzer != nullptr && pAnalyzer->GetNetworkID() != LibISDB::NETWORK_ID_INVALID)
+			? pAnalyzer->GetNetworkID() : 0;
+
 	const CChannelList *pChannelList = m_App.ChannelManager.GetCurrentChannelList();
 	const CChannelInfo *pChannelInfo = nullptr;
-	int Space, Channel;
+	int Space = 0, Channel = -1;
 
-	if (pChannelList != nullptr) {
-		Channel = pChannelList->FindByIDs(0, TransportStreamID, ServiceID);
+	// Prefer matching the BonDriver's actual physical (Space, ChannelIndex) first so LATAM muxes
+	// that reuse the same TSID/SID across different UHF channels never hijack each other.
+	if (fValidPhysicalChannel) {
+		if (pChannelList != nullptr) {
+			Channel = pChannelList->FindByIndex(CurSpace, CurChannel, ServiceID);
+			if (Channel >= 0) {
+				pChannelInfo = pChannelList->GetChannelInfo(Channel);
+				Space = m_App.ChannelManager.GetCurrentSpace();
+			}
+		}
+		if (pChannelInfo == nullptr) {
+			const CChannelList *pSpaceList = m_App.ChannelManager.GetChannelList(CurSpace);
+			if (pSpaceList != nullptr) {
+				Channel = pSpaceList->FindByIndex(CurSpace, CurChannel, ServiceID);
+				if (Channel >= 0) {
+					pChannelInfo = pSpaceList->GetChannelInfo(Channel);
+					Space = CurSpace;
+				}
+			}
+		}
+		// If the current physical channel already exists in the channel list (e.g., user is tuned
+		// to a disabled 1-Seg or subchannel on this mux), do not jump to a different physical mux.
+		if (pChannelInfo == nullptr) {
+			const CChannelList *pSpaceList = m_App.ChannelManager.GetChannelList(CurSpace);
+			if (pSpaceList != nullptr && pSpaceList->FindByIndex(CurSpace, CurChannel) >= 0)
+				return false;
+		}
+	}
+
+	if (pChannelInfo == nullptr && pChannelList != nullptr) {
+		Channel = (NetworkID != 0) ? pChannelList->FindByIDs(NetworkID, TransportStreamID, ServiceID) : -1;
+		if (Channel < 0)
+			Channel = pChannelList->FindByIDs(0, TransportStreamID, ServiceID);
 		if (Channel >= 0) {
 			pChannelInfo = pChannelList->GetChannelInfo(Channel);
 			Space = m_App.ChannelManager.GetCurrentSpace();
@@ -726,7 +777,9 @@ bool CAppCore::FollowChannelChange(WORD TransportStreamID, WORD ServiceID)
 		for (int i = 0; i < m_App.ChannelManager.NumSpaces(); i++) {
 			pChannelList = m_App.ChannelManager.GetChannelList(i);
 			if (pChannelList != nullptr) {
-				Channel = pChannelList->FindByIDs(0, TransportStreamID, ServiceID);
+				Channel = (NetworkID != 0) ? pChannelList->FindByIDs(NetworkID, TransportStreamID, ServiceID) : -1;
+				if (Channel < 0)
+					Channel = pChannelList->FindByIDs(0, TransportStreamID, ServiceID);
 				if (Channel >= 0) {
 					pChannelInfo = pChannelList->GetChannelInfo(Channel);
 					Space = i;

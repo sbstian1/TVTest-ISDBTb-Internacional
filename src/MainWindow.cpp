@@ -1328,6 +1328,7 @@ LRESULT CMainWindow::OnMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 
 				if (/*pInfo->m_fStreamChanged
 						&& */TransportStreamID != 0 && ServiceID != 0
+						&& TransportStreamID == m_App.CoreEngine.GetTransportStreamID()
 						&& !m_App.CoreEngine.IsNetworkDriver()
 						&& (pChInfo == nullptr
 							|| ((pChInfo->GetTransportStreamID() != 0

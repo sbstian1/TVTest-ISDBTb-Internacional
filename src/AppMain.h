@@ -237,6 +237,8 @@ namespace TVTest
 		LPCTSTR GetIniFileName() const { return m_IniFileName.c_str(); }
 		LPCTSTR GetFavoritesFileName() const { return m_FavoritesFileName.c_str(); }
 
+		void ResetEWBSState();
+
 		template<typename... TArgs> void AddLog(CLogItem::LogType Type, StringView Format, TArgs&&... Args)
 		{
 			const String Translated = LanguageManager.TranslateString(Format);
@@ -305,6 +307,7 @@ namespace TVTest
 		{
 		public:
 			CEngineEventListener(CAppMain &App);
+			void ResetEWBS();
 
 		private:
 			CAppMain &m_App;

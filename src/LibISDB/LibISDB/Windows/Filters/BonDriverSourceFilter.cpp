@@ -437,8 +437,8 @@ bool BonDriverSourceFilter::SetChannel(uint8_t Channel)
 	if (!m_RequestResult) {
 		SetError(
 			ErrorCode::SetChannelFailed,
-			LIBISDB_STR("チャンネルの変更が BonDriver に受け付けられません。"),
-			LIBISDB_STR("IBonDriver::SetChannel() の呼び出しでエラーが返されました。"));
+			LIBISDB_STR("El BonDriver no aceptó el cambio de canal."),
+			LIBISDB_STR("IBonDriver::SetChannel() devolvió un error."));
 		return false;
 	}
 
@@ -496,8 +496,8 @@ bool BonDriverSourceFilter::SetChannel(uint32_t Space, uint32_t Channel)
 	if (!m_RequestResult) {
 		SetError(
 			ErrorCode::SetChannelFailed,
-			LIBISDB_STR("チャンネルの変更が BonDriver に受け付けられません。"),
-			LIBISDB_STR("IBonDriver2::SetChannel() の呼び出しでエラーが返されました。"));
+			LIBISDB_STR("El BonDriver no aceptó el cambio de canal."),
+			LIBISDB_STR("IBonDriver2::SetChannel() devolvió un error."));
 		return false;
 	}
 
@@ -787,6 +787,14 @@ void BonDriverSourceFilter::StreamingMain()
 
 			Lock.Lock();
 			m_RequestQueue.pop_front();
+			// Skip paired downstream Reset if SetChannel failed so the current mux is not disrupted
+			if (!m_RequestResult
+					&& (Request.Type == StreamingRequest::RequestType::SetChannel
+						|| Request.Type == StreamingRequest::RequestType::SetChannel2)
+					&& !m_RequestQueue.empty()
+					&& m_RequestQueue.front().Type == StreamingRequest::RequestType::Reset) {
+				m_RequestQueue.pop_front();
+			}
 			m_RequestProcessed.NotifyOne();
 
 			if (Request.Type == StreamingRequest::RequestType::End)
@@ -906,15 +914,15 @@ void BonDriverSourceFilter::SetRequestTimeoutError()
 		switch (Request.Type) {
 		case StreamingRequest::RequestType::SetChannel:
 		case StreamingRequest::RequestType::SetChannel2:
-			pText = LIBISDB_STR("BonDriver にチャンネル変更を要求しましたが応答がありません。");
+			pText = LIBISDB_STR("Se solicitó un cambio de canal al BonDriver, pero no hubo respuesta.");
 			break;
 
 		case StreamingRequest::RequestType::PurgeStream:
-			pText = LIBISDB_STR("BonDriver に残りデータの破棄を要求しましたが応答がありません。");
+			pText = LIBISDB_STR("Se solicitó descartar los datos pendientes al BonDriver, pero no hubo respuesta.");
 			break;
 
 		case StreamingRequest::RequestType::Reset:
-			pText = LIBISDB_STR("リセット処理が完了しません。");
+			pText = LIBISDB_STR("El proceso de reinicio no finalizó a tiempo.");
 			break;
 
 		default:

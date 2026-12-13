@@ -1605,6 +1605,20 @@ CAppMain::CEngineEventListener::CEngineEventListener(CAppMain &App)
 {
 }
 
+void CAppMain::CEngineEventListener::ResetEWBS()
+{
+	BlockLock Lock(m_EWBSLock);
+	m_fEWBSActive = false;
+	m_EWBSServiceID = 0;
+	m_EWBSTargetServiceID = 0;
+	m_EWBSAreaCodeList.clear();
+}
+
+void CAppMain::ResetEWBSState()
+{
+	m_EngineEventListener.ResetEWBS();
+}
+
 void CAppMain::CEngineEventListener::OnServiceChanged(uint16_t ServiceID)
 {
 	{
@@ -1631,11 +1645,8 @@ void CAppMain::CEngineEventListener::OnPATUpdated(
 	LibISDB::AnalyzerFilter *pAnalyzer, bool StreamChanged)
 {
 	if (StreamChanged) {
-		BlockLock Lock(m_EWBSLock);
-		m_fEWBSActive = false;
-		m_EWBSServiceID = 0;
-		m_EWBSTargetServiceID = 0;
-		m_EWBSAreaCodeList.clear();
+		ResetEWBS();
+		m_App.AudioManager.Reset();
 	}
 	OnServiceUpdated(pAnalyzer, true, StreamChanged);
 	if (m_App.AudioManager.OnServiceUpdated())

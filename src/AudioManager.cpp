@@ -249,6 +249,33 @@ CAudioManager::DualMonoMode CAudioManager::GetSelectedDualMonoMode() const
 }
 
 
+void CAudioManager::Reset()
+{
+	LibISDB::BlockLock Lock(m_Lock);
+
+	if (m_CurTransportStreamID != 0 && m_CurTransportStreamID != LibISDB::TRANSPORT_STREAM_ID_INVALID
+			&& m_CurServiceID != 0 && m_CurServiceID != LibISDB::SERVICE_ID_INVALID
+			&& m_SelectedAudio.ID != ID_INVALID) {
+		ServiceAudioSelectInfo Info;
+		Info.SelectedAudio = m_SelectedAudio;
+		Info.EventID = m_CurEventID;
+		auto Result = m_ServiceAudioSelectMap.emplace(
+			ServiceMapKey(m_CurTransportStreamID, m_CurServiceID), Info);
+		if (!Result.second)
+			Result.first->second = Info;
+	}
+
+	m_AudioComponentList.clear();
+	m_AudioStreamLanguageList.clear();
+	m_EventAudioList.clear();
+	m_AudioList.clear();
+	m_SelectedAudio.Reset();
+	m_CurTransportStreamID = LibISDB::TRANSPORT_STREAM_ID_INVALID;
+	m_CurServiceID = LibISDB::SERVICE_ID_INVALID;
+	m_CurEventID = LibISDB::EVENT_ID_INVALID;
+}
+
+
 bool CAudioManager::OnServiceUpdated()
 {
 	// PMT の情報から音声のリストを作成
