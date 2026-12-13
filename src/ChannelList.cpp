@@ -1095,7 +1095,7 @@ bool CTuningSpaceList::LoadFromFile(LPCTSTR pszFileName)
 
 		int Length = ::MultiByteToWideChar(CodePage, Flags, pszSrc, SrcSize, nullptr, 0);
 		if (Length < 1 && Flags != 0) {
-			CodePage = (::GetACP() == CP_SHIFT_JIS) ? CP_SHIFT_JIS : CP_ACP;
+			CodePage = CP_ACP;
 			Flags = 0;
 			Length = ::MultiByteToWideChar(CodePage, Flags, pszSrc, SrcSize, nullptr, 0);
 		}

@@ -2906,10 +2906,10 @@ void CProgramGuide::SetCaption()
 				TCHAR szText[256];
 
 				GetCurrentDateInfo(&Info);
-				EpgUtil::EpgTimeToDisplayTime(&Info.BeginningTime);
-				EpgUtil::EpgTimeToDisplayTime(&Info.EndTime);
 				if (m_ListMode == ListMode::Services) {
 					Info.EndTime.OffsetHours(-1);
+					EpgUtil::EpgTimeToDisplayTime(&Info.BeginningTime);
+					EpgUtil::EpgTimeToDisplayTime(&Info.EndTime);
 					StringFormat(
 						szText,
 						TEXT("{} - {}{}{}/{}({}) {:02}:00 ~ {}/{}({}) {:02}:00"),
@@ -2925,6 +2925,7 @@ void CProgramGuide::SetCaption()
 						GetDayOfWeekText(Info.EndTime.DayOfWeek),
 						Info.EndTime.Hour);
 				} else {
+					EpgUtil::EpgTimeToDisplayTime(&Info.BeginningTime);
 					LibISDB::DateTime Last = Info.BeginningTime;
 					Last.OffsetDays(6);
 					StringFormat(
@@ -3505,8 +3506,10 @@ bool CProgramGuide::GetDateInfo(int Day, DateInfo *pInfo) const
 		} else {
 			LibISDB::DateTime Time1, Time2;
 			GetDayTimeRange(DAY_TODAY, &Time1, nullptr);
+			EpgUtil::EpgTimeToDisplayTime(&Time1);
 			Time1.TruncateToDays();
 			Time2 = pInfo->BeginningTime;
+			EpgUtil::EpgTimeToDisplayTime(&Time2);
 			Time2.TruncateToDays();
 			pInfo->pszRelativeDayText =
 				GetRelativeDayText(static_cast<int>(Time2.DiffSeconds(Time1) / (24 * 60 * 60)));

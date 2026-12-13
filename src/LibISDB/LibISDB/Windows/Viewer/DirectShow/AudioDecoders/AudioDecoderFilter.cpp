@@ -403,6 +403,17 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 		{
 			CAutoLock Lock(&m_cPropLock);
 
+			if (m_DecoderType == DecoderType::Invalid)
+				break;
+			if (!m_Decoder) {
+				m_Decoder.reset(CreateDecoder(m_DecoderType));
+				if (!m_Decoder) {
+					hr = E_UNEXPECTED;
+					break;
+				}
+				m_Decoder->Open();
+			}
+
 			const size_t DataSize = (InDataPos < InSize) ? (InSize - InDataPos) : 0;
 			size_t DecodeSize = DataSize;
 			const uint8_t *pData = (DataSize > 0) ? &pInData[InDataPos] : nullptr;
@@ -470,6 +481,8 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 			BYTE *pOutBuff = nullptr;
 			hr = pOutSample->GetPointer(&pOutBuff);
 			if (FAILED(hr)) {
+				if (SampleInfo.MediaTypeChanged)
+					m_pOutput->SetMediaType(&PrevMediaType);
 				LIBISDB_TRACE(LIBISDB_STR("出力サンプルのバッファを取得できません。({:08x})\n"), hr);
 				pOutSample->Release();
 				break;
@@ -477,6 +490,8 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 
 			const long OutBuffSize = pOutSample->GetSize();
 			if (OutBuffSize < 0 || m_OutData.GetSize() > static_cast<size_t>(OutBuffSize)) {
+				if (SampleInfo.MediaTypeChanged)
+					m_pOutput->SetMediaType(&PrevMediaType);
 				pOutSample->Release();
 				hr = E_FAIL;
 				break;

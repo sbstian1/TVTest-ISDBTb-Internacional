@@ -765,13 +765,14 @@ bool CChannelScan::SetPreset(bool fAuto)
 	if (fCorrupted) {
 		if (fAuto)
 			return false;
+		const auto &LangMgr = GetAppClass().LanguageManager;
+		String PresetMsg = LangMgr.Translate(TEXT("Este BonDriver puede tener canales diferentes a los predeterminados.\n"));
+		PresetMsg += LangMgr.Translate(TEXT("Se recomienda escanear sin usar los preajustes.\n"));
+		PresetMsg += LangMgr.Translate(TEXT("¿Desea cargar los preajustes?"));
 		if (::MessageBox(
 					m_hDlg,
-					GetAppClass().LanguageManager.Translate(
-						TEXT("Este BonDriver puede tener canales diferentes a los predeterminados.\n")
-						TEXT("Se recomienda escanear sin usar los preajustes.\n")
-						TEXT("¿Desea cargar los preajustes?")),
-					GetAppClass().LanguageManager.Translate(TEXT("Cargar preajustes")),
+					PresetMsg.c_str(),
+					LangMgr.Translate(TEXT("Cargar preajustes")),
 					MB_YESNO | MB_DEFBUTTON2 | MB_ICONINFORMATION) != IDYES)
 			return false;
 	}
@@ -936,13 +937,14 @@ INT_PTR CChannelScan::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam
 					const LibISDB::BonDriverSourceFilter *pSourceFilter =
 						GetAppClass().CoreEngine.GetFilter<LibISDB::BonDriverSourceFilter>();
 					if (pSourceFilter->GetChannelName(Space, 0) == nullptr) {
+						const auto &LangMgr = GetAppClass().LanguageManager;
+						String NoChMsg = LangMgr.Translate(TEXT("No hay canales en este espacio de sintonización.\n"));
+						NoChMsg += LangMgr.Translate(TEXT("Compruebe si seleccionó el espacio correcto\n"));
+						NoChMsg += LangMgr.Translate(TEXT("o si el sintonizador está configurado adecuadamente."));
 						::MessageBox(
 							hDlg,
-							GetAppClass().LanguageManager.Translate(
-								TEXT("No hay canales en este espacio de sintonización.\n")
-								TEXT("Compruebe si seleccionó el espacio correcto\n")
-								TEXT("o si el sintonizador está configurado adecuadamente.")),
-							GetAppClass().LanguageManager.Translate(TEXT("Escaneo de canales")),
+							NoChMsg.c_str(),
+							LangMgr.Translate(TEXT("Escaneo de canales")),
 							MB_OK | MB_ICONEXCLAMATION);
 						return TRUE;
 					}
@@ -1246,7 +1248,7 @@ INT_PTR CChannelScan::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam
 								TCHAR szText[256 + MAX_PATH * 10];
 								CStaticStringFormatter Formatter(szText, lengthof(szText));
 
-								TCHAR szHeader[256];
+								TCHAR szHeader[256 + MAX_PATH];
 								StringVFormat(
 									szHeader,
 									GetAppClass().LanguageManager.Translate(
@@ -1511,10 +1513,9 @@ INT_PTR CChannelScan::ScanDlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lP
 					if (ErrorCount < ChannelCount) {
 						StringVFormat(
 							&Message,
-							LangMgr.Translate(
-								TEXT("De {} canales, {} cambios de canal no fueron aceptados por el BonDriver.\n")
-								TEXT("(Si todos los canales recibibles fueron escaneados, no hay inconveniente)")),
+							LangMgr.Translate(TEXT("De {} canales, {} cambios de canal no fueron aceptados por el BonDriver.\n")),
 							ChannelCount, ErrorCount);
+						Message += LangMgr.Translate(TEXT("(Si todos los canales recibibles fueron escaneados, no hay inconveniente)"));
 						Dialog.Show(hDlg, CMessageDialog::MessageType::Info, Message.c_str(), nullptr, nullptr, LangMgr.Translate(TEXT("Información")));
 					} else {
 						Dialog.Show(
@@ -1796,19 +1797,28 @@ void CChannelScan::Scan()
 					auto ExtractBonChannelNo = [](const String &BonChName) -> int {
 						// Prefer explicit channel markers ("CH", "Canal", "UHF", "VHF") over frequency/1Seg digits
 						static const LPCTSTR Prefixes[] = { TEXT("CH"), TEXT("CANAL"), TEXT("UHF"), TEXT("VHF") };
+						LPCTSTR pszBase = BonChName.c_str();
 						for (LPCTSTR Prefix : Prefixes) {
-							LPCTSTR pFound = ::StrStrI(BonChName.c_str(), Prefix);
-							if (pFound != nullptr) {
-								pFound += ::lstrlen(Prefix);
-								while (*pFound == _T(' ') || *pFound == _T(':') || *pFound == _T('-') || *pFound == _T('_'))
-									pFound++;
-								if (*pFound >= _T('0') && *pFound <= _T('9')) {
+							const int PrefixLen = ::lstrlen(Prefix);
+							LPCTSTR pSearch = pszBase;
+							LPCTSTR pFound;
+							while ((pFound = ::StrStrI(pSearch, Prefix)) != nullptr) {
+								pSearch = pFound + 1;
+								if (pFound > pszBase && std::_istalnum(*(pFound - 1)))
+									continue;
+								LPCTSTR pNum = pFound + PrefixLen;
+								while (*pNum == _T(' ') || *pNum == _T(':') || *pNum == _T('-') || *pNum == _T('_'))
+									pNum++;
+								if (*pNum >= _T('0') && *pNum <= _T('9')) {
 									int val = 0;
-									while (*pFound >= _T('0') && *pFound <= _T('9')) {
-										val = val * 10 + (*pFound - _T('0'));
-										pFound++;
+									while (*pNum >= _T('0') && *pNum <= _T('9')) {
+										val = val * 10 + (*pNum - _T('0'));
+										pNum++;
 									}
-									if (val > 0 && val <= 99)
+									const bool FollowedByUnit =
+										(*pNum == _T('.') || *pNum == _T('M') || *pNum == _T('m')
+											|| *pNum == _T('k') || *pNum == _T('K') || *pNum == _T('S') || *pNum == _T('s'));
+									if (!FollowedByUnit && val > 0 && val <= 99)
 										return val;
 								}
 							}
@@ -1936,24 +1946,35 @@ void CChannelScan::Scan()
 						&& m_ScanChannel >= 0 && m_ScanChannel < static_cast<int>(m_BonDriverChannelList.size())) {
 					const String &BonChName = m_BonDriverChannelList[m_ScanChannel];
 					static const LPCTSTR Prefixes[] = { TEXT("CH"), TEXT("CANAL"), TEXT("UHF"), TEXT("VHF") };
+					LPCTSTR pszBase = BonChName.c_str();
 					for (LPCTSTR Prefix : Prefixes) {
-						LPCTSTR pFound = ::StrStrI(BonChName.c_str(), Prefix);
-						if (pFound != nullptr) {
-							pFound += ::lstrlen(Prefix);
-							while (*pFound == _T(' ') || *pFound == _T(':') || *pFound == _T('-') || *pFound == _T('_'))
-								pFound++;
-							if (*pFound >= _T('0') && *pFound <= _T('9')) {
+						const int PrefixLen = ::lstrlen(Prefix);
+						LPCTSTR pSearch = pszBase;
+						LPCTSTR pFound;
+						while ((pFound = ::StrStrI(pSearch, Prefix)) != nullptr) {
+							pSearch = pFound + 1;
+							if (pFound > pszBase && std::_istalnum(*(pFound - 1)))
+								continue;
+							LPCTSTR pNum = pFound + PrefixLen;
+							while (*pNum == _T(' ') || *pNum == _T(':') || *pNum == _T('-') || *pNum == _T('_'))
+								pNum++;
+							if (*pNum >= _T('0') && *pNum <= _T('9')) {
 								int val = 0;
-								while (*pFound >= _T('0') && *pFound <= _T('9')) {
-									val = val * 10 + (*pFound - _T('0'));
-									pFound++;
+								while (*pNum >= _T('0') && *pNum <= _T('9')) {
+									val = val * 10 + (*pNum - _T('0'));
+									pNum++;
 								}
-								if (val > 0 && val <= 99) {
+								const bool FollowedByUnit =
+									(*pNum == _T('.') || *pNum == _T('M') || *pNum == _T('m')
+										|| *pNum == _T('k') || *pNum == _T('K') || *pNum == _T('S') || *pNum == _T('s'));
+								if (!FollowedByUnit && val > 0 && val <= 99) {
 									RemoteControlKeyID = val;
 									break;
 								}
 							}
 						}
+						if (RemoteControlKeyID != 0)
+							break;
 					}
 					if (RemoteControlKeyID == 0) {
 						for (size_t c = 0; c < BonChName.length(); c++) {

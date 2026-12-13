@@ -444,7 +444,10 @@ void CAudioManager::MakeAudioList()
 						Added.Language = PMTLang;
 					if (Info.IsDualMono()) {
 						m_AudioList.emplace_back(m_EventAudioList[j + 1]).ID = ID;
-						m_AudioList.emplace_back(m_EventAudioList[j + 2]).ID = ID;
+						AudioInfo &Both = m_AudioList.emplace_back(m_EventAudioList[j + 2]);
+						Both.ID = ID;
+						if ((Both.Language == 0 || Both.Language == 0x756E64) && PMTLang != 0)
+							Both.Language = PMTLang;
 					}
 					fFound = true;
 					break;

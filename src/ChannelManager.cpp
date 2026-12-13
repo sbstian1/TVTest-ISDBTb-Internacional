@@ -142,23 +142,33 @@ bool CChannelManager::MakeDriverTuningSpaceList(const LibISDB::BonDriverSourceFi
 			int Channel = 0;
 			static const LPCTSTR Prefixes[] = { TEXT("CH"), TEXT("CANAL"), TEXT("UHF"), TEXT("VHF") };
 			for (LPCTSTR Prefix : Prefixes) {
-				LPCTSTR pFound = ::StrStrI(pszName, Prefix);
-				if (pFound != nullptr) {
-					pFound += ::lstrlen(Prefix);
-					while (*pFound == _T(' ') || *pFound == _T(':') || *pFound == _T('-') || *pFound == _T('_'))
-						pFound++;
-					if (*pFound >= _T('0') && *pFound <= _T('9')) {
+				const int PrefixLen = ::lstrlen(Prefix);
+				LPCTSTR pSearch = pszName;
+				LPCTSTR pFound;
+				while ((pFound = ::StrStrI(pSearch, Prefix)) != nullptr) {
+					pSearch = pFound + 1;
+					if (pFound > pszName && std::_istalnum(*(pFound - 1)))
+						continue;
+					LPCTSTR pNum = pFound + PrefixLen;
+					while (*pNum == _T(' ') || *pNum == _T(':') || *pNum == _T('-') || *pNum == _T('_'))
+						pNum++;
+					if (*pNum >= _T('0') && *pNum <= _T('9')) {
 						int Value = 0;
-						while (*pFound >= _T('0') && *pFound <= _T('9')) {
-							Value = Value * 10 + (*pFound - _T('0'));
-							pFound++;
+						while (*pNum >= _T('0') && *pNum <= _T('9')) {
+							Value = Value * 10 + (*pNum - _T('0'));
+							pNum++;
 						}
-						if (Value > 0 && Value <= 99) {
+						const bool FollowedByUnit =
+							(*pNum == _T('.') || *pNum == _T('M') || *pNum == _T('m')
+								|| *pNum == _T('k') || *pNum == _T('K') || *pNum == _T('S') || *pNum == _T('s'));
+						if (!FollowedByUnit && Value > 0 && Value <= 99) {
 							Channel = Value;
 							break;
 						}
 					}
 				}
+				if (Channel != 0)
+					break;
 			}
 			if (Channel == 0) {
 				LPCTSTR p = pszName;
