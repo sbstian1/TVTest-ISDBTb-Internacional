@@ -203,8 +203,8 @@ const CharType * GetAudioComponentTypeText_ja(uint8_t ComponentType)
 {
 	switch (ComponentType) {
 	case 0x01: return LIBISDB_STR("Mono");      // 1/0
-	case 0x02: return LIBISDB_STR("Dual mono"); // 1/0 + 1/0
-	case 0x03: return LIBISDB_STR("Stereo");    // 2/0
+	case 0x02: return LIBISDB_STR("Mono dual"); // 1/0 + 1/0
+	case 0x03: return LIBISDB_STR("Estéreo");   // 2/0
 	case 0x04: return LIBISDB_STR("3ch[2/1]");
 	case 0x05: return LIBISDB_STR("3ch[3/0]");
 	case 0x06: return LIBISDB_STR("4ch[2/2]");

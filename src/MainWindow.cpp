@@ -3241,14 +3241,17 @@ bool CMainWindow::OnInitMenuPopup(HMENU hmenu)
 									TEXT("Audio secundario") :
 									TEXT("Audio principal + secundario")));
 					} else {
-						Length = StringFormat(pszText, MaxText, TEXT("Audio {}"), StreamNumber + 1);
+						Length = StringVFormat(
+							pszText, MaxText,
+							GetAppClass().LanguageManager.Translate(TEXT("Audio {}")),
+							StreamNumber + 1);
 					}
 					if (Info.ComponentType != LibISDB::COMPONENT_TYPE_INVALID) {
 						LPCTSTR pszComponentType = LibISDB::GetAudioComponentTypeText_ja(Info.ComponentType);
 						if (pszComponentType != nullptr) {
 							StringFormat(
 								pszText + Length, MaxText - Length,
-								TEXT(" [{}]"), pszComponentType);
+								TEXT(" [{}]"), GetAppClass().LanguageManager.Translate(pszComponentType));
 						}
 					}
 				};
@@ -3289,10 +3292,15 @@ bool CMainWindow::OnInitMenuPopup(HMENU hmenu)
 									if (!GroupInfo.Text.empty()) {
 										Length = CopyToMenuText(GroupInfo.Text.c_str(), szText, lengthof(szText));
 									} else {
-										if (GroupInfo.ComponentGroupID == 0)
-											Length = StringFormat(szText, TEXT("Principal"));
-										else
-											Length = StringFormat(szText, TEXT("Secundario {}"), SubGroupCount + 1);
+										if (GroupInfo.ComponentGroupID == 0) {
+											StringCopy(szText, m_App.LanguageManager.Translate(TEXT("Principal")));
+											Length = ::lstrlen(szText);
+										} else {
+											Length = StringVFormat(
+												szText, lengthof(szText),
+												m_App.LanguageManager.Translate(TEXT("Secundario {}")),
+												SubGroupCount + 1);
+										}
 									}
 
 									if (!AudioInfo.IsDualMono() || AudioInfo.DualMono == CAudioManager::DualMonoMode::Main)
@@ -3396,7 +3404,7 @@ bool CMainWindow::OnInitMenuPopup(HMENU hmenu)
 				for (const int Command : DualMonoMenuList) {
 					TCHAR szText[64];
 					::LoadString(hinstRes, Command, szText, lengthof(szText));
-					Menu.Append(Command, szText);
+					Menu.Append(Command, m_App.LanguageManager.Translate(szText));
 				}
 				Menu.CheckRadioItem(
 					CM_DUALMONO_MAIN, CM_DUALMONO_BOTH,
@@ -3408,7 +3416,7 @@ bool CMainWindow::OnInitMenuPopup(HMENU hmenu)
 		if (Menu.GetItemCount() > 0) {
 			Menu.AppendSeparator();
 		} else {
-			Menu.Append(0U, TEXT("Sin audio"), MF_GRAYED);
+			Menu.Append(0U, m_App.LanguageManager.Translate(TEXT("Sin audio")), MF_GRAYED);
 			Menu.AppendSeparator();
 		}
 		static const int AdditionalMenuList[] = {
@@ -3424,7 +3432,7 @@ bool CMainWindow::OnInitMenuPopup(HMENU hmenu)
 			if (Command != 0) {
 				TCHAR szText[64];
 				::LoadString(hinstRes, Command, szText, lengthof(szText));
-				Menu.Append(Command, szText);
+				Menu.Append(Command, m_App.LanguageManager.Translate(szText));
 			} else {
 				Menu.AppendSeparator();
 			}
@@ -3460,9 +3468,12 @@ bool CMainWindow::OnInitMenuPopup(HMENU hmenu)
 					CopyToMenuText(GroupInfo.Text.c_str(), szText, lengthof(szText));
 				} else {
 					if (GroupInfo.ComponentGroupID == 0)
-						StringCopy(szText, TEXT("Principal"));
+						StringCopy(szText, m_App.LanguageManager.Translate(TEXT("Principal")));
 					else
-						StringFormat(szText, TEXT("Secundario {}"), SubGroupCount + 1);
+						StringVFormat(
+							szText, lengthof(szText),
+							m_App.LanguageManager.Translate(TEXT("Secundario {}")),
+							SubGroupCount + 1);
 					GroupInfo.Text = szText;
 				}
 				if (GroupInfo.ComponentGroupID != 0)
@@ -3511,7 +3522,12 @@ bool CMainWindow::OnInitMenuPopup(HMENU hmenu)
 									TCHAR szText[80];
 									VideoCount++;
 									const int Length = CopyToMenuText(GroupInfo.Text.c_str(), szText, lengthof(szText));
-									StringFormat(szText + Length, lengthof(szText) - Length, TEXT(": Video {}"), VideoCount);
+									TCHAR szVideo[32];
+									StringVFormat(
+										szVideo, lengthof(szVideo),
+										m_App.LanguageManager.Translate(TEXT("Video {}")),
+										VideoCount);
+									StringFormat(szText + Length, lengthof(szText) - Length, TEXT(": {}"), szVideo);
 									Menu.Append(CM_VIDEOSTREAM_FIRST + EsIndex, szText);
 									if (ComponentTag == CurVideoComponentTag)
 										CurVideoIndex = EsIndex;
@@ -3553,11 +3569,19 @@ bool CMainWindow::OnInitMenuPopup(HMENU hmenu)
 					&& !EsList.empty()) {
 				for (int i = 0; i < static_cast<int>(EsList.size()) && CM_VIDEOSTREAM_FIRST + i <= CM_VIDEOSTREAM_LAST; i++) {
 					TCHAR szText[64];
+					TCHAR szVideo[32];
+					StringVFormat(
+						szVideo, lengthof(szVideo),
+						m_App.LanguageManager.Translate(TEXT("Video {}")),
+						i + 1);
 					const size_t Length = StringFormat(
-						szText, TEXT("{}{}: Video {}"),
-						i < 9 ? TEXT("&") : TEXT(""), i + 1, i + 1);
+						szText, TEXT("{}{}: {}"),
+						i < 9 ? TEXT("&") : TEXT(""), i + 1, szVideo);
 					if (EsList[i].QualityLevel == 0)
-						StringCopy(szText + Length, TEXT(" (Transmisión aux. lluvia)"), lengthof(szText) - Length);
+						StringCopy(
+							szText + Length,
+							m_App.LanguageManager.Translate(TEXT(" (Transmisión aux. lluvia)")),
+							lengthof(szText) - Length);
 					Menu.Append(CM_VIDEOSTREAM_FIRST + i, szText);
 				}
 
@@ -3566,7 +3590,7 @@ bool CMainWindow::OnInitMenuPopup(HMENU hmenu)
 					CM_VIDEOSTREAM_FIRST + static_cast<int>(EsList.size()) - 1,
 					CM_VIDEOSTREAM_FIRST + m_App.CoreEngine.GetVideoStream());
 			} else {
-				Menu.Append(0U, TEXT("Sin video"), MF_GRAYED);
+				Menu.Append(0U, m_App.LanguageManager.Translate(TEXT("Sin video")), MF_GRAYED);
 			}
 		}
 	} else if (hmenu == m_App.MainMenu.GetSubMenu(CMainMenu::SUBMENU_FILTERPROPERTY)) {

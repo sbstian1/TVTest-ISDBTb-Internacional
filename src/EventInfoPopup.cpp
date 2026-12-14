@@ -327,7 +327,7 @@ void CEventInfoPopup::FormatAudioInfo(
 
 	StringFormat(
 		pszText, MaxLength, TEXT("{}{}"),
-		pszAudio != nullptr ? pszAudio : TEXT("?"),
+		pszAudio != nullptr ? GetAppClass().LanguageManager.Translate(pszAudio) : TEXT("?"),
 		szAudioComponent);
 }
 
