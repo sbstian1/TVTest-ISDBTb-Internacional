@@ -204,6 +204,8 @@ CAppMain::CAppMain()
 
 CAppMain::~CAppMain()
 {
+	AppCommand.ShutdownCaptureWorker();
+
 	// EPGDatabase は CoreEngine より後に宣言されているので先に破棄される。
 	// EPGDatabaseFilter (CoreEngine のフィルタグラフが持つ) は破棄時に
 	// データベースからリスナーの登録を解除するため、EPGDatabase が

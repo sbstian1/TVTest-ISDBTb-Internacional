@@ -62,6 +62,7 @@ namespace TVTest
 	constexpr UINT WM_APP_AUDIOLISTCHANGED       = WM_APP + 18;
 	constexpr UINT WM_APP_SPDIFPASSTHROUGHERROR  = WM_APP + 19;
 	constexpr UINT WM_APP_UPDATECLOCK            = WM_APP + 20;
+	constexpr UINT WM_APP_CAPTURECOMPLETE        = WM_APP + 21;
 
 	enum {
 		CONTAINER_ID_VIEW = 1,

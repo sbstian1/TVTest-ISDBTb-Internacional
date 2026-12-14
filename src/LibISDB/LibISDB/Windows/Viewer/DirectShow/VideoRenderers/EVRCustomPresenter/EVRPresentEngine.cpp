@@ -378,54 +378,59 @@ HRESULT EVRPresentEngine::GetCurrentImage(
 
 	LIBISDB_TRACE(LIBISDB_STR("EVRPresentEngine::GetCurrentImage()\n"));
 
-	BlockLock ObjectLock(m_ObjectLock);
-	BlockLock Lock(m_RepaintSurfaceLock);
-
-	if (!m_SurfaceRepaint || !m_Device) {
-		return E_FAIL;
-	}
-
 	HRESULT hr;
-
 	D3DSURFACE_DESC Desc = {};
+	LONGLONG LastPresentTime = 0;
+#ifndef USE_LOCKABLE_BACKBUFFER
+	COMPointer<IDirect3DSurface9> Surface;
+#endif
 
-	hr = m_SurfaceRepaint->GetDesc(&Desc);
-	if (FAILED(hr)) {
-		return hr;
-	}
+	{
+		BlockLock ObjectLock(m_ObjectLock);
+		BlockLock Lock(m_RepaintSurfaceLock);
 
-	LIBISDB_TRACE(
-		LIBISDB_STR("Surface desc : Format {:#x} / Size {} x {}\n"),
-		static_cast<std::underlying_type_t<D3DFORMAT>>(Desc.Format), Desc.Width, Desc.Height);
+		if (!m_SurfaceRepaint || !m_Device) {
+			return E_FAIL;
+		}
 
-	if ((Desc.Format != D3DFMT_R8G8B8) &&
-		(Desc.Format != D3DFMT_X8R8G8B8) &&
-		(Desc.Format != D3DFMT_A8R8G8B8)) {
-		return E_NOTIMPL;
-	}
+		hr = m_SurfaceRepaint->GetDesc(&Desc);
+		if (FAILED(hr)) {
+			return hr;
+		}
+
+		LIBISDB_TRACE(
+			LIBISDB_STR("Surface desc : Format {:#x} / Size {} x {}\n"),
+			static_cast<std::underlying_type_t<D3DFORMAT>>(Desc.Format), Desc.Width, Desc.Height);
+
+		if ((Desc.Format != D3DFMT_R8G8B8) &&
+			(Desc.Format != D3DFMT_X8R8G8B8) &&
+			(Desc.Format != D3DFMT_A8R8G8B8)) {
+			return E_NOTIMPL;
+		}
+
+		LastPresentTime = m_LastPresentTime;
 
 #ifdef USE_LOCKABLE_BACKBUFFER
 
-	hr = GetDibFromSurface(m_SurfaceRepaint.Get(), Desc, pBih, pDib, pcbDib);
+		hr = GetDibFromSurface(m_SurfaceRepaint.Get(), Desc, pBih, pDib, pcbDib);
 
 #else
 
-	IDirect3DSurface9 *pSurface = nullptr;
+		hr = m_Device->CreateOffscreenPlainSurface(
+			Desc.Width, Desc.Height, Desc.Format, D3DPOOL_SYSTEMMEM, Surface.GetPP(), nullptr);
+		if (FAILED(hr)) {
+			return hr;
+		}
 
-	hr = m_Device->CreateOffscreenPlainSurface(
-		Desc.Width, Desc.Height, Desc.Format, D3DPOOL_SYSTEMMEM, &pSurface, nullptr);
-	if (FAILED(hr)) {
-		return hr;
+		hr = m_Device->GetRenderTargetData(m_SurfaceRepaint.Get(), Surface.Get());
+
+#endif
 	}
 
-	hr = m_Device->GetRenderTargetData(m_SurfaceRepaint.Get(), pSurface);
-
+#ifndef USE_LOCKABLE_BACKBUFFER
 	if (SUCCEEDED(hr)) {
-		hr = GetDibFromSurface(pSurface, Desc, pBih, pDib, pcbDib);
+		hr = GetDibFromSurface(Surface.Get(), Desc, pBih, pDib, pcbDib);
 	}
-
-	pSurface->Release();
-
 #endif
 
 	if (FAILED(hr)) {
@@ -433,7 +438,7 @@ HRESULT EVRPresentEngine::GetCurrentImage(
 	}
 
 	if (pTimeStamp != nullptr) {
-		*pTimeStamp = m_LastPresentTime;
+		*pTimeStamp = LastPresentTime;
 	}
 
 	return S_OK;

@@ -25,6 +25,7 @@
 #include <cmath>
 #include <numbers>
 #include <cstdint>
+#include <vector>
 #include "ImageResize.h"
 #include "ImageUtil.h"
 
@@ -239,38 +240,64 @@ bool GenericResample(
 	const int SrcPlanes = SrcBitsPerPixel / 8;
 	const int DstPlanes = DstBitsPerPixel / 8;
 
+	// Precompute horizontal spans and normalized weights so the horizontal pass
+	// can iterate row-major (sequential memory access, cache-friendly).
+	struct HorizontalSpan {
+		int Start;
+		int Count;
+		std::size_t WeightOffset;
+	};
+	std::vector<HorizontalSpan> XSpans;
+	std::vector<double> XWeights;
+	try {
+		XSpans.resize(DstWidth);
+		XWeights.reserve(static_cast<std::size_t>(DstWidth) * (static_cast<std::size_t>(XRadius * 2.0) + 3));
+	} catch (...) {
+		return false;
+	}
+
 	for (int x = 0; x < DstWidth; x++) {
 		const double sx = (static_cast<double>(x) + 0.5) * XScale - 0.5;
 		const int x1 = std::max(static_cast<int>(sx - XRadius + 0.5), 0);
 		const int x2 = std::min(static_cast<int>(sx + XRadius + 0.5), SrcWidth - 1);
 		const int Diameter = x2 - x1 + 1;
+		const std::size_t Offset = XWeights.size();
 		double Weight = 0.0;
 
 		for (int i = 0; i < Diameter; i++) {
 			const double w = pInterpolation((sx - static_cast<double>(x1 + i)) * XWeightScale);
-			WeightTable[i] = w;
+			XWeights.push_back(w);
 			Weight += w;
 		}
-		for (int i = 0; i < Diameter; i++)
-			WeightTable[i] /= Weight;
+		if (Weight > 0.0) {
+			const double InvWeight = 1.0 / Weight;
+			for (int i = 0; i < Diameter; i++)
+				XWeights[Offset + i] *= InvWeight;
+		}
+		XSpans[x] = { x1, Diameter, Offset };
+	}
 
-		const BYTE *p = pSrcBits + (x1 * SrcPlanes);
-		BYTE *q = Buffer.get() + (x * 3);
+	for (int y = 0; y < SrcHeight; y++) {
+		const BYTE *pSrcRow = pSrcBits + y * SrcStride;
+		BYTE *q = Buffer.get() + y * BufferRowBytes;
 
-		for (int y = 0; y < SrcHeight; y++) {
+		for (int x = 0; x < DstWidth; x++) {
+			const HorizontalSpan &Span = XSpans[x];
+			const BYTE *p = pSrcRow + Span.Start * SrcPlanes;
+			const double *pWeights = XWeights.data() + Span.WeightOffset;
 			double r = 0.0, g = 0.0, b = 0.0;
 
-			for (int i = 0; i < Diameter; i++) {
-				const double w = WeightTable[i];
-				b += static_cast<double>(p[i * SrcPlanes + 0]) * w;
-				g += static_cast<double>(p[i * SrcPlanes + 1]) * w;
-				r += static_cast<double>(p[i * SrcPlanes + 2]) * w;
+			for (int i = 0; i < Span.Count; i++) {
+				const double w = pWeights[i];
+				b += static_cast<double>(p[0]) * w;
+				g += static_cast<double>(p[1]) * w;
+				r += static_cast<double>(p[2]) * w;
+				p += SrcPlanes;
 			}
 			q[0] = Clamp8(static_cast<int>(b + 0.5));
 			q[1] = Clamp8(static_cast<int>(g + 0.5));
 			q[2] = Clamp8(static_cast<int>(r + 0.5));
-			p += SrcStride;
-			q += BufferRowBytes;
+			q += 3;
 		}
 	}
 

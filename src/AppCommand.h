@@ -23,7 +23,13 @@
 
 
 #include "Command.h"
+#include "CaptureOptions.h"
+#include <condition_variable>
+#include <deque>
 #include <initializer_list>
+#include <memory>
+#include <mutex>
+#include <thread>
 
 
 namespace TVTest
@@ -35,10 +41,13 @@ namespace TVTest
 	{
 	public:
 		CAppCommand(CAppMain &App);
+		~CAppCommand();
 
 		void RegisterDefaultCommands();
 		void RegisterDynamicCommands();
 		void InitializeCommandState();
+		void ShutdownCaptureWorker();
+		void OnCaptureComplete();
 
 	private:
 		struct CommandParameters
@@ -186,7 +195,26 @@ namespace TVTest
 
 		bool ToggleEventInfoOSD(CCommandManager::InvokeParameters &Params);
 
+		struct CaptureResult
+		{
+			std::shared_ptr<CCaptureImage> Image;
+			bool fCopyToClipboard = false;
+			bool fSaveOK = false;
+			String ErrorLog;
+		};
+
+		void CaptureWorkerProc();
+
 		CAppMain &m_App;
+
+		std::mutex m_CaptureMutex;
+		std::condition_variable m_CaptureCV;
+		std::deque<CCaptureOptions::AsyncCaptureTask> m_CaptureQueue;
+		std::thread m_CaptureThread;
+		bool m_fStopCaptureThread = false;
+
+		std::mutex m_CaptureResultMutex;
+		std::deque<CaptureResult> m_CaptureResults;
 
 		static const std::uint8_t m_AudioGainList[];
 	};

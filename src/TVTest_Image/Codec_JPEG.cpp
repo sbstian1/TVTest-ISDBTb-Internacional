@@ -44,7 +44,7 @@ struct JPEGDestinationInfo
 	JOCTET *pBuffer;
 };
 
-#define JPEG_OUTPUT_BUFFER_SIZE 4096
+#define JPEG_OUTPUT_BUFFER_SIZE (64 * 1024)
 
 
 
@@ -106,8 +106,6 @@ static void JPEGTermDestination(j_compress_ptr cinfo)
 				|| Write != Size)
 			ERREXIT(cinfo, JERR_FILE_WRITE);
 	}
-	if (!FlushFileBuffers(pInfo->hFile))
-		ERREXIT(cinfo, JERR_FILE_WRITE);
 }
 
 

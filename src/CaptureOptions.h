@@ -22,6 +22,7 @@
 #define TVTEST_CAPTURE_OPTIONS_H
 
 
+#include "LibISDB/LibISDB/Windows/Utilities/COMUtilities.hpp"
 #include "Image.h"
 #include "Options.h"
 #include "Capture.h"
@@ -91,6 +92,31 @@ namespace TVTest
 		bool GenerateFileName(String *pFileName, const CCaptureImage *pImage) const;
 		bool GetOptionText(LPTSTR pszOption, int MaxLength) const;
 		bool GetCommentText(String *pComment, const CCaptureImage *pImage) const;
+		struct AsyncCaptureTask
+		{
+			LibISDB::COMMemoryPointer<> RawImage;
+			RECT SourceRect = {};
+			int Width = 0;
+			int Height = 0;
+			ImageLib::ResizeInterpolation ResizeInterpolation = ImageLib::ResizeInterpolation::Default_;
+			LibISDB::DateTime CaptureTime;
+			bool fSaveToFile = true;
+			bool fSetComment = false;
+			int SaveFormat = 0;
+			TCHAR szOption[16] = {};
+			String Comment;
+			String FileName;
+			HWND hwndNotify = nullptr;
+		};
+
+		bool PrepareAsyncCapture(
+			AsyncCaptureTask *pTask, bool fSaveToFile,
+			const RECT &SourceRect, int Width, int Height,
+			const LibISDB::DateTime &CaptureTime);
+		bool ExecuteAsyncCapture(
+			AsyncCaptureTask &Task,
+			std::shared_ptr<CCaptureImage> *pOutImage,
+			String *pErrorLog);
 		bool SaveImage(CCaptureImage *pImage);
 		CCaptureImage * ResizeImage(const BITMAPINFO *pbmi, const void *pBits, const RECT &Rect, int Width, int Height);
 		int TranslateCommand(int Command);

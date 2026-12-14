@@ -39,6 +39,94 @@ CAppCommand::CAppCommand(CAppMain &App)
 }
 
 
+CAppCommand::~CAppCommand()
+{
+	ShutdownCaptureWorker();
+}
+
+
+void CAppCommand::ShutdownCaptureWorker()
+{
+	{
+		std::lock_guard<std::mutex> Lock(m_CaptureMutex);
+		m_fStopCaptureThread = true;
+	}
+	m_CaptureCV.notify_all();
+	if (m_CaptureThread.joinable())
+		m_CaptureThread.join();
+
+	std::lock_guard<std::mutex> ResultLock(m_CaptureResultMutex);
+	m_CaptureResults.clear();
+}
+
+
+void CAppCommand::CaptureWorkerProc()
+{
+	::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+
+	for (;;) {
+		CCaptureOptions::AsyncCaptureTask Task;
+
+		{
+			std::unique_lock<std::mutex> Lock(m_CaptureMutex);
+			m_CaptureCV.wait(Lock, [this]() {
+				return m_fStopCaptureThread || !m_CaptureQueue.empty();
+			});
+			if (m_CaptureQueue.empty()) {
+				if (m_fStopCaptureThread)
+					break;
+				continue;
+			}
+			Task = std::move(m_CaptureQueue.front());
+			m_CaptureQueue.pop_front();
+		}
+
+		CaptureResult Result;
+		Result.fCopyToClipboard = !Task.fSaveToFile;
+		Result.fSaveOK = m_App.CaptureOptions.ExecuteAsyncCapture(
+			Task, &Result.Image, &Result.ErrorLog);
+
+		{
+			std::lock_guard<std::mutex> Lock(m_CaptureResultMutex);
+			m_CaptureResults.push_back(std::move(Result));
+		}
+
+		if (Task.hwndNotify != nullptr)
+			::PostMessage(Task.hwndNotify, WM_APP_CAPTURECOMPLETE, 0, 0);
+	}
+}
+
+
+void CAppCommand::OnCaptureComplete()
+{
+	std::deque<CaptureResult> Results;
+	{
+		std::lock_guard<std::mutex> Lock(m_CaptureResultMutex);
+		Results.swap(m_CaptureResults);
+	}
+
+	for (auto &Result : Results) {
+		if (!Result.ErrorLog.empty()) {
+			m_App.AddLog(CLogItem::LogType::Error, TEXT("{}"), Result.ErrorLog);
+		}
+
+		if (Result.Image) {
+			m_App.CaptureWindow.SetImage(Result.Image);
+
+			if (Result.fCopyToClipboard) {
+				if (!Result.Image->SetClipboard(m_App.UICore.GetMainWindow())) {
+					m_App.UICore.GetSkin()->ShowErrorMessage(TEXT("No se pudieron copiar los datos al portapapeles."));
+				}
+			} else if (!Result.fSaveOK) {
+				m_App.UICore.GetSkin()->ShowErrorMessage(TEXT("Ocurrió un error al guardar la imagen."));
+			}
+		} else if (!Result.fSaveOK && !Result.fCopyToClipboard) {
+			m_App.UICore.GetSkin()->ShowErrorMessage(TEXT("Ocurrió un error al guardar la imagen."));
+		}
+	}
+}
+
+
 void CAppCommand::RegisterDefaultCommands()
 {
 	CCommandManager::CommandHandler MainWindowHandler =
@@ -776,9 +864,9 @@ bool CAppCommand::CaptureCopySave(CCommandManager::InvokeParameters &Params)
 
 	const HCURSOR hcurOld = ::SetCursor(::LoadCursor(nullptr, IDC_WAIT));
 	LibISDB::COMMemoryPointer<> Image(m_App.CoreEngine.GetCurrentImage());
+	::SetCursor(hcurOld);
 
 	if (!Image) {
-		::SetCursor(hcurOld);
 		m_App.UICore.GetSkin()->ShowMessage(
 			TEXT("No se pudo capturar la imagen actual.\n")
 			TEXT("Pruebe cambiando el renderizador o decodificador."),
@@ -786,6 +874,9 @@ bool CAppCommand::CaptureCopySave(CCommandManager::InvokeParameters &Params)
 			MB_OK | MB_ICONEXCLAMATION);
 		return true;
 	}
+
+	LibISDB::DateTime CaptureTime;
+	CaptureTime.NowLocal();
 
 	const LibISDB::ViewerFilter *pViewer = m_App.CoreEngine.GetFilter<LibISDB::ViewerFilter>();
 	const LibISDB::DirectShow::VideoRenderer::RendererType VideoRenderer = pViewer->GetVideoRendererType();
@@ -802,6 +893,7 @@ bool CAppCommand::CaptureCopySave(CCommandManager::InvokeParameters &Params)
 		int VideoWidth, VideoHeight;
 
 		if (pViewer->GetOriginalVideoSize(&VideoWidth, &VideoHeight)
+				&& VideoWidth > 0 && VideoHeight > 0
 				&& (VideoWidth != OrigWidth
 					|| VideoHeight != OrigHeight)) {
 			rc.left = rc.left * OrigWidth / VideoWidth;
@@ -862,34 +954,35 @@ bool CAppCommand::CaptureCopySave(CCommandManager::InvokeParameters &Params)
 		break;
 	}
 
-	CCaptureImage *pImage = m_App.CaptureOptions.ResizeImage(
-		reinterpret_cast<const BITMAPINFO*>(pbmih), pDib + CalcDIBInfoSize(pbmih),
-		rc, Width, Height);
-	Image.reset();
-	::SetCursor(hcurOld);
-	if (pImage == nullptr)
-		return true;
-
-	if (m_App.CaptureOptions.GetWriteComment()) {
-		String Comment;
-		if (m_App.CaptureOptions.GetCommentText(&Comment, pImage))
-			pImage->SetComment(Comment.c_str());
-	}
-
-	m_App.CaptureWindow.SetImage(pImage);
-
-	if (Params.ID == CM_COPYIMAGE) {
-		if (!pImage->SetClipboard(m_App.UICore.GetMainWindow())) {
-			m_App.UICore.GetSkin()->ShowErrorMessage(TEXT("No se pudieron copiar los datos al portapapeles."));
-		}
-	} else {
-		if (!m_App.CaptureOptions.SaveImage(pImage)) {
+	const bool fSaveToFile = Params.ID != CM_COPYIMAGE;
+	CCaptureOptions::AsyncCaptureTask Task;
+	if (!m_App.CaptureOptions.PrepareAsyncCapture(&Task, fSaveToFile, rc, Width, Height, CaptureTime)) {
+		if (fSaveToFile)
 			m_App.UICore.GetSkin()->ShowErrorMessage(TEXT("Ocurrió un error al guardar la imagen."));
-		}
+		return true;
 	}
+	Task.RawImage = std::move(Image);
+	Task.hwndNotify = m_App.MainWindow.GetHandle();
 
-	if (!m_App.CaptureWindow.HasImage())
-		delete pImage;
+	{
+		std::lock_guard<std::mutex> Lock(m_CaptureMutex);
+		if (m_fStopCaptureThread)
+			return true;
+
+		constexpr std::size_t MAX_PENDING_CAPTURES = 8;
+		if (m_CaptureQueue.size() >= MAX_PENDING_CAPTURES) {
+			m_App.AddLog(
+				CLogItem::LogType::Warning,
+				TEXT("Cola de capturas llena; se descartó la captura."));
+			return true;
+		}
+
+		if (!m_CaptureThread.joinable()) {
+			m_CaptureThread = std::thread(&CAppCommand::CaptureWorkerProc, this);
+		}
+		m_CaptureQueue.push_back(std::move(Task));
+	}
+	m_CaptureCV.notify_one();
 
 	return true;
 }

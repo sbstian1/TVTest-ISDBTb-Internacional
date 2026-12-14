@@ -57,6 +57,13 @@ CCaptureImage::CCaptureImage(HGLOBAL hData)
 }
 
 
+CCaptureImage::CCaptureImage(HGLOBAL hData, const LibISDB::DateTime &CaptureTime)
+	: m_hData(hData)
+	, m_CaptureTime(CaptureTime)
+{
+}
+
+
 CCaptureImage::CCaptureImage(const BITMAPINFO *pbmi, const void *pBits)
 {
 	const size_t InfoSize = CalcDIBInfoSize(&pbmi->bmiHeader);
@@ -414,6 +421,18 @@ bool CCaptureWindow::SetImage(CCaptureImage *pImage)
 {
 	ClearImage();
 	m_Image.reset(pImage);
+	if (m_hwnd != nullptr) {
+		m_Preview.SetImage(m_Image);
+		SetTitle();
+	}
+	return true;
+}
+
+
+bool CCaptureWindow::SetImage(const std::shared_ptr<CCaptureImage> &Image)
+{
+	ClearImage();
+	m_Image = Image;
 	if (m_hwnd != nullptr) {
 		m_Preview.SetImage(m_Image);
 		SetTitle();

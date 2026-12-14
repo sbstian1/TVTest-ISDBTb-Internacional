@@ -37,6 +37,7 @@ class CCaptureVariableStringMap
 public:
 	CCaptureVariableStringMap();
 	CCaptureVariableStringMap(const EventInfo &Info, const CCaptureImage *pImage);
+	CCaptureVariableStringMap(const EventInfo &Info, int ImageWidth, int ImageHeight);
 	bool GetParameterList(ParameterGroupList *pList) const override;
 
 private:
@@ -76,6 +77,15 @@ CCaptureVariableStringMap::CCaptureVariableStringMap(
 		m_ImageWidth = 0;
 		m_ImageHeight = 0;
 	}
+}
+
+
+CCaptureVariableStringMap::CCaptureVariableStringMap(
+	const EventInfo &Info, int ImageWidth, int ImageHeight)
+	: CEventVariableStringMap(Info)
+	, m_ImageWidth(ImageWidth)
+	, m_ImageHeight(ImageHeight)
+{
 }
 
 
@@ -380,6 +390,143 @@ bool CCaptureOptions::GetCommentText(
 	VarStrMap.SetCurrentTime(&pImage->GetCaptureTime());
 
 	return FormatVariableString(&VarStrMap, m_CommentFormat.c_str(), pComment);
+}
+
+
+bool CCaptureOptions::PrepareAsyncCapture(
+	AsyncCaptureTask *pTask, bool fSaveToFile,
+	const RECT &SourceRect, int Width, int Height,
+	const LibISDB::DateTime &CaptureTime)
+{
+	if (pTask == nullptr)
+		return false;
+
+	if (!m_ImageCodec.Init())
+		return false;
+
+	pTask->SourceRect = SourceRect;
+	pTask->Width = Width;
+	pTask->Height = Height;
+	pTask->ResizeInterpolation = m_ResizeInterpolation;
+	pTask->CaptureTime = CaptureTime;
+	pTask->fSaveToFile = fSaveToFile;
+	pTask->fSetComment = m_fSetComment;
+	pTask->SaveFormat = m_SaveFormat;
+	if (!GetOptionText(pTask->szOption, lengthof(pTask->szOption)))
+		pTask->szOption[0] = _T('\0');
+
+	// Format variables on the UI thread (pure in-memory, safe for plugin variable callbacks).
+	CEventVariableStringMap::EventInfo EventInfo;
+	GetAppClass().Core.GetVariableStringEventInfo(&EventInfo);
+	CCaptureVariableStringMap VarStrMap(EventInfo, Width, Height);
+	VarStrMap.SetCurrentTime(&CaptureTime);
+
+	if (m_fSetComment) {
+		FormatVariableString(&VarStrMap, m_CommentFormat.c_str(), &pTask->Comment);
+	} else {
+		pTask->Comment.clear();
+	}
+
+	pTask->FileName.clear();
+	if (fSaveToFile) {
+		CFilePath SaveFolder;
+		if (!m_SaveFolder.empty()) {
+			if (!GetAbsolutePath(m_SaveFolder, &SaveFolder))
+				return false;
+		} else {
+			if (!GetAppClass().GetAppDirectory(&SaveFolder))
+				return false;
+		}
+
+		String FileName;
+		if (!FormatVariableString(&VarStrMap, m_FileName.c_str(), &FileName)
+				|| FileName.empty())
+			return false;
+
+		SaveFolder.Append(FileName);
+		FileName = SaveFolder;
+		SaveFolder.RemoveFileName();
+		if (SaveFolder.length() >= MAX_PATH)
+			return false;
+
+		FileName += _T('.');
+		FileName += m_ImageCodec.GetExtension(m_SaveFormat);
+		pTask->FileName = std::move(FileName);
+	}
+
+	return true;
+}
+
+
+bool CCaptureOptions::ExecuteAsyncCapture(
+	AsyncCaptureTask &Task,
+	std::shared_ptr<CCaptureImage> *pOutImage,
+	String *pErrorLog)
+{
+	if (!Task.RawImage)
+		return false;
+
+	const std::uint8_t *pDib = Task.RawImage.get();
+	const BITMAPINFOHEADER *pbmih = reinterpret_cast<const BITMAPINFOHEADER*>(pDib);
+	const BITMAPINFO *pbmi = reinterpret_cast<const BITMAPINFO*>(pbmih);
+	const void *pBits = pDib + CalcDIBInfoSize(pbmih);
+
+	HGLOBAL hGlobal;
+	if (Task.SourceRect.right - Task.SourceRect.left == Task.Width
+			&& Task.SourceRect.bottom - Task.SourceRect.top == Task.Height) {
+		hGlobal = m_ImageCodec.CropImage(pbmi, pBits, &Task.SourceRect, 24);
+	} else {
+		hGlobal = m_ImageCodec.ResizeImage(
+			pbmi, pBits, &Task.SourceRect, Task.Width, Task.Height, 24, Task.ResizeInterpolation);
+	}
+	Task.RawImage.reset();
+
+	if (hGlobal == nullptr)
+		return false;
+
+	auto Image = std::make_shared<CCaptureImage>(hGlobal, Task.CaptureTime);
+	if (Task.fSetComment && !Task.Comment.empty())
+		Image->SetComment(Task.Comment.c_str());
+
+	if (pOutImage != nullptr)
+		*pOutImage = Image;
+
+	if (!Task.fSaveToFile)
+		return true;
+
+	if (Task.FileName.empty())
+		return false;
+
+	CFilePath SaveFolder(Task.FileName.c_str());
+	SaveFolder.RemoveFileName();
+	if (!::PathIsDirectory(SaveFolder.c_str())) {
+		const int Result = ::SHCreateDirectoryEx(nullptr, SaveFolder.c_str(), nullptr);
+		if (Result != ERROR_SUCCESS && Result != ERROR_ALREADY_EXISTS) {
+			if (pErrorLog != nullptr) {
+				StringFormat(
+					pErrorLog,
+					TEXT("No se pudo crear la carpeta de capturas \"{}\"."),
+					SaveFolder);
+			}
+			return false;
+		}
+	}
+
+	String FileName = Task.FileName;
+	if (!MakeUniqueFileName(&FileName))
+		return false;
+
+	BITMAPINFO *pOutBmi;
+	BYTE *pOutBits;
+	if (!Image->LockData(&pOutBmi, &pOutBits))
+		return false;
+
+	const bool fOK = m_ImageCodec.SaveImage(
+		FileName.c_str(), Task.SaveFormat, Task.szOption,
+		pOutBmi, pOutBits, Task.fSetComment ? Image->GetComment() : nullptr);
+	Image->UnlockData();
+
+	return fOK;
 }
 
 

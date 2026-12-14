@@ -1531,6 +1531,10 @@ LRESULT CMainWindow::OnMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 		m_App.StatusView.RedrawItem(STATUS_ITEM_CLOCK);
 		return 0;
 
+	case WM_APP_CAPTURECOMPLETE:
+		m_App.AppCommand.OnCaptureComplete();
+		return 0;
+
 	case WM_ACTIVATEAPP:
 		{
 			const bool fActive = wParam != FALSE;
@@ -3637,6 +3641,8 @@ bool CMainWindow::OnClose(HWND hwnd)
 	//m_App.CoreEngine.EnableMediaViewer(false);
 
 	m_App.AppEventManager.OnClose();
+
+	m_App.AppCommand.ShutdownCaptureWorker();
 
 	m_Fullscreen.Destroy();
 

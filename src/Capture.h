@@ -23,6 +23,7 @@
 
 
 #include <memory>
+#include "LibISDB/LibISDB/Base/DateTime.hpp"
 #include "BasicWindow.h"
 #include "StatusView.h"
 
@@ -39,6 +40,7 @@ namespace TVTest
 
 	public:
 		CCaptureImage(HGLOBAL hData);
+		CCaptureImage(HGLOBAL hData, const LibISDB::DateTime &CaptureTime);
 		CCaptureImage(const BITMAPINFO *pbmi, const void *pBits);
 		~CCaptureImage();
 
@@ -131,6 +133,7 @@ namespace TVTest
 	// CCaptureWindow
 		bool SetImage(const BITMAPINFO *pbmi, const void *pBits);
 		bool SetImage(CCaptureImage *pImage);
+		bool SetImage(const std::shared_ptr<CCaptureImage> &Image);
 		bool ClearImage();
 		bool HasImage() const;
 		bool SetEventHandler(CEventHandler *pEventHandler);
