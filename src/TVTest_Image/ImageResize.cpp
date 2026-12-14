@@ -252,29 +252,29 @@ bool GenericResample(
 	try {
 		XSpans.resize(DstWidth);
 		XWeights.reserve(static_cast<std::size_t>(DstWidth) * (static_cast<std::size_t>(XRadius * 2.0) + 3));
+
+		for (int x = 0; x < DstWidth; x++) {
+			const double sx = (static_cast<double>(x) + 0.5) * XScale - 0.5;
+			const int x1 = std::max(static_cast<int>(sx - XRadius + 0.5), 0);
+			const int x2 = std::min(static_cast<int>(sx + XRadius + 0.5), SrcWidth - 1);
+			const int Diameter = x2 - x1 + 1;
+			const std::size_t Offset = XWeights.size();
+			double Weight = 0.0;
+
+			for (int i = 0; i < Diameter; i++) {
+				const double w = pInterpolation((sx - static_cast<double>(x1 + i)) * XWeightScale);
+				XWeights.push_back(w);
+				Weight += w;
+			}
+			if (Weight > 0.0) {
+				const double InvWeight = 1.0 / Weight;
+				for (int i = 0; i < Diameter; i++)
+					XWeights[Offset + i] *= InvWeight;
+			}
+			XSpans[x] = { x1, Diameter, Offset };
+		}
 	} catch (...) {
 		return false;
-	}
-
-	for (int x = 0; x < DstWidth; x++) {
-		const double sx = (static_cast<double>(x) + 0.5) * XScale - 0.5;
-		const int x1 = std::max(static_cast<int>(sx - XRadius + 0.5), 0);
-		const int x2 = std::min(static_cast<int>(sx + XRadius + 0.5), SrcWidth - 1);
-		const int Diameter = x2 - x1 + 1;
-		const std::size_t Offset = XWeights.size();
-		double Weight = 0.0;
-
-		for (int i = 0; i < Diameter; i++) {
-			const double w = pInterpolation((sx - static_cast<double>(x1 + i)) * XWeightScale);
-			XWeights.push_back(w);
-			Weight += w;
-		}
-		if (Weight > 0.0) {
-			const double InvWeight = 1.0 / Weight;
-			for (int i = 0; i < Diameter; i++)
-				XWeights[Offset + i] *= InvWeight;
-		}
-		XSpans[x] = { x1, Diameter, Offset };
 	}
 
 	for (int y = 0; y < SrcHeight; y++) {

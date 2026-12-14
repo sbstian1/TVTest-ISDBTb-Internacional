@@ -72,6 +72,9 @@ void CAppCommand::CaptureWorkerProc()
 			m_CaptureCV.wait(Lock, [this]() {
 				return m_fStopCaptureThread || !m_CaptureQueue.empty();
 			});
+			while (!m_CaptureQueue.empty() && m_fStopCaptureThread && !m_CaptureQueue.front().fSaveToFile) {
+				m_CaptureQueue.pop_front();
+			}
 			if (m_CaptureQueue.empty()) {
 				if (m_fStopCaptureThread)
 					break;
@@ -917,7 +920,7 @@ bool CAppCommand::CaptureCopySave(CCommandManager::InvokeParameters &Params)
 		rc.bottom = rc.bottom * 1080 / 1088;
 	}
 
-	int Width, Height;
+	int Width = 0, Height = 0;
 
 	switch (m_App.CaptureOptions.GetCaptureSizeType()) {
 	case CCaptureOptions::SIZE_TYPE_ORIGINAL:
@@ -954,6 +957,9 @@ bool CAppCommand::CaptureCopySave(CCommandManager::InvokeParameters &Params)
 		break;
 	}
 
+	if (Width <= 0 || Height <= 0)
+		return true;
+
 	const bool fSaveToFile = Params.ID != CM_COPYIMAGE;
 	CCaptureOptions::AsyncCaptureTask Task;
 	if (!m_App.CaptureOptions.PrepareAsyncCapture(&Task, fSaveToFile, rc, Width, Height, CaptureTime)) {
@@ -964,6 +970,7 @@ bool CAppCommand::CaptureCopySave(CCommandManager::InvokeParameters &Params)
 	Task.RawImage = std::move(Image);
 	Task.hwndNotify = m_App.MainWindow.GetHandle();
 
+	bool fQueueFull = false;
 	{
 		std::lock_guard<std::mutex> Lock(m_CaptureMutex);
 		if (m_fStopCaptureThread)
@@ -971,16 +978,19 @@ bool CAppCommand::CaptureCopySave(CCommandManager::InvokeParameters &Params)
 
 		constexpr std::size_t MAX_PENDING_CAPTURES = 8;
 		if (m_CaptureQueue.size() >= MAX_PENDING_CAPTURES) {
-			m_App.AddLog(
-				CLogItem::LogType::Warning,
-				TEXT("Cola de capturas llena; se descartó la captura."));
-			return true;
+			fQueueFull = true;
+		} else {
+			if (!m_CaptureThread.joinable()) {
+				m_CaptureThread = std::thread(&CAppCommand::CaptureWorkerProc, this);
+			}
+			m_CaptureQueue.push_back(std::move(Task));
 		}
-
-		if (!m_CaptureThread.joinable()) {
-			m_CaptureThread = std::thread(&CAppCommand::CaptureWorkerProc, this);
-		}
-		m_CaptureQueue.push_back(std::move(Task));
+	}
+	if (fQueueFull) {
+		m_App.AddLog(
+			CLogItem::LogType::Warning,
+			TEXT("Cola de capturas llena; se descartó la captura."));
+		return true;
 	}
 	m_CaptureCV.notify_one();
 
