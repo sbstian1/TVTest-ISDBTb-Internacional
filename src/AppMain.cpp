@@ -1619,20 +1619,17 @@ void CAppMain::ResetEWBSState()
 	m_EngineEventListener.ResetEWBS();
 }
 
+void CAppMain::CEngineEventListener::OnStreamReset()
+{
+	ResetEWBS();
+	m_App.AudioManager.Reset();
+}
+
 void CAppMain::CEngineEventListener::OnServiceChanged(uint16_t ServiceID)
 {
-	{
-		BlockLock Lock(m_EWBSLock);
-		m_fEWBSActive = false;
-		m_EWBSServiceID = 0;
-		m_EWBSTargetServiceID = 0;
-		m_EWBSAreaCodeList.clear();
-	}
+	ResetEWBS();
 	m_App.MainWindow.PostMessage(WM_APP_SERVICECHANGED, ServiceID, 0);
-	bool fAudioListChanged = m_App.AudioManager.OnServiceUpdated();
-	if (m_App.AudioManager.OnEventUpdated())
-		fAudioListChanged = true;
-	if (fAudioListChanged)
+	if (m_App.AudioManager.OnServiceUpdated())
 		m_App.MainWindow.PostMessage(WM_APP_AUDIOLISTCHANGED, 0, 0);
 	if (m_App.AudioOptions.GetResetAudioDelayOnChannelChange()) {
 		LibISDB::ViewerFilter *pViewer = m_App.CoreEngine.GetFilter<LibISDB::ViewerFilter>();
@@ -1644,10 +1641,6 @@ void CAppMain::CEngineEventListener::OnServiceChanged(uint16_t ServiceID)
 void CAppMain::CEngineEventListener::OnPATUpdated(
 	LibISDB::AnalyzerFilter *pAnalyzer, bool StreamChanged)
 {
-	if (StreamChanged) {
-		ResetEWBS();
-		m_App.AudioManager.Reset();
-	}
 	OnServiceUpdated(pAnalyzer, true, StreamChanged);
 	if (m_App.AudioManager.OnServiceUpdated())
 		m_App.MainWindow.PostMessage(WM_APP_AUDIOLISTCHANGED, 0, 0);

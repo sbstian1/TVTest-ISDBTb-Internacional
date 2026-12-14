@@ -75,6 +75,7 @@ namespace TVTest
 			: public LibISDB::EventListener
 		{
 		public:
+			virtual void OnStreamReset() {}
 			virtual void OnServiceChanged(uint16_t ServiceID) {}
 			virtual void OnPATUpdated(LibISDB::AnalyzerFilter *pAnalyzer, bool StreamChanged) {}
 			virtual void OnPMTUpdated(LibISDB::AnalyzerFilter *pAnalyzer, uint16_t ServiceID) {}
@@ -273,6 +274,7 @@ namespace TVTest
 			int *pOutputIndex = nullptr);
 
 	// TSEngine
+		void OnGraphReset(LibISDB::SourceFilter *pSource) override;
 		void OnServiceChanged(uint16_t ServiceID) override;
 		void OnEventChanged(uint16_t EventID) override;
 		void OnVideoStreamTypeChanged(uint8_t StreamType) override;

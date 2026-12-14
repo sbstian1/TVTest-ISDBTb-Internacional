@@ -259,8 +259,8 @@ void CAudioManager::Reset()
 		ServiceAudioSelectInfo Info;
 		Info.SelectedAudio = m_SelectedAudio;
 		Info.EventID = m_CurEventID;
-		auto Result = m_ServiceAudioSelectMap.emplace(
-			ServiceMapKey(m_CurTransportStreamID, m_CurServiceID), Info);
+		const ServiceMapKey Key{m_CurSpace, m_CurChannelIndex, m_CurNetworkID, m_CurTransportStreamID, m_CurServiceID};
+		auto Result = m_ServiceAudioSelectMap.emplace(Key, Info);
 		if (!Result.second)
 			Result.first->second = Info;
 	}
@@ -270,6 +270,9 @@ void CAudioManager::Reset()
 	m_EventAudioList.clear();
 	m_AudioList.clear();
 	m_SelectedAudio.Reset();
+	m_CurSpace = -1;
+	m_CurChannelIndex = -1;
+	m_CurNetworkID = 0;
 	m_CurTransportStreamID = LibISDB::TRANSPORT_STREAM_ID_INVALID;
 	m_CurServiceID = LibISDB::SERVICE_ID_INVALID;
 	m_CurEventID = LibISDB::EVENT_ID_INVALID;
@@ -302,10 +305,29 @@ bool CAudioManager::OnServiceUpdated()
 			LanguageList[i] = AudioESList[i].LanguageCode;
 	}
 
+	int Space = -1;
+	int ChannelIndex = -1;
+	const LibISDB::BonDriverSourceFilter *pSourceFilter =
+		Engine.GetFilter<LibISDB::BonDriverSourceFilter>();
+	if (pSourceFilter != nullptr && pSourceFilter->IsIBonDriver2()) {
+		const uint32_t CurSpace = pSourceFilter->GetCurSpace();
+		const uint32_t CurChannel = pSourceFilter->GetCurChannel();
+		if (CurSpace != LibISDB::BonDriverSourceFilter::SPACE_INVALID
+				&& CurChannel != LibISDB::BonDriverSourceFilter::CHANNEL_INVALID) {
+			Space = static_cast<int>(CurSpace);
+			ChannelIndex = static_cast<int>(CurChannel);
+		}
+	}
+	const WORD NetworkID =
+		(pAnalyzer->GetNetworkID() != LibISDB::NETWORK_ID_INVALID) ? pAnalyzer->GetNetworkID() : 0;
 	const WORD TransportStreamID = Engine.GetTransportStreamID();
 	const WORD ServiceID = Engine.GetServiceID();
 	const bool fServiceChanged =
-		TransportStreamID != m_CurTransportStreamID || ServiceID != m_CurServiceID;
+		Space != m_CurSpace
+		|| ChannelIndex != m_CurChannelIndex
+		|| NetworkID != m_CurNetworkID
+		|| TransportStreamID != m_CurTransportStreamID
+		|| ServiceID != m_CurServiceID;
 
 	if (m_AudioComponentList == ComponentList && m_AudioStreamLanguageList == LanguageList) {
 		if (!fServiceChanged)
@@ -321,25 +343,31 @@ bool CAudioManager::OnServiceUpdated()
 	}
 
 	if (fServiceChanged) {
-		if (m_CurTransportStreamID != 0 && m_CurServiceID != 0
+		if (m_CurTransportStreamID != 0 && m_CurTransportStreamID != LibISDB::TRANSPORT_STREAM_ID_INVALID
+				&& m_CurServiceID != 0 && m_CurServiceID != LibISDB::SERVICE_ID_INVALID
 				&& m_SelectedAudio.ID != ID_INVALID) {
 			ServiceAudioSelectInfo Info;
 			Info.SelectedAudio = m_SelectedAudio;
 			Info.EventID = m_CurEventID;
-			auto Result = m_ServiceAudioSelectMap.emplace(
-				ServiceMapKey(m_CurTransportStreamID, m_CurServiceID), Info);
+			const ServiceMapKey OldKey{m_CurSpace, m_CurChannelIndex, m_CurNetworkID, m_CurTransportStreamID, m_CurServiceID};
+			auto Result = m_ServiceAudioSelectMap.emplace(OldKey, Info);
 			if (!Result.second)
 				Result.first->second = Info;
 		}
 
+		m_CurSpace = Space;
+		m_CurChannelIndex = ChannelIndex;
+		m_CurNetworkID = NetworkID;
 		m_CurTransportStreamID = TransportStreamID;
 		m_CurServiceID = ServiceID;
 		m_CurEventID = LibISDB::EVENT_ID_INVALID;
 
 		SetSelectedAudio(nullptr);
 
-		if (TransportStreamID != 0 && ServiceID != 0) {
-			auto it = m_ServiceAudioSelectMap.find(ServiceMapKey(TransportStreamID, ServiceID));
+		if (TransportStreamID != 0 && TransportStreamID != LibISDB::TRANSPORT_STREAM_ID_INVALID
+				&& ServiceID != 0 && ServiceID != LibISDB::SERVICE_ID_INVALID) {
+			const ServiceMapKey NewKey{Space, ChannelIndex, NetworkID, TransportStreamID, ServiceID};
+			auto it = m_ServiceAudioSelectMap.find(NewKey);
 			if (it != m_ServiceAudioSelectMap.end()) {
 				m_SelectedAudio = it->second.SelectedAudio;
 				m_CurEventID = it->second.EventID;
@@ -434,7 +462,7 @@ bool CAudioManager::OnEventUpdated()
 	bool fChanged = false;
 
 	const WORD EventID = Engine.GetEventID();
-	if (m_CurEventID != EventID) {
+	if (EventID != LibISDB::EVENT_ID_INVALID && m_CurEventID != EventID) {
 		if (m_CurEventID != LibISDB::EVENT_ID_INVALID) {
 			SetSelectedAudio(nullptr);
 			fChanged = true;

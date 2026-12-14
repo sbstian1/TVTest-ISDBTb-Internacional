@@ -104,20 +104,43 @@ namespace TVTest
 			WORD EventID;
 		};
 
+		struct ServiceMapKey
+		{
+			int Space = -1;
+			int ChannelIndex = -1;
+			WORD NetworkID = 0;
+			WORD TransportStreamID = 0;
+			WORD ServiceID = 0;
+
+			bool operator==(const ServiceMapKey &Op) const noexcept = default;
+		};
+
+		struct ServiceMapKeyHash
+		{
+			size_t operator()(const ServiceMapKey &Key) const noexcept
+			{
+				size_t h = std::hash<int>()(Key.Space);
+				h ^= std::hash<int>()(Key.ChannelIndex) + 0x9e3779b9 + (h << 6) + (h >> 2);
+				h ^= (static_cast<size_t>(Key.NetworkID) << 32)
+					| (static_cast<size_t>(Key.TransportStreamID) << 16)
+					| Key.ServiceID;
+				return h;
+			}
+		};
+
 		mutable MutexLock m_Lock;
 		AudioComponentList m_AudioComponentList;
 		std::vector<DWORD> m_AudioStreamLanguageList;
 		AudioList m_EventAudioList;
 		AudioList m_AudioList;
 		AudioSelectInfo m_SelectedAudio;
+		int m_CurSpace = -1;
+		int m_CurChannelIndex = -1;
+		WORD m_CurNetworkID = 0;
 		WORD m_CurTransportStreamID = LibISDB::TRANSPORT_STREAM_ID_INVALID;
 		WORD m_CurServiceID = LibISDB::SERVICE_ID_INVALID;
 		WORD m_CurEventID = LibISDB::EVENT_ID_INVALID;
-		std::unordered_map<DWORD, ServiceAudioSelectInfo> m_ServiceAudioSelectMap;
-
-		static DWORD ServiceMapKey(WORD TSID, WORD ServiceID) {
-			return (static_cast<DWORD>(TSID) << 16) | ServiceID;
-		}
+		std::unordered_map<ServiceMapKey, ServiceAudioSelectInfo, ServiceMapKeyHash> m_ServiceAudioSelectMap;
 
 		void MakeAudioList();
 	};

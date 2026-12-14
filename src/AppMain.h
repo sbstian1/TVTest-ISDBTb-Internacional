@@ -319,6 +319,7 @@ namespace TVTest
 			std::vector<uint16_t> m_EWBSAreaCodeList;
 
 			// CCoreEngine::EventListener
+			void OnStreamReset() override;
 			void OnServiceChanged(uint16_t ServiceID) override;
 			void OnPATUpdated(LibISDB::AnalyzerFilter *pAnalyzer, bool StreamChanged) override;
 			void OnPMTUpdated(LibISDB::AnalyzerFilter *pAnalyzer, uint16_t ServiceID) override;

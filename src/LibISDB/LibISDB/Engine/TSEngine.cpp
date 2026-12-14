@@ -716,6 +716,7 @@ void TSEngine::OnPATUpdated(AnalyzerFilter *pAnalyzer)
 			}
 		}
 
+		bool ResetCurServiceOnFail = false;
 		if (SetService && (ServiceID == SERVICE_ID_INVALID) && (m_CurServiceID != SERVICE_ID_INVALID)) {
 			const int ServiceIndex = pAnalyzer->GetServiceIndexByID(m_CurServiceID);
 			if (ServiceIndex < 0) {
@@ -723,7 +724,7 @@ void TSEngine::OnPATUpdated(AnalyzerFilter *pAnalyzer)
 				LIBISDB_TRACE(LIBISDB_STR("Current service_id {:04X} not found in PAT\n"), m_CurServiceID);
 				if (m_ServiceSel.FollowViewableService
 						&& (GetSelectableServiceCount() > 0)) {
-					m_CurServiceID = SERVICE_ID_INVALID;
+					ResetCurServiceOnFail = true;
 				} else {
 					// まだ視聴可能なサービスのPMTが一つも来ていない場合は保留
 					SetService = false;
@@ -738,8 +739,12 @@ void TSEngine::OnPATUpdated(AnalyzerFilter *pAnalyzer)
 			}
 		}
 
-		if (SetService)
-			SelectService(ServiceID, m_ServiceSel.OneSegSelect == OneSegSelectType::Refuse);
+		if (SetService) {
+			if (!SelectService(ServiceID, m_ServiceSel.OneSegSelect == OneSegSelectType::Refuse)
+					&& ResetCurServiceOnFail) {
+				m_CurServiceID = SERVICE_ID_INVALID;
+			}
+		}
 	}
 }
 

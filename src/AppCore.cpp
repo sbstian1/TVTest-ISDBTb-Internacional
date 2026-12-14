@@ -410,8 +410,6 @@ bool CAppCore::SetChannel(int Space, int Channel, int ServiceID/* = -1*/, bool f
 			return false;
 		}
 
-		m_App.AudioManager.Reset();
-		m_App.ResetEWBSState();
 		m_App.ChannelManager.SetCurrentServiceID(ServiceID);
 		m_App.AppEventManager.OnChannelChanged(
 			Space != OldSpace ?
@@ -736,11 +734,16 @@ bool CAppCore::FollowChannelChange(WORD TransportStreamID, WORD ServiceID)
 	int Space = 0, Channel = -1;
 
 	// Prefer matching the BonDriver's actual physical (Space, ChannelIndex) first so LATAM muxes
-	// that reuse the same TSID/SID across different UHF channels never hijack each other.
+	// that reuse the same TSID/SID across different UHF channels never hijack each other,
+	// while still allowing external/shared-tuner changes when the physical channel has a different TSID.
 	if (fValidPhysicalChannel) {
+		auto MatchesTSID = [TransportStreamID](const CChannelInfo *pCh) {
+			return pCh != nullptr
+				&& (pCh->GetTransportStreamID() == 0 || pCh->GetTransportStreamID() == TransportStreamID);
+		};
 		if (pChannelList != nullptr) {
 			Channel = pChannelList->FindByIndex(CurSpace, CurChannel, ServiceID);
-			if (Channel >= 0) {
+			if (Channel >= 0 && MatchesTSID(pChannelList->GetChannelInfo(Channel))) {
 				pChannelInfo = pChannelList->GetChannelInfo(Channel);
 				Space = m_App.ChannelManager.GetCurrentSpace();
 			}
@@ -749,18 +752,32 @@ bool CAppCore::FollowChannelChange(WORD TransportStreamID, WORD ServiceID)
 			const CChannelList *pSpaceList = m_App.ChannelManager.GetChannelList(CurSpace);
 			if (pSpaceList != nullptr) {
 				Channel = pSpaceList->FindByIndex(CurSpace, CurChannel, ServiceID);
-				if (Channel >= 0) {
+				if (Channel >= 0 && MatchesTSID(pSpaceList->GetChannelInfo(Channel))) {
 					pChannelInfo = pSpaceList->GetChannelInfo(Channel);
 					Space = CurSpace;
 				}
 			}
 		}
-		// If the current physical channel already exists in the channel list (e.g., user is tuned
-		// to a disabled 1-Seg or subchannel on this mux), do not jump to a different physical mux.
+		// If the current physical channel already matches this TSID in the channel list (including disabled
+		// 1-Seg/subchannel entries), do not jump to a different physical mux with a colliding TSID/SID.
 		if (pChannelInfo == nullptr) {
 			const CChannelList *pSpaceList = m_App.ChannelManager.GetChannelList(CurSpace);
-			if (pSpaceList != nullptr && pSpaceList->FindByIndex(CurSpace, CurChannel) >= 0)
-				return false;
+			if (pSpaceList != nullptr) {
+				const CChannelInfo *pCurChInfo = m_App.ChannelManager.GetCurrentChannelInfo();
+				const bool fAlreadyOnPhysical =
+					pCurChInfo != nullptr
+					&& pCurChInfo->GetSpace() == CurSpace
+					&& pCurChInfo->GetChannelIndex() == CurChannel;
+				for (int i = 0; i < pSpaceList->NumChannels(); i++) {
+					const CChannelInfo *pEntry = pSpaceList->GetChannelInfo(i);
+					if (pEntry->GetSpace() == CurSpace && pEntry->GetChannelIndex() == CurChannel) {
+						if (pEntry->GetTransportStreamID() == TransportStreamID
+								|| (pEntry->GetTransportStreamID() == 0 && fAlreadyOnPhysical)) {
+							return false;
+						}
+					}
+				}
+			}
 		}
 	}
 

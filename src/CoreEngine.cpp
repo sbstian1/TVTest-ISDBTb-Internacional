@@ -832,6 +832,13 @@ bool CCoreEngine::SetMinTimerResolution(bool fMin)
 }
 
 
+void CCoreEngine::OnGraphReset(LibISDB::SourceFilter *pSource)
+{
+	ViewerEngine::OnGraphReset(pSource);
+	m_EventListenerList.CallEventListener(&CCoreEngine::EventListener::OnStreamReset);
+}
+
+
 void CCoreEngine::OnServiceChanged(uint16_t ServiceID)
 {
 	ViewerEngine::OnServiceChanged(ServiceID);
@@ -854,6 +861,8 @@ void CCoreEngine::OnVideoStreamTypeChanged(uint8_t StreamType)
 void CCoreEngine::OnPATUpdated(LibISDB::AnalyzerFilter *pAnalyzer)
 {
 	const uint16_t OldTSID = m_CurTransportStreamID;
+	if (OldTSID != pAnalyzer->GetTransportStreamID())
+		m_EventListenerList.CallEventListener(&CCoreEngine::EventListener::OnStreamReset);
 	ViewerEngine::OnPATUpdated(pAnalyzer);
 	m_EventListenerList.CallEventListener(&CCoreEngine::EventListener::OnPATUpdated, pAnalyzer, OldTSID != m_CurTransportStreamID);
 }
