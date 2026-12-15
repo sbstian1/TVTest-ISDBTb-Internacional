@@ -218,16 +218,18 @@ void CEventInfoPopup::UpdateEventInfo()
 			break;
 		}
 		String ContentDesc;
+		// ABNT NBR 15603-2 Table 33 (MJ Ordinance 1220/2007):
+		// bit 4 (0x01) = Drugs, bit 5 (0x02) = Violence, bit 6 (0x04) = Sex
 		if (ContentFlags & 0x01) {
 			ContentDesc += GetAppClass().LanguageManager.Translate(TEXT("Drogas"));
 		}
 		if (ContentFlags & 0x02) {
 			if (!ContentDesc.empty()) ContentDesc += TEXT(", ");
-			ContentDesc += GetAppClass().LanguageManager.Translate(TEXT("Sexo"));
+			ContentDesc += GetAppClass().LanguageManager.Translate(TEXT("Violencia"));
 		}
 		if (ContentFlags & 0x04) {
 			if (!ContentDesc.empty()) ContentDesc += TEXT(", ");
-			ContentDesc += GetAppClass().LanguageManager.Translate(TEXT("Violencia"));
+			ContentDesc += GetAppClass().LanguageManager.Translate(TEXT("Sexo"));
 		}
 		if (pszAge != nullptr || !ContentDesc.empty()) {
 			Formatter.AppendFormat(

@@ -151,12 +151,33 @@ INT_PTR CStreamInfoPage::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lPa
 }
 
 
+static LPCTSTR GetAACProfileLevelText(uint8_t ProfileAndLevel)
+{
+	// EN 300 468 Annex H / ISO/IEC 13818-1 Table 2-71 (0x50..0x63)
+	// and ISO/IEC 14496-3 audioProfileLevelIndication (0x28..0x33)
+	switch (ProfileAndLevel) {
+	case 0x28: case 0x50: return TEXT("AAC@L1");
+	case 0x29: case 0x51: return TEXT("AAC@L2");
+	case 0x2A: case 0x52: return TEXT("AAC@L4");
+	case 0x2B: case 0x53: return TEXT("AAC@L5");
+	case 0x2C: case 0x58: return TEXT("HE-AAC@L2");
+	case 0x2D: case 0x59: return TEXT("HE-AAC@L3");
+	case 0x2E: case 0x5A: return TEXT("HE-AAC@L4");
+	case 0x2F: case 0x5B: return TEXT("HE-AAC@L5");
+	case 0x30: case 0x60: return TEXT("HE-AAC v2@L2");
+	case 0x31: case 0x61: return TEXT("HE-AAC v2@L3");
+	case 0x32: case 0x62: return TEXT("HE-AAC v2@L4");
+	case 0x33: case 0x63: return TEXT("HE-AAC v2@L5");
+	default:              return nullptr;
+	}
+}
+
 static void FormatEsInfo(
 	LPCTSTR pszName, int Index, const LibISDB::AnalyzerFilter::ESInfo &Es,
 	LPTSTR pszText, int MaxText)
 {
 	const LPCTSTR pszStreamType = LibISDB::GetStreamTypeText(Es.StreamType);
-	StringFormat(
+	size_t Length = StringFormat(
 		pszText, MaxText,
 		TEXT("{}{} : PID {:#04x} ({}) / stream type {:#02x} ({}) / component tag {:#02x}"),
 		pszName, Index + 1,
@@ -164,6 +185,38 @@ static void FormatEsInfo(
 		Es.StreamType,
 		pszStreamType != nullptr ? pszStreamType : TEXT("?"),
 		Es.ComponentTag);
+
+	if (Es.AACProfileAndLevel != 0xFF && Length < static_cast<size_t>(MaxText)) {
+		const LPCTSTR pszProfile = GetAACProfileLevelText(Es.AACProfileAndLevel);
+		if (pszProfile != nullptr) {
+			Length += StringFormat(
+				pszText + Length, static_cast<size_t>(MaxText) - Length,
+				TEXT(" / {} ({:#02x})"), pszProfile, Es.AACProfileAndLevel);
+		} else {
+			Length += StringFormat(
+				pszText + Length, static_cast<size_t>(MaxText) - Length,
+				TEXT(" / AAC profile {:#02x}"), Es.AACProfileAndLevel);
+		}
+		if (Es.AACType != LibISDB::COMPONENT_TYPE_INVALID && Length < static_cast<size_t>(MaxText)) {
+			const LPCTSTR pszAACType = LibISDB::GetAudioComponentTypeText_ja(Es.AACType);
+			if (pszAACType != nullptr) {
+				Length += StringFormat(
+					pszText + Length, static_cast<size_t>(MaxText) - Length,
+					TEXT(" [{}]"), GetAppClass().LanguageManager.Translate(pszAACType));
+			}
+		}
+	}
+
+	if (Es.LanguageCode != LibISDB::LANGUAGE_CODE_INVALID
+			&& Es.LanguageCode != 0
+			&& Length < static_cast<size_t>(MaxText)) {
+		TCHAR szLang[64];
+		if (LibISDB::GetLanguageText_ja(Es.LanguageCode, szLang, lengthof(szLang))) {
+			StringFormat(
+				pszText + Length, static_cast<size_t>(MaxText) - Length,
+				TEXT(" / {}"), GetAppClass().LanguageManager.Translate(szLang));
+		}
+	}
 }
 
 void CStreamInfoPage::SetService()

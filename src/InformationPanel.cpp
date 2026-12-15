@@ -1575,15 +1575,16 @@ bool CInformationPanel::CProgramInfoItem::Update()
 			case 0x06: pszAge = TEXT("+18"); break;
 			}
 			String ContentDesc;
+			// ABNT NBR 15603-2 Table 33: bit 4 (0x01) = Drugs, bit 5 (0x02) = Violence, bit 6 (0x04) = Sex
 			if (ContentFlags & 0x01)
 				ContentDesc += LangMgr.Translate(TEXT("Drogas"));
 			if (ContentFlags & 0x02) {
 				if (!ContentDesc.empty()) ContentDesc += TEXT(", ");
-				ContentDesc += LangMgr.Translate(TEXT("Sexo"));
+				ContentDesc += LangMgr.Translate(TEXT("Violencia"));
 			}
 			if (ContentFlags & 0x04) {
 				if (!ContentDesc.empty()) ContentDesc += TEXT(", ");
-				ContentDesc += LangMgr.Translate(TEXT("Violencia"));
+				ContentDesc += LangMgr.Translate(TEXT("Sexo"));
 			}
 			if (pszAge != nullptr || !ContentDesc.empty()) {
 				Formatter.AppendFormat(TEXT("[{}: "), LangMgr.Translate(TEXT("Clasificación")));
