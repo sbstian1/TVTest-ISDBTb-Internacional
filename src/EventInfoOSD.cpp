@@ -389,14 +389,15 @@ void CEventInfoOSD::Draw(Graphics::CCanvas &Canvas, const RECT &Rect) const
 
 		const auto &LangMgr = GetAppClass().LanguageManager;
 		if (!m_EventInfo.AudioList.empty()) {
-			const uint8_t AudioType = m_EventInfo.AudioList[0].ComponentType;
-			if (AudioType == 0x09)
+			const LibISDB::EventInfo::AudioInfo *pMainAudio = m_EventInfo.GetMainAudioInfo();
+			const uint8_t AudioType = pMainAudio->ComponentType;
+			if (LibISDB::IsAudioComponentType5_1ch(AudioType))
 				Badges.push_back({TEXT("5.1ch"), Graphics::CColor(136, 70, 200, 220)});
-			else if (AudioType == 0x03)
+			else if (LibISDB::IsAudioComponentTypeStereo(AudioType))
 				Badges.push_back({LangMgr.Translate(TEXT("Estéreo")), Graphics::CColor(65, 85, 110, 220)});
-			else if (AudioType == 0x01)
+			else if (LibISDB::IsAudioComponentTypeMono(AudioType))
 				Badges.push_back({LangMgr.Translate(TEXT("Mono")), Graphics::CColor(65, 85, 110, 220)});
-			else if (AudioType == 0x02)
+			else if (LibISDB::IsAudioComponentTypeDualMono(AudioType))
 				Badges.push_back({TEXT("Dual"), Graphics::CColor(65, 85, 110, 220)});
 		}
 

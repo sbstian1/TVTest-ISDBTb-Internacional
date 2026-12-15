@@ -1370,6 +1370,29 @@ namespace LibISDB
 		std::vector<LanguageInfo> m_LanguageList;
 	};
 
+	/** AAC 音声記述子クラス (ISDB-Tb ABNT NBR 15603-2 8.3.51 / EN 300 468 Annex H, tag 0x7C) */
+	class AACDescriptor
+		: public DescriptorTemplate<AACDescriptor, 0x7C>
+	{
+	public:
+		AACDescriptor() noexcept;
+
+	// DescriptorBase
+		void Reset() noexcept override;
+
+	// AACDescriptor
+		uint8_t GetProfileAndLevel() const noexcept { return m_ProfileAndLevel; }
+		bool HasAACType() const noexcept { return m_HasAACType; }
+		uint8_t GetAACType() const noexcept { return m_AACType; }
+
+	protected:
+		bool StoreContents(const uint8_t *pPayload) override;
+
+		uint8_t m_ProfileAndLevel; /**< profile_and_level */
+		bool m_HasAACType;         /**< AAC_type_flag */
+		uint8_t m_AACType;         /**< AAC_type */
+	};
+
 } // namespace LibISDB
 
 

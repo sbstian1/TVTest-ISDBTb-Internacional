@@ -560,6 +560,10 @@ uint8_t AnalyzerFilter::GetAudioComponentType(int Index, int AudioIndex) const
 				return pAudioDesc->GetComponentType();
 		}
 #endif
+		// Fallback to PMT AAC_descriptor (0x7C) AAC_type (ABNT NBR 15603-2 8.3.51)
+		const uint8_t AACType = m_ServiceList[Index].AudioESList[AudioIndex].AACType;
+		if (AACType != COMPONENT_TYPE_INVALID)
+			return AACType;
 	}
 
 	return COMPONENT_TYPE_INVALID;
@@ -1453,18 +1457,24 @@ bool AnalyzerFilter::GetEventInfo(int ServiceIndex, ReturnArg<EventInfo> Info, b
 
 	Info->ParentalRating = 0;
 	Info->ParentalRatingCountryCode = 0;
-	const DescriptorBlock *pEventDescBlock = GetHEITItemDesc(ServiceIndex, Next);
+	// ABNT NBR 15603-2 8.3.11: Parental Rating priority order is PMT > EIT (for present event)
+	if (!Next && (m_ServiceList[ServiceIndex].ParentalRating != 0)) {
+		Info->ParentalRating = m_ServiceList[ServiceIndex].ParentalRating;
+		Info->ParentalRatingCountryCode = m_ServiceList[ServiceIndex].ParentalRatingCountryCode;
+	} else {
+		const DescriptorBlock *pEventDescBlock = GetHEITItemDesc(ServiceIndex, Next);
 #ifdef LIBISDB_ANALYZER_FILTER_L_EIT_SUPPORT
-	if (pEventDescBlock == nullptr)
-		pEventDescBlock = GetLEITItemDesc(ServiceIndex, Next);
+		if (pEventDescBlock == nullptr)
+			pEventDescBlock = GetLEITItemDesc(ServiceIndex, Next);
 #endif
-	if (pEventDescBlock != nullptr) {
-		const ParentalRatingDescriptor *pParentalDesc = pEventDescBlock->GetDescriptor<ParentalRatingDescriptor>();
-		if (pParentalDesc != nullptr && pParentalDesc->GetRatingCount() > 0) {
-			ParentalRatingDescriptor::RatingInfo Rating;
-			if (pParentalDesc->GetRatingInfo(0, &Rating)) {
-				Info->ParentalRating = Rating.Rating;
-				Info->ParentalRatingCountryCode = Rating.CountryCode;
+		if (pEventDescBlock != nullptr) {
+			const ParentalRatingDescriptor *pParentalDesc = pEventDescBlock->GetDescriptor<ParentalRatingDescriptor>();
+			if (pParentalDesc != nullptr && pParentalDesc->GetRatingCount() > 0) {
+				ParentalRatingDescriptor::RatingInfo Rating;
+				if (pParentalDesc->GetRatingInfo(0, &Rating)) {
+					Info->ParentalRating = Rating.Rating;
+					Info->ParentalRatingCountryCode = Rating.CountryCode;
+				}
 			}
 		}
 	}
@@ -2096,6 +2106,8 @@ void AnalyzerFilter::OnPATSection(const PSITableBase *pTable, const PSISection *
 		Info.ServiceName.clear();
 		Info.ServiceType = SERVICE_TYPE_INVALID;
 		Info.LogoID = LOGO_ID_INVALID;
+		Info.ParentalRating = 0;
+		Info.ParentalRatingCountryCode = 0;
 		Info.Emergency = {};
 
 		// PMT の PID をマップ (固定 PSI/SI PID を上書きしない)
@@ -2158,8 +2170,10 @@ void AnalyzerFilter::GetSDTServiceInfo(ServiceInfo *pServiceInfo, const SDTTable
 			if (pServiceDesc->GetServiceName(&Name))
 				m_StringDecoder.Decode(Name, &pServiceInfo->ServiceName);
 			uint8_t ServiceType = pServiceDesc->GetServiceType();
-			if (ServiceType == 0x16 || ServiceType == 0x19 || ServiceType == 0x1F)
+			if (ServiceType == 0x11 || ServiceType == 0x16 || ServiceType == 0x19 || ServiceType == 0x1F)
 				ServiceType = SERVICE_TYPE_DIGITAL_TV;
+			else if (ServiceType == 0x0A)
+				ServiceType = SERVICE_TYPE_DIGITAL_AUDIO;
 			if (ServiceType != 0)
 				pServiceInfo->ServiceType = ServiceType;
 		}
@@ -2224,6 +2238,13 @@ void AnalyzerFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *
 			const ISO639LanguageDescriptor *pLangDesc = pDescBlock->GetDescriptor<ISO639LanguageDescriptor>();
 			if (pLangDesc != nullptr)
 				ES.LanguageCode = pLangDesc->GetLanguageCode(0);
+
+			const AACDescriptor *pAACDesc = pDescBlock->GetDescriptor<AACDescriptor>();
+			if (pAACDesc != nullptr) {
+				ES.AACProfileAndLevel = pAACDesc->GetProfileAndLevel();
+				if (pAACDesc->HasAACType())
+					ES.AACType = pAACDesc->GetAACType();
+			}
 
 			if (ES.StreamType == STREAM_TYPE_CAPTION) {
 				if (pDescBlock->GetDescriptorByTag(0x6A_u8) != nullptr) {
@@ -2310,9 +2331,21 @@ void AnalyzerFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *
 			m_PIDMapManager.MapTarget(PCRPID, new PCRTable);
 	}
 
-	// ECM & EWBS (Emergency Information Descriptor 0xFC)
+	// ECM, Parental Rating (PMT > EIT) & EWBS (Emergency Information Descriptor 0xFC)
+	Info.ParentalRating = 0;
+	Info.ParentalRatingCountryCode = 0;
 	Info.Emergency = ServiceInfo::EmergencyInfo();
 	if (const DescriptorBlock *pPMTDesc = pPMTTable->GetPMTDescriptorBlock(); pPMTDesc != nullptr) {
+		if (const ParentalRatingDescriptor *pParentalDesc =
+				pPMTDesc->GetDescriptor<ParentalRatingDescriptor>();
+				pParentalDesc != nullptr && pParentalDesc->GetRatingCount() > 0) {
+			ParentalRatingDescriptor::RatingInfo Rating;
+			if (pParentalDesc->GetRatingInfo(0, &Rating)) {
+				Info.ParentalRating = Rating.Rating;
+				Info.ParentalRatingCountryCode = Rating.CountryCode;
+			}
+		}
+
 		pPMTDesc->EnumDescriptors<CADescriptor>(
 			[&Info](const CADescriptor *pCADesc) {
 				ECMInfo ECM;
@@ -2376,8 +2409,12 @@ void AnalyzerFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *
 				continue;
 			for (const auto &NetSrv : Stream.ServiceList) {
 				if (NetSrv.ServiceID == Info.ServiceID && NetSrv.ServiceType != SERVICE_TYPE_INVALID && NetSrv.ServiceType != 0) {
-					Info.ServiceType = (NetSrv.ServiceType == 0x16 || NetSrv.ServiceType == 0x19 || NetSrv.ServiceType == 0x1F)
-						? SERVICE_TYPE_DIGITAL_TV : NetSrv.ServiceType;
+					if (NetSrv.ServiceType == 0x11 || NetSrv.ServiceType == 0x16 || NetSrv.ServiceType == 0x19 || NetSrv.ServiceType == 0x1F)
+						Info.ServiceType = SERVICE_TYPE_DIGITAL_TV;
+					else if (NetSrv.ServiceType == 0x0A)
+						Info.ServiceType = SERVICE_TYPE_DIGITAL_AUDIO;
+					else
+						Info.ServiceType = NetSrv.ServiceType;
 					break;
 				}
 			}
@@ -2433,8 +2470,10 @@ void AnalyzerFilter::UpdateSDTServiceList(const SDTTable *pSDTTable, ReturnArg<S
 				if (pServiceDesc->GetServiceName(&Name))
 					m_StringDecoder.Decode(Name, &Service.ServiceName);
 				uint8_t ServiceType = pServiceDesc->GetServiceType();
-				if (ServiceType == 0x16 || ServiceType == 0x19 || ServiceType == 0x1F)
+				if (ServiceType == 0x11 || ServiceType == 0x16 || ServiceType == 0x19 || ServiceType == 0x1F)
 					ServiceType = SERVICE_TYPE_DIGITAL_TV;
+				else if (ServiceType == 0x0A)
+					ServiceType = SERVICE_TYPE_DIGITAL_AUDIO;
 				Service.ServiceType = ServiceType;
 			}
 
@@ -2568,8 +2607,10 @@ void AnalyzerFilter::UpdateNITCurrentTSInfo()
 					for (int j = 0; j < pServiceListDesc->GetServiceCount(); j++) {
 						ServiceListDescriptor::ServiceInfo Info;
 						if (pServiceListDesc->GetServiceInfo(j, &Info)) {
-							if (Info.ServiceType == 0x16 || Info.ServiceType == 0x19 || Info.ServiceType == 0x1F)
+							if (Info.ServiceType == 0x11 || Info.ServiceType == 0x16 || Info.ServiceType == 0x19 || Info.ServiceType == 0x1F)
 								Info.ServiceType = SERVICE_TYPE_DIGITAL_TV;
+							else if (Info.ServiceType == 0x0A)
+								Info.ServiceType = SERVICE_TYPE_DIGITAL_AUDIO;
 							const int Index = GetServiceIndexByID(Info.ServiceID);
 							if (Index >= 0) {
 								ServiceInfo &Service = m_ServiceList[Index];
@@ -2691,8 +2732,10 @@ void AnalyzerFilter::OnNITSection(const PSITableBase *pTable, const PSISection *
 						ServiceListDescriptor::ServiceInfo Info;
 
 						if (pServiceListDesc->GetServiceInfo(j, &Info)) {
-							if (Info.ServiceType == 0x16 || Info.ServiceType == 0x19 || Info.ServiceType == 0x1F)
+							if (Info.ServiceType == 0x11 || Info.ServiceType == 0x16 || Info.ServiceType == 0x19 || Info.ServiceType == 0x1F)
 								Info.ServiceType = SERVICE_TYPE_DIGITAL_TV;
+							else if (Info.ServiceType == 0x0A)
+								Info.ServiceType = SERVICE_TYPE_DIGITAL_AUDIO;
 							StreamInfo.ServiceList.push_back(Info);
 
 							if (IsCurrentTS || (m_TransportStreamID == TRANSPORT_STREAM_ID_INVALID)) {

@@ -76,17 +76,23 @@ void ParseMJDTime(
 	ReturnArg<int> Year, ReturnArg<int> Month, ReturnArg<int> Day,
 	OptionalReturnArg<int> DayOfWeek) noexcept
 {
-	const int Yd = static_cast<int>((static_cast<double>(MJD) - 15078.2) / 365.25);
-	const int Md = static_cast<int>((static_cast<double>(MJD) - 14956.1 - static_cast<int>(static_cast<double>(Yd) * 365.25)) / 30.6001);
+	// ABNT NBR 15603-3 Subclause B.6: 16-bit MJD wraps after 2038-04-22 (0xFFFF).
+	// Values 0..22591 (1858..1920) represent 17-bit MJD 65536..88127 (2038-04-23..2100-02-28).
+	const int32_t FullMJD = (MJD <= 22591_u16)
+		? (static_cast<int32_t>(MJD) + 65536)
+		: static_cast<int32_t>(MJD);
+
+	const int Yd = static_cast<int>((static_cast<double>(FullMJD) - 15078.2) / 365.25);
+	const int Md = static_cast<int>((static_cast<double>(FullMJD) - 14956.1 - static_cast<int>(static_cast<double>(Yd) * 365.25)) / 30.6001);
 	const int K = ((Md == 14) || (Md == 15)) ? 1 : 0;
 
-	Day = MJD - 14956 -
+	Day = FullMJD - 14956 -
 		static_cast<int>(static_cast<double>(Yd) * 365.25) -
 		static_cast<int>(static_cast<double>(Md) * 30.6001);
 	Year = Yd + K + 1900;
 	Month = Md - 1 - K * 12;
 	if (DayOfWeek)
-		DayOfWeek = (MJD + 3) % 7;
+		DayOfWeek = (FullMJD + 3) % 7;
 }
 
 

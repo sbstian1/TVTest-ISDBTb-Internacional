@@ -77,6 +77,8 @@ namespace LibISDB
 			uint8_t QualityLevel = 0xFF_u8;
 			uint16_t HierarchicalReferencePID = PID_INVALID;
 			uint32_t LanguageCode = LANGUAGE_CODE_INVALID;
+			uint8_t AACProfileAndLevel = 0xFF_u8;
+			uint8_t AACType = COMPONENT_TYPE_INVALID;
 		};
 
 		typedef std::vector<ESInfo> ESInfoList;
@@ -104,6 +106,8 @@ namespace LibISDB
 			String ServiceName;
 			uint8_t ServiceType;
 			uint16_t LogoID;
+			uint8_t ParentalRating = 0;
+			uint32_t ParentalRatingCountryCode = 0;
 
 			struct EmergencyInfo {
 				bool IsActive = false;

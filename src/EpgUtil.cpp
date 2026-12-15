@@ -940,14 +940,14 @@ unsigned int CEpgIcons::GetEventIcons(const LibISDB::EventInfo *pEventInfo)
 	if (!pEventInfo->AudioList.empty()) {
 		const LibISDB::EventInfo::AudioInfo *pAudioInfo = pEventInfo->GetMainAudioInfo();
 
-		if (pAudioInfo->ComponentType == 0x02) {
+		if (LibISDB::IsAudioComponentTypeDualMono(pAudioInfo->ComponentType)) {
 			if (pAudioInfo->ESMultiLingualFlag
 					&& pAudioInfo->LanguageCode != pAudioInfo->LanguageCode2)
 				ShowIcons |= IconFlag(ICON_MULTILINGUAL);
 			else
 				ShowIcons |= IconFlag(ICON_SUB);
 		} else {
-			if (pAudioInfo->ComponentType == 0x09)
+			if (LibISDB::IsAudioComponentType5_1ch(pAudioInfo->ComponentType))
 				ShowIcons |= IconFlag(ICON_5_1CH);
 			if (pEventInfo->AudioList.size() >= 2
 					&& pEventInfo->AudioList[0].LanguageCode != 0

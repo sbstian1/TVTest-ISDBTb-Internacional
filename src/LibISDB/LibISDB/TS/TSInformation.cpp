@@ -201,16 +201,28 @@ const CharType * GetVideoComponentTypeText_ja(uint8_t ComponentType)
 
 const CharType * GetAudioComponentTypeText_ja(uint8_t ComponentType)
 {
+	// ARIB STD-B10 Table 6-43 + ABNT NBR 15603-2 Table 49 (HE-AAC v1, HE-AAC v2, AAC MPEG-4)
 	switch (ComponentType) {
-	case 0x01: return LIBISDB_STR("Mono");      // 1/0
-	case 0x02: return LIBISDB_STR("Mono dual"); // 1/0 + 1/0
-	case 0x03: return LIBISDB_STR("Estéreo");   // 2/0
-	case 0x04: return LIBISDB_STR("3ch[2/1]");
-	case 0x05: return LIBISDB_STR("3ch[3/0]");
-	case 0x06: return LIBISDB_STR("4ch[2/2]");
-	case 0x07: return LIBISDB_STR("4ch[3/1]");
-	case 0x08: return LIBISDB_STR("5ch");       // 3/2
-	case 0x09: return LIBISDB_STR("5.1ch");     // 3/2.1
+	case 0x01:
+	case 0x43:
+	case 0x51: return LIBISDB_STR("Mono");      // 1/0 (HE-AAC / HE-AAC v2 / AAC-LC)
+	case 0x02:
+	case 0x52: return LIBISDB_STR("Mono dual"); // 1/0 + 1/0
+	case 0x03:
+	case 0x44:
+	case 0x53: return LIBISDB_STR("Estéreo");   // 2/0 (HE-AAC / HE-AAC v2 / AAC-LC)
+	case 0x04:
+	case 0x54: return LIBISDB_STR("3ch[2/1]");
+	case 0x05:
+	case 0x55: return LIBISDB_STR("3ch[3/0]");
+	case 0x06:
+	case 0x56: return LIBISDB_STR("4ch[2/2]");
+	case 0x07:
+	case 0x57: return LIBISDB_STR("4ch[3/1]");
+	case 0x08:
+	case 0x58: return LIBISDB_STR("5ch");       // 3/2
+	case 0x09:
+	case 0x59: return LIBISDB_STR("5.1ch");     // 3/2.1
 	case 0x0A: return LIBISDB_STR("6.1ch[3/3.1]");
 	case 0x0B: return LIBISDB_STR("6.1ch[2/0/0-2/0/2-0.1]");
 	case 0x0C: return LIBISDB_STR("7.1ch[5/2.1]");
@@ -219,8 +231,15 @@ const CharType * GetAudioComponentTypeText_ja(uint8_t ComponentType)
 	case 0x0F: return LIBISDB_STR("7.1ch[0/2/0-3/0/2-0.1]");
 	case 0x10: return LIBISDB_STR("10.2ch");    // 2/0/0-3/2/3-0.2
 	case 0x11: return LIBISDB_STR("22.2ch");    // 3/3/3-5/2/3-3/0/0.2
-	case 0x40: return LIBISDB_STR("Audio descriptivo");
-	case 0x41: return LIBISDB_STR("Audio para hipoacúsicos");
+	case 0x40:
+	case 0x42:
+	case 0x45:
+	case 0x47:
+	case 0x9F:
+	case 0xA1: return LIBISDB_STR("Audio descriptivo");
+	case 0x41:
+	case 0x46:
+	case 0xA0: return LIBISDB_STR("Audio para hipoacúsicos");
 	}
 
 	return nullptr;

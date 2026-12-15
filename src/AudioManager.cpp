@@ -267,6 +267,7 @@ void CAudioManager::Reset()
 
 	m_AudioComponentList.clear();
 	m_AudioStreamLanguageList.clear();
+	m_AudioStreamTypeList.clear();
 	m_EventAudioList.clear();
 	m_AudioList.clear();
 	m_SelectedAudio.Reset();
@@ -294,15 +295,19 @@ bool CAudioManager::OnServiceUpdated()
 
 	AudioComponentList ComponentList;
 	std::vector<DWORD> LanguageList;
+	std::vector<BYTE> TypeList;
 	LibISDB::AnalyzerFilter::ESInfoList AudioESList;
 	const bool fHasAudioESList = pAnalyzer->GetAudioESList(ServiceIndex, &AudioESList);
 
 	ComponentList.resize(StreamCount);
 	LanguageList.resize(StreamCount, 0);
+	TypeList.resize(StreamCount, LibISDB::COMPONENT_TYPE_INVALID);
 	for (int i = 0; i < StreamCount; i++) {
 		ComponentList[i] = MakeID(i, pAnalyzer->GetAudioComponentTag(ServiceIndex, i));
-		if (fHasAudioESList && i < static_cast<int>(AudioESList.size()))
+		if (fHasAudioESList && i < static_cast<int>(AudioESList.size())) {
 			LanguageList[i] = AudioESList[i].LanguageCode;
+			TypeList[i] = AudioESList[i].AACType;
+		}
 	}
 
 	int Space = -1;
@@ -329,7 +334,9 @@ bool CAudioManager::OnServiceUpdated()
 		|| TransportStreamID != m_CurTransportStreamID
 		|| ServiceID != m_CurServiceID;
 
-	if (m_AudioComponentList == ComponentList && m_AudioStreamLanguageList == LanguageList) {
+	if (m_AudioComponentList == ComponentList
+			&& m_AudioStreamLanguageList == LanguageList
+			&& m_AudioStreamTypeList == TypeList) {
 		if (!fServiceChanged)
 			return false;
 		m_EventAudioList.clear();
@@ -337,6 +344,7 @@ bool CAudioManager::OnServiceUpdated()
 	} else {
 		m_AudioComponentList = std::move(ComponentList);
 		m_AudioStreamLanguageList = std::move(LanguageList);
+		m_AudioStreamTypeList = std::move(TypeList);
 		if (fServiceChanged)
 			m_EventAudioList.clear();
 		MakeAudioList();
@@ -519,13 +527,28 @@ void CAudioManager::MakeAudioList()
 
 			Info.ID = ID;
 			Info.ComponentTag = ComponentTag;
-			Info.ComponentType = LibISDB::COMPONENT_TYPE_INVALID;
-			Info.DualMono = DualMonoMode::Invalid;
+			Info.ComponentType =
+				(i < m_AudioStreamTypeList.size()) ? m_AudioStreamTypeList[i] : LibISDB::COMPONENT_TYPE_INVALID;
 			Info.fMultiLingual = false;
 			Info.Language = (i < m_AudioStreamLanguageList.size()) ? m_AudioStreamLanguageList[i] : 0;
 			Info.Language2 = 0;
 
-			m_AudioList.push_back(Info);
+			if (Info.IsDualMono()) {
+				Info.DualMono = DualMonoMode::Main;
+				m_AudioList.push_back(Info);
+
+				AudioInfo InfoSub = Info;
+				InfoSub.DualMono = DualMonoMode::Sub;
+				m_AudioList.push_back(InfoSub);
+
+				AudioInfo InfoBoth = Info;
+				InfoBoth.DualMono = DualMonoMode::Both;
+				InfoBoth.Language2 = Info.Language;
+				m_AudioList.push_back(InfoBoth);
+			} else {
+				Info.DualMono = DualMonoMode::Invalid;
+				m_AudioList.push_back(Info);
+			}
 		}
 	}
 }

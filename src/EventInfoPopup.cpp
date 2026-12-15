@@ -197,9 +197,9 @@ void CEventInfoPopup::UpdateEventInfo()
 				TEXT("\r\n■ {}: {}"),
 				GetAppClass().LanguageManager.Translate(TEXT("Género")),
 				pszGenre);
-			pszGenre = EpgGenre.GetText(Genre1, Genre2);
-			if (pszGenre != nullptr)
-				Formatter.AppendFormat(TEXT(" - {}"), pszGenre);
+			LPCTSTR pszSubGenre = EpgGenre.GetText(Genre1, Genre2);
+			if (pszSubGenre != nullptr && ::lstrcmp(pszSubGenre, pszGenre) != 0)
+				Formatter.AppendFormat(TEXT(" - {}"), pszSubGenre);
 		}
 	}
 
@@ -279,7 +279,7 @@ void CEventInfoPopup::FormatAudioInfo(
 	LPCTSTR pszAudio;
 	bool fBilingual = false;
 
-	if (pAudioInfo->ComponentType == 0x02
+	if (LibISDB::IsAudioComponentTypeDualMono(pAudioInfo->ComponentType)
 			&& pAudioInfo->ESMultiLingualFlag
 			&& pAudioInfo->LanguageCode != pAudioInfo->LanguageCode2) {
 		pszAudio = TEXT("Mono dual");

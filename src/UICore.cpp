@@ -678,7 +678,7 @@ int CUICore::FormatCurrentAudioText(LPTSTR pszText, int MaxLength) const
 		const LibISDB::DirectShow::AudioDecoderFilter::DualMonoMode DualMonoMode = GetDualMonoMode();
 
 		if (pAnalyzer->GetEventAudioInfo(m_App.CoreEngine.GetServiceIndex(), GetAudioStream(), &AudioInfo)
-				&& AudioInfo.ComponentType == 0x02
+				&& LibISDB::IsAudioComponentTypeDualMono(AudioInfo.ComponentType)
 				&& AudioInfo.ESMultiLingualFlag
 				// ES multilingual flag が立っているのに両方日本語の場合がある
 				&& AudioInfo.LanguageCode != AudioInfo.LanguageCode2) {
@@ -851,7 +851,7 @@ bool CUICore::GetSelectedAudioText(LPTSTR pszText, int MaxLength) const
 
 	if (pAnalyzer != nullptr
 			&& pAnalyzer->GetEventAudioInfo(m_App.CoreEngine.GetServiceIndex(), GetAudioStream(), &AudioInfo)) {
-		if (AudioInfo.ComponentType == 0x02) {
+		if (LibISDB::IsAudioComponentTypeDualMono(AudioInfo.ComponentType)) {
 			// Dual mono
 			TCHAR szAudio1[64], szAudio2[64];
 

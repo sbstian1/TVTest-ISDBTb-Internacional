@@ -2503,4 +2503,47 @@ bool ISO639LanguageDescriptor::StoreContents(const uint8_t *pPayload)
 }
 
 
+
+
+AACDescriptor::AACDescriptor() noexcept
+{
+	Reset();
+}
+
+
+void AACDescriptor::Reset() noexcept
+{
+	DescriptorBase::Reset();
+
+	m_ProfileAndLevel = 0xFF_u8;
+	m_HasAACType = false;
+	m_AACType = COMPONENT_TYPE_INVALID;
+}
+
+
+bool AACDescriptor::StoreContents(const uint8_t *pPayload)
+{
+	if (m_Tag != TAG)
+		return false;
+	if (m_Length < 1)
+		return false;
+
+	m_ProfileAndLevel = pPayload[0];
+	m_HasAACType = false;
+	m_AACType = COMPONENT_TYPE_INVALID;
+
+	if (m_Length >= 2) {
+		const bool AACTypeFlag = (pPayload[1] & 0x80) != 0;
+		if (AACTypeFlag) {
+			if (m_Length < 3)
+				return false;
+			m_HasAACType = true;
+			m_AACType = pPayload[2];
+		}
+	}
+
+	return true;
+}
+
+
 } // namespace LibISDB

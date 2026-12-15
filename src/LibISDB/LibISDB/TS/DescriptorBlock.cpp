@@ -157,6 +157,7 @@ DescriptorBase * DescriptorBlock::CreateDescriptorInstance(uint8_t Tag)
 	switch (Tag) {
 	case CADescriptor::TAG                        : return new CADescriptor;
 	case ISO639LanguageDescriptor::TAG            : return new ISO639LanguageDescriptor;
+	case AACDescriptor::TAG                       : return new AACDescriptor;
 	case NetworkNameDescriptor::TAG               : return new NetworkNameDescriptor;
 	case ServiceListDescriptor::TAG               : return new ServiceListDescriptor;
 	case SatelliteDeliverySystemDescriptor::TAG   : return new SatelliteDeliverySystemDescriptor;

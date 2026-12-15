@@ -1922,6 +1922,7 @@ void CChannelScan::Scan()
 					if ((ServiceInfo.ServiceType != LibISDB::SERVICE_TYPE_DIGITAL_TV
 								&& ServiceInfo.ServiceType != LibISDB::SERVICE_TYPE_PROMOTION_VIDEO
 								&& ServiceInfo.ServiceType != LibISDB::SERVICE_TYPE_4K_TV
+								&& ServiceInfo.ServiceType != 0x11
 								&& ServiceInfo.ServiceType != 0x16
 								&& ServiceInfo.ServiceType != 0x19
 								&& ServiceInfo.ServiceType != 0x1F
@@ -1930,6 +1931,7 @@ void CChannelScan::Scan()
 								&& ServiceInfo.ServiceType != LibISDB::SERVICE_TYPE_DATA
 #endif
 								&& ServiceInfo.ServiceType != LibISDB::SERVICE_TYPE_DIGITAL_AUDIO
+								&& ServiceInfo.ServiceType != 0x0A
 							)
 							// BSのサブチャンネル
 							|| (App.NetworkDefinition.IsBSNetworkID(NetworkID) && ServiceID < 190 && ServiceCount > 0)

@@ -36,6 +36,22 @@ namespace LibISDB
 	const CharType * GetComponentTypeText_ja(uint8_t StreamContent, uint8_t ComponentType);
 	const CharType * GetVideoComponentTypeText_ja(uint8_t ComponentType);
 	const CharType * GetAudioComponentTypeText_ja(uint8_t ComponentType);
+	constexpr bool IsAudioComponentTypeMono(uint8_t ComponentType) noexcept
+	{
+		return (ComponentType == 0x01) || (ComponentType == 0x43) || (ComponentType == 0x51);
+	}
+	constexpr bool IsAudioComponentTypeDualMono(uint8_t ComponentType) noexcept
+	{
+		return (ComponentType == 0x02) || (ComponentType == 0x52);
+	}
+	constexpr bool IsAudioComponentTypeStereo(uint8_t ComponentType) noexcept
+	{
+		return (ComponentType == 0x03) || (ComponentType == 0x44) || (ComponentType == 0x53);
+	}
+	constexpr bool IsAudioComponentType5_1ch(uint8_t ComponentType) noexcept
+	{
+		return (ComponentType == 0x09) || (ComponentType == 0x59);
+	}
 	const CharType * GetPredefinedPIDText(uint16_t PID);
 
 	enum class LanguageTextType {

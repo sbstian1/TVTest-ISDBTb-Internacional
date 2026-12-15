@@ -24,6 +24,7 @@
 
 #include <vector>
 #include <unordered_map>
+#include "LibISDB/LibISDB/TS/TSInformation.hpp"
 
 
 namespace TVTest
@@ -56,7 +57,7 @@ namespace TVTest
 			String Text;
 
 			bool operator==(const AudioInfo &Op) const noexcept = default;
-			bool IsDualMono() const { return ComponentType == 0x02; }
+			bool IsDualMono() const { return LibISDB::IsAudioComponentTypeDualMono(ComponentType); }
 		};
 
 		typedef std::vector<AudioInfo> AudioList;
@@ -133,6 +134,7 @@ namespace TVTest
 		mutable MutexLock m_Lock;
 		AudioComponentList m_AudioComponentList;
 		std::vector<DWORD> m_AudioStreamLanguageList;
+		std::vector<BYTE> m_AudioStreamTypeList;
 		AudioList m_EventAudioList;
 		AudioList m_AudioList;
 		AudioSelectInfo m_SelectedAudio;
