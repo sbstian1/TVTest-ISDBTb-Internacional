@@ -224,7 +224,6 @@ STDMETHODIMP H264ParserFilter::Stop()
 	}
 	if (OutputQueue) {
 		OutputQueue->BeginFlush();
-		OutputQueue->EndFlush();
 	}
 
 	CAutoLock lck2(&m_csReceive);
@@ -233,7 +232,10 @@ STDMETHODIMP H264ParserFilter::Stop()
 		CAutoLock QueueLock(&m_OutputQueueLock);
 		m_OutputQueue.reset();
 	}
-	OutputQueue.reset();
+	if (OutputQueue) {
+		OutputQueue->EndFlush();
+		OutputQueue.reset();
+	}
 
 	if (m_pOutput != nullptr)
 		m_pOutput->Inactive();
@@ -390,9 +392,20 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 
 		if (m_AdjustTime) {
 			// タイムスタンプ取得
-			REFERENCE_TIME StartTime, EndTime;
+			REFERENCE_TIME StartTime = -1, EndTime = -1;
 			hr = pIn->GetTime(&StartTime, &EndTime);
-			if (hr == S_OK || hr == VFW_S_NO_STOP_TIME) {
+			const bool bHasStartTime = (hr == S_OK || hr == VFW_S_NO_STOP_TIME);
+
+			if (bHasStartTime && m_PrevTime < 0) {
+				m_PrevTime = StartTime;
+				m_SampleCount = 0;
+			}
+
+			// 直前のアクセスユニットが先頭の AUD で完了するため、
+			// 新しい PES タイムスタンプを反映する前に StoreES を実行する
+			m_H264Parser.StoreES(pInData, InDataSize);
+
+			if (bHasStartTime) {
 				if (m_AdjustFrameRate) {
 					if (m_PrevTime >= 0
 							&& (m_PrevTime >= StartTime
@@ -446,9 +459,8 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 				pOut->SetDiscontinuity(m_Discontinuity ? TRUE : FALSE);
 				m_Discontinuity = false;
 			}
+			m_H264Parser.StoreES(pInData, InDataSize);
 		}
-
-		m_H264Parser.StoreES(pInData, InDataSize);
 
 		if (m_pStreamCallback)
 			m_pStreamCallback->OnStream(MAKEFOURCC('H','2','6','4'), pInData, InDataSize);
@@ -485,6 +497,9 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 						AttachMediaType(pTargetSample, pSampleData->m_Width, pSampleData->m_Height);
 					else
 						pTargetSample->SetMediaType(nullptr);
+
+					pTargetSample->SetDiscontinuity(m_Discontinuity ? TRUE : FALSE);
+					m_Discontinuity = false;
 
 					hr = DeliverSample(pTargetSample);
 				}

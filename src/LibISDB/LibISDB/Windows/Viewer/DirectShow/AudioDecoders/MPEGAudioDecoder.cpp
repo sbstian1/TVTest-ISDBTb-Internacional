@@ -169,55 +169,76 @@ bool MPEGAudioDecoder::DecodeFrame(const uint8_t *pData, size_t *pDataSize, Retu
 		return false;
 	}
 
-	if ((m_MadStream.buffer == nullptr) || (m_MadStream.error == MAD_ERROR_BUFLEN)) {
-		if ((pData == nullptr) || (*pDataSize == 0)) {
-			Info->SampleCount = 0;
-			*pDataSize = 0;
-			return true;
-		}
+	const size_t InputSize = (pData != nullptr && pDataSize != nullptr) ? *pDataSize : 0;
+	size_t Consumed = 0;
 
-		size_t ReadSize, Remain;
-
-		if (m_MadStream.next_frame != nullptr) {
-			Remain = m_MadStream.bufend - m_MadStream.next_frame;
-			if (Remain >= INPUT_BUFFER_SIZE) {
-				ResetDecoder();
-				*pDataSize = 0;
-				return false;
+	for (int Retry = 0; Retry < 64; ++Retry) {
+		if ((m_MadStream.buffer == nullptr) || (m_MadStream.error == MAD_ERROR_BUFLEN)) {
+			const size_t RemainingInput = InputSize - Consumed;
+			if ((pData == nullptr) || (RemainingInput == 0)) {
+				Info->SampleCount = 0;
+				*pDataSize = Consumed;
+				return true;
 			}
-			// next_frame は m_InputBuffer 内を指しているので領域が重なる
-			std::memmove(m_InputBuffer, m_MadStream.next_frame, Remain);
-			ReadSize = INPUT_BUFFER_SIZE - Remain;
-		} else {
-			ReadSize = INPUT_BUFFER_SIZE;
-			Remain = 0;
+
+			size_t ReadSize, Remain;
+
+			if (m_MadStream.next_frame != nullptr) {
+				Remain = m_MadStream.bufend - m_MadStream.next_frame;
+				if (Remain >= INPUT_BUFFER_SIZE) {
+					ResetDecoder();
+					*pDataSize = Consumed;
+					return false;
+				}
+				// next_frame は m_InputBuffer 内を指しているので領域が重なる
+				std::memmove(m_InputBuffer, m_MadStream.next_frame, Remain);
+				ReadSize = INPUT_BUFFER_SIZE - Remain;
+			} else {
+				ReadSize = INPUT_BUFFER_SIZE;
+				Remain = 0;
+			}
+
+			if (ReadSize > RemainingInput)
+				ReadSize = RemainingInput;
+
+			if (ReadSize > 0) {
+				std::memcpy(&m_InputBuffer[Remain], pData + Consumed, ReadSize);
+				Consumed += ReadSize;
+			}
+
+			mad_stream_buffer(&m_MadStream, m_InputBuffer, static_cast<unsigned long>(ReadSize + Remain));
+			m_MadStream.error = MAD_ERROR_NONE;
 		}
 
-		if (ReadSize > *pDataSize)
-			ReadSize = *pDataSize;
-		*pDataSize = ReadSize;
+		if (mad_frame_decode(&m_MadFrame, &m_MadStream) == 0) {
+			*pDataSize = Consumed;
+			break;
+		}
 
-		if (ReadSize > 0)
-			std::memcpy(&m_InputBuffer[Remain], pData, ReadSize);
-
-		mad_stream_buffer(&m_MadStream, m_InputBuffer, static_cast<unsigned long>(ReadSize + Remain));
-		m_MadStream.error = MAD_ERROR_NONE;
-	} else {
-		*pDataSize = 0;
-	}
-
-	if (mad_frame_decode(&m_MadFrame, &m_MadStream)) {
-		Info->SampleCount = 0;
-
-		if (m_MadStream.error == MAD_ERROR_BUFLEN)
+		if (m_MadStream.error == MAD_ERROR_BUFLEN) {
+			if (Consumed < InputSize)
+				continue;
+			Info->SampleCount = 0;
+			*pDataSize = Consumed;
 			return true;
-		if (MAD_RECOVERABLE(m_MadStream.error))
-			return true;
+		}
+		if (MAD_RECOVERABLE(m_MadStream.error)) {
+			continue;
+		}
+
 		LIBISDB_TRACE(
 			"libmad error : {}\n",
 			mad_stream_errorstr(&m_MadStream));
+		Info->SampleCount = 0;
+		*pDataSize = Consumed;
 		ResetDecoder();
 		return false;
+	}
+
+	if (m_MadStream.error != MAD_ERROR_NONE) {
+		Info->SampleCount = 0;
+		*pDataSize = Consumed;
+		return true;
 	}
 
 	mad_synth_frame(&m_MadSynth, &m_MadFrame);

@@ -187,8 +187,11 @@ void StreamSelector::OnPATSection(const PSITableBase *pTable, const PSISection *
 	// PATが更新された
 	const PATTable *pPATTable = static_cast<const PATTable *>(pTable);
 
-	for (auto const &e : m_PMTPIDList)
-		m_PIDMapManager.UnmapTarget(e.PMTPID);
+	for (auto const &e : m_PMTPIDList) {
+		if (e.PMTPID != PID_PAT && e.PMTPID != PID_CAT
+				&& m_PIDMapManager.GetMapTarget<PMTTable>(e.PMTPID) != nullptr)
+			m_PIDMapManager.UnmapTarget(e.PMTPID);
+	}
 
 	m_TargetPMTPID = PID_INVALID;
 
@@ -214,7 +217,11 @@ void StreamSelector::OnPATSection(const PSITableBase *pTable, const PSISection *
 
 		PMTPIDList[i].PMTPID = PMTPID;
 
-		m_PIDMapManager.MapTarget(PMTPID, PSITableBase::CreateWithHandler<PMTTable>(&StreamSelector::OnPMTSection, this));
+		if (PMTPID != PID_PAT && PMTPID != PID_CAT && PMTPID < 0x1FFF
+				&& (m_PIDMapManager.GetMapTarget(PMTPID) == nullptr
+					|| m_PIDMapManager.GetMapTarget<PMTTable>(PMTPID) != nullptr)) {
+			m_PIDMapManager.MapTarget(PMTPID, PSITableBase::CreateWithHandler<PMTTable>(&StreamSelector::OnPMTSection, this));
+		}
 	}
 
 	m_PMTPIDList = std::move(PMTPIDList);

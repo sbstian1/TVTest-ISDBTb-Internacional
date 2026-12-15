@@ -121,9 +121,11 @@ namespace TVTest
 			{
 				size_t h = std::hash<int>()(Key.Space);
 				h ^= std::hash<int>()(Key.ChannelIndex) + 0x9e3779b9 + (h << 6) + (h >> 2);
-				h ^= (static_cast<size_t>(Key.NetworkID) << 32)
-					| (static_cast<size_t>(Key.TransportStreamID) << 16)
-					| Key.ServiceID;
+				const uint64_t ServiceKey =
+					(static_cast<uint64_t>(Key.NetworkID) << 32)
+					| (static_cast<uint64_t>(Key.TransportStreamID) << 16)
+					| static_cast<uint64_t>(Key.ServiceID);
+				h ^= std::hash<uint64_t>()(ServiceKey) + 0x9e3779b9 + (h << 6) + (h >> 2);
 				return h;
 			}
 		};

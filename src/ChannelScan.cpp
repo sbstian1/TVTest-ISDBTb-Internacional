@@ -97,7 +97,6 @@ INT_PTR CChannelPropDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM 
 		{
 			TCHAR szText[64];
 
-			::SetProp(hDlg, TEXT("ChannelInfo"), m_pChannelInfo);
 			::SendDlgItemMessage(hDlg, IDC_CHANNELPROP_NAME, EM_LIMITTEXT, MAX_CHANNEL_NAME - 1, 0);
 			::SetDlgItemText(hDlg, IDC_CHANNELPROP_NAME, m_pChannelInfo->GetName());
 			for (int i = 1; i <= 99; i++) {
@@ -599,9 +598,12 @@ void CChannelScan::InsertChannelInfo(int Index, const CChannelInfo *pChInfo, boo
 	ListView_SetItem(hwndList, &lvi);
 
 	lvi.iSubItem = COLUMN_CHANNELNAME;
+	const LibISDB::BonDriverSourceFilter *pSourceFilter =
+		GetAppClass().CoreEngine.GetFilter<LibISDB::BonDriverSourceFilter>();
 	LPCTSTR pszChannelName =
-		GetAppClass().CoreEngine.GetFilter<LibISDB::BonDriverSourceFilter>()->GetChannelName(
-			pChInfo->GetSpace(), pChInfo->GetChannelIndex());
+		pSourceFilter != nullptr ?
+			pSourceFilter->GetChannelName(pChInfo->GetSpace(), pChInfo->GetChannelIndex()) :
+			nullptr;
 	StringCopy(szText, !IsStringEmpty(pszChannelName) ? pszChannelName : TEXT("\?\?\?"));
 	ListView_SetItem(hwndList, &lvi);
 
@@ -894,7 +896,9 @@ INT_PTR CChannelScan::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam
 					return TRUE;
 
 				m_ScanSpace = Space;
-				LPCTSTR pszName = GetAppClass().CoreEngine.GetFilter<LibISDB::BonDriverSourceFilter>()->GetSpaceName(Space);
+				const LibISDB::BonDriverSourceFilter *pSourceFilter =
+					GetAppClass().CoreEngine.GetFilter<LibISDB::BonDriverSourceFilter>();
+				LPCTSTR pszName = pSourceFilter != nullptr ? pSourceFilter->GetSpaceName(Space) : nullptr;
 				bool fBS = false, fCS = false;
 				if (pszName != nullptr) {
 					fBS = ::StrStrI(pszName, TEXT("BS")) != nullptr;
@@ -1024,8 +1028,12 @@ INT_PTR CChannelScan::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam
 							ListSort.Sort(hwndList);
 							ListSort.UpdateChannelList(hwndList, m_TuningSpaceList.GetChannelList(Space));
 							if (IsStringEmpty(m_TuningSpaceList.GetTuningSpaceName(Space))) {
-								m_TuningSpaceList.GetTuningSpaceInfo(Space)->SetName(
-									GetAppClass().CoreEngine.GetFilter<LibISDB::BonDriverSourceFilter>()->GetSpaceName(Space));
+								const LibISDB::BonDriverSourceFilter *pSourceFilter =
+									GetAppClass().CoreEngine.GetFilter<LibISDB::BonDriverSourceFilter>();
+								if (pSourceFilter != nullptr) {
+									m_TuningSpaceList.GetTuningSpaceInfo(Space)->SetName(
+										pSourceFilter->GetSpaceName(Space));
+								}
 							}
 							m_SortColumn = SortColumn;
 							m_fSortDescending = false;
@@ -1236,50 +1244,53 @@ INT_PTR CChannelScan::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam
 								&& (*(pSequence - 1) == _T('0') || !std::_istdigit(*(pSequence - 1)))) {
 							if (*(pSequence - 1) == _T('0'))
 								pSequence--;
-							StringCopy(pSequence + 1, TEXT(".dll"));
-							unsigned int Exists = 0;
-							for (int i = 1; i <= 9; i++) {
-								*pSequence = _T('0') + i;
-								if (::PathFileExists(szSequenceFileName))
-									Exists |= 1U << i;
-							}
-							if (Exists != 0) {
-								LPCTSTR pszName = ::PathFindFileName(szSequenceFileName);
-								TCHAR szText[256 + MAX_PATH * 10];
-								CStaticStringFormatter Formatter(szText, lengthof(szText));
-
-								TCHAR szHeader[256 + MAX_PATH];
-								StringVFormat(
-									szHeader,
-									GetAppClass().LanguageManager.Translate(
-										TEXT("¿Desea aplicar los resultados del escaneo de {}\ntambién a los siguientes BonDriver?\n\n")),
-									::PathFindFileName(szFileName));
-								Formatter.Append(szHeader);
+							const size_t Offset = static_cast<size_t>(pSequence - szSequenceFileName) + 1;
+							if (Offset + 4 < lengthof(szSequenceFileName)) {
+								StringCopy(pSequence + 1, TEXT(".dll"), lengthof(szSequenceFileName) - Offset);
+								unsigned int Exists = 0;
 								for (int i = 1; i <= 9; i++) {
-									if ((Exists & (1U << i)) != 0) {
-										*pSequence = _T('0') + i;
-										Formatter.AppendFormat(TEXT("- {}\n"), pszName);
-									}
+									*pSequence = _T('0') + i;
+									if (::PathFileExists(szSequenceFileName))
+										Exists |= 1U << i;
 								}
-								if (::MessageBox(
-										hDlg, Formatter.GetString(),
-										GetAppClass().LanguageManager.Translate(TEXT("Escaneo de canales")),
-										MB_YESNO | MB_ICONINFORMATION) == IDYES) {
+								if (Exists != 0) {
+									LPCTSTR pszName = ::PathFindFileName(szSequenceFileName);
+									TCHAR szText[256 + MAX_PATH * 10];
+									CStaticStringFormatter Formatter(szText, lengthof(szText));
+
+									TCHAR szHeader[256 + MAX_PATH];
+									StringVFormat(
+										szHeader,
+										GetAppClass().LanguageManager.Translate(
+											TEXT("¿Desea aplicar los resultados del escaneo de {}\ntambién a los siguientes BonDriver?\n\n")),
+										::PathFindFileName(szFileName));
+									Formatter.Append(szHeader);
 									for (int i = 1; i <= 9; i++) {
 										if ((Exists & (1U << i)) != 0) {
-											::PathRenameExtension(szSequenceFileName, CHANNEL_FILE_EXTENSION);
 											*pSequence = _T('0') + i;
-											if (m_TuningSpaceList.SaveToFile(szSequenceFileName)) {
-												App.AddLog(TEXT("Archivo de canales guardado en \"{}\"."), szSequenceFileName);
-												::PathRenameExtension(szSequenceFileName, TEXT(".dll"));
-												App.Core.UpdateChannelList(szSequenceFileName, &m_TuningSpaceList);
-											} else {
-												StringFormat(
-													szText,
-													TEXT("No se pudo guardar el archivo de canales \"{}\"."), szSequenceFileName);
-												App.AddLogRaw(CLogItem::LogType::Error, szText);
-												if (::MessageBox(hDlg, szText, nullptr, MB_OKCANCEL | MB_ICONEXCLAMATION) != IDOK)
-													break;
+											Formatter.AppendFormat(TEXT("- {}\n"), pszName);
+										}
+									}
+									if (::MessageBox(
+											hDlg, Formatter.GetString(),
+											GetAppClass().LanguageManager.Translate(TEXT("Escaneo de canales")),
+											MB_YESNO | MB_ICONINFORMATION) == IDYES) {
+										for (int i = 1; i <= 9; i++) {
+											if ((Exists & (1U << i)) != 0) {
+												::PathRenameExtension(szSequenceFileName, CHANNEL_FILE_EXTENSION);
+												*pSequence = _T('0') + i;
+												if (m_TuningSpaceList.SaveToFile(szSequenceFileName)) {
+													App.AddLog(TEXT("Archivo de canales guardado en \"{}\"."), szSequenceFileName);
+													::PathRenameExtension(szSequenceFileName, TEXT(".dll"));
+													App.Core.UpdateChannelList(szSequenceFileName, &m_TuningSpaceList);
+												} else {
+													StringFormat(
+														szText,
+														TEXT("No se pudo guardar el archivo de canales \"{}\"."), szSequenceFileName);
+													App.AddLogRaw(CLogItem::LogType::Error, szText);
+													if (::MessageBox(hDlg, szText, nullptr, MB_OKCANCEL | MB_ICONEXCLAMATION) != IDOK)
+														break;
+												}
 											}
 										}
 									}

@@ -4989,7 +4989,8 @@ void CProgramGuide::ShowPopupMenu(int x, int y)
 			&& m_pChannelProvider->GetBonDriver(szText, lengthof(szText)));
 	Menu.EnableItem(CM_PROGRAMGUIDE_ENDUPDATE, m_fEpgUpdating);
 	Menu.CheckItem(CM_PROGRAMGUIDE_AUTOREFRESH, m_fAutoRefresh);
-	Menu.CheckItem(CM_PROGRAMGUIDE_ALWAYSONTOP, m_pFrame->GetAlwaysOnTop());
+	Menu.EnableItem(CM_PROGRAMGUIDE_ALWAYSONTOP, m_pFrame != nullptr);
+	Menu.CheckItem(CM_PROGRAMGUIDE_ALWAYSONTOP, m_pFrame != nullptr && m_pFrame->GetAlwaysOnTop());
 	Menu.CheckItem(CM_PROGRAMGUIDE_DRAGSCROLL, m_fDragScroll);
 	Menu.CheckItem(CM_PROGRAMGUIDE_POPUPEVENTINFO, m_fShowToolTip);
 	Menu.CheckItem(CM_PROGRAMGUIDE_SHOWFEATUREDMARK, m_fShowFeaturedMark);
@@ -7873,18 +7874,20 @@ void CProgramGuideFrame::DrawBackground(HDC hdc, bool fActive)
 
 	if (m_fDarkMode) {
 		DrawUtil::Fill(hdc, &rc, RGB(43, 43, 43));
-	} else if (m_UxTheme.IsActive()
-			&& (m_UxTheme.IsOpen()
-				|| m_UxTheme.Open(m_hwnd, L"Window", m_pStyleScaling->GetDPI()))) {
-		COLORREF Color;
-		m_UxTheme.GetColor(
-			WP_CAPTION,
-			fActive ? CS_ACTIVE : CS_INACTIVE,
-			fActive ? TMT_FILLCOLORHINT : TMT_BORDERCOLORHINT,
-			&Color);
-		DrawUtil::Fill(hdc, &rc, Color);
 	} else {
-		::FillRect(hdc, &rc, reinterpret_cast<HBRUSH>(COLOR_3DFACE + 1));
+		COLORREF Color = 0;
+		if (m_UxTheme.IsActive()
+				&& (m_UxTheme.IsOpen()
+					|| m_UxTheme.Open(m_hwnd, L"Window", m_pStyleScaling->GetDPI()))
+				&& m_UxTheme.GetColor(
+					WP_CAPTION,
+					fActive ? CS_ACTIVE : CS_INACTIVE,
+					fActive ? TMT_FILLCOLORHINT : TMT_BORDERCOLORHINT,
+					&Color)) {
+			DrawUtil::Fill(hdc, &rc, Color);
+		} else {
+			::FillRect(hdc, &rc, reinterpret_cast<HBRUSH>(COLOR_3DFACE + 1));
+		}
 	}
 }
 

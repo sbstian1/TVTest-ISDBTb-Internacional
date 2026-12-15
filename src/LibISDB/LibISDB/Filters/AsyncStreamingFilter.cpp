@@ -236,8 +236,14 @@ bool AsyncStreamingFilter::WaitForEndOfStream()
 	if (!IsStarted())
 		return true;
 
-	while (m_StreamReader.IsDataAvailable())
+	for (;;) {
+		{
+			BlockLock Lock(m_FilterLock);
+			if (!m_StreamReader.IsDataAvailable())
+				break;
+		}
 		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+	}
 
 	return true;
 }
@@ -250,7 +256,12 @@ bool AsyncStreamingFilter::WaitForEndOfStream(const std::chrono::milliseconds &T
 
 	std::chrono::milliseconds SleepTime(0);
 
-	while (m_StreamReader.IsDataAvailable()) {
+	for (;;) {
+		{
+			BlockLock Lock(m_FilterLock);
+			if (!m_StreamReader.IsDataAvailable())
+				break;
+		}
 		if (SleepTime >= Timeout)
 			return false;
 

@@ -392,7 +392,7 @@ void CBasicWindow::OnDestroy()
 		&m_WindowPosition.Width, &m_WindowPosition.Height);
 	m_WindowPosition.fMaximized = ::IsZoomed(m_hwnd) != FALSE;
 	SetWindowLongPtr(m_hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(nullptr));
-	m_hwnd = nullptr;
+	::InterlockedExchangePointer(reinterpret_cast<PVOID*>(&m_hwnd), nullptr);
 }
 
 
@@ -404,17 +404,21 @@ CBasicWindow *CBasicWindow::GetBasicWindow(HWND hwnd)
 
 LRESULT CBasicWindow::SendMessage(UINT Msg, WPARAM wParam, LPARAM lParam)
 {
-	if (m_hwnd == nullptr)
+	const HWND hwnd = reinterpret_cast<HWND>(
+		::InterlockedCompareExchangePointer(reinterpret_cast<PVOID*>(&m_hwnd), nullptr, nullptr));
+	if (hwnd == nullptr)
 		return 0;
-	return ::SendMessage(m_hwnd, Msg, wParam, lParam);
+	return ::SendMessage(hwnd, Msg, wParam, lParam);
 }
 
 
 bool CBasicWindow::PostMessage(UINT Msg, WPARAM wParam, LPARAM lParam)
 {
-	if (m_hwnd == nullptr)
+	const HWND hwnd = reinterpret_cast<HWND>(
+		::InterlockedCompareExchangePointer(reinterpret_cast<PVOID*>(&m_hwnd), nullptr, nullptr));
+	if (hwnd == nullptr)
 		return false;
-	return ::PostMessage(m_hwnd, Msg, wParam, lParam) != FALSE;
+	return ::PostMessage(hwnd, Msg, wParam, lParam) != FALSE;
 }
 
 

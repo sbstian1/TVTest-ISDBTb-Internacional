@@ -184,15 +184,22 @@ int TSPacketCounterFilter::GetServiceIndexByID(uint16_t ServiceID) const
 
 void TSPacketCounterFilter::MapServiceESs(size_t Index)
 {
-	for (const uint16_t PID : m_ServiceList[Index].ESPIDList)
-		m_PIDMapManager.MapTarget(PID, &m_ESPIDMapTarget);
+	for (const uint16_t PID : m_ServiceList[Index].ESPIDList) {
+		if (PID != PID_PAT && PID < 0x1FFF
+				&& (m_PIDMapManager.GetMapTarget(PID) == nullptr
+					|| m_PIDMapManager.GetMapTarget(PID) == &m_ESPIDMapTarget)) {
+			m_PIDMapManager.MapTarget(PID, &m_ESPIDMapTarget);
+		}
+	}
 }
 
 
 void TSPacketCounterFilter::UnmapServiceESs(size_t Index)
 {
-	for (const uint16_t PID : m_ServiceList[Index].ESPIDList)
-		m_PIDMapManager.UnmapTarget(PID);
+	for (const uint16_t PID : m_ServiceList[Index].ESPIDList) {
+		if (m_PIDMapManager.GetMapTarget(PID) == &m_ESPIDMapTarget)
+			m_PIDMapManager.UnmapTarget(PID);
+	}
 }
 
 
@@ -205,7 +212,9 @@ void TSPacketCounterFilter::OnPATSection(const PSITableBase *pTable, const PSISe
 
 	for (size_t i = 0; i < m_ServiceList.size(); i++) {
 		UnmapServiceESs(i);
-		m_PIDMapManager.UnmapTarget(m_ServiceList[i].PMTPID);
+		if (m_ServiceList[i].PMTPID != PID_PAT
+				&& m_PIDMapManager.GetMapTarget<PMTTable>(m_ServiceList[i].PMTPID) != nullptr)
+			m_PIDMapManager.UnmapTarget(m_ServiceList[i].PMTPID);
 	}
 
 	const int ProgramCount = pPATTable->GetProgramCount();
@@ -220,7 +229,11 @@ void TSPacketCounterFilter::OnPATSection(const PSITableBase *pTable, const PSISe
 
 		m_ServiceList.push_back(Info);
 
-		m_PIDMapManager.MapTarget(Info.PMTPID, PSITableBase::CreateWithHandler<PMTTable>(&TSPacketCounterFilter::OnPMTSection, this));
+		if (Info.PMTPID != PID_PAT && Info.PMTPID < 0x1FFF
+				&& (m_PIDMapManager.GetMapTarget(Info.PMTPID) == nullptr
+					|| m_PIDMapManager.GetMapTarget<PMTTable>(Info.PMTPID) != nullptr)) {
+			m_PIDMapManager.MapTarget(Info.PMTPID, PSITableBase::CreateWithHandler<PMTTable>(&TSPacketCounterFilter::OnPMTSection, this));
+		}
 	}
 }
 

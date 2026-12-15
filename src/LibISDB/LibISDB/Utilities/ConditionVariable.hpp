@@ -56,8 +56,15 @@ namespace LibISDB
 		bool WaitFor(MutexLock &Lock, const std::chrono::milliseconds &Timeout);
 		template<typename TPred> bool WaitFor(MutexLock &Lock, const std::chrono::milliseconds &Timeout, TPred Pred)
 		{
+			if (Pred())
+				return true;
+			const auto Deadline = std::chrono::steady_clock::now() + Timeout;
 			while (!Pred()) {
-				if (!WaitFor(Lock, Timeout))
+				const auto Now = std::chrono::steady_clock::now();
+				if (Now >= Deadline)
+					return false;
+				const auto Remaining = std::chrono::duration_cast<std::chrono::milliseconds>(Deadline - Now);
+				if (!WaitFor(Lock, Remaining.count() > 0 ? Remaining : std::chrono::milliseconds(1)))
 					return Pred();
 			}
 			return true;

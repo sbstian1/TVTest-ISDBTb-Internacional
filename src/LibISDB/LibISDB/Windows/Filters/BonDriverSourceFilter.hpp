@@ -180,11 +180,12 @@ namespace LibISDB
 		std::chrono::milliseconds m_RequestTimeout;
 		bool m_RequestResult;
 
+		MutexLock m_OutputLock;
 		std::atomic<bool> m_IsStreaming;
 
-		float m_SignalLevel;
+		std::atomic<float> m_SignalLevel;
 		BitRateCalculator m_BitRateCalculator;
-		uint32_t m_StreamRemain;
+		std::atomic<uint32_t> m_StreamRemain;
 
 		int m_StreamingThreadPriority;
 		bool m_PurgeStreamOnChannelChange;

@@ -835,8 +835,8 @@ HRESULT EVRPresenter::SetVideoPosition(const MFVideoNormalizedRect *pnrcSource, 
 	}
 
 	if (pnrcSource != nullptr) {
-		if ((pnrcSource->left > pnrcSource->right) ||
-			(pnrcSource->top > pnrcSource->bottom)) {
+		if ((pnrcSource->left >= pnrcSource->right) ||
+			(pnrcSource->top >= pnrcSource->bottom)) {
 			return E_INVALIDARG;
 		}
 
@@ -1320,15 +1320,26 @@ HRESULT EVRPresenter::CreateOptimalVideoType(IMFMediaType *pProposedType, IMFMed
 			return hr;
 		}
 		const MFRatio AspectRatio = mtOptimal.GetPixelAspectRatio();
-		SrcWidth = ::MulDiv(SrcWidth, AspectRatio.Numerator, AspectRatio.Denominator);
+		if (AspectRatio.Numerator > 0 && AspectRatio.Denominator > 0) {
+			const int ScaledWidth = ::MulDiv(SrcWidth, AspectRatio.Numerator, AspectRatio.Denominator);
+			if (ScaledWidth > 0)
+				SrcWidth = static_cast<UINT32>(ScaledWidth);
+		}
 
-		hr = mtOptimal.SetPixelAspectRatio(
+		const float SrcSpanX = std::max(m_nrcSource.right - m_nrcSource.left, 0.0f);
+		const float SrcSpanY = std::max(m_nrcSource.bottom - m_nrcSource.top, 0.0f);
+		const UINT32 ParNum = std::max<UINT32>(
+			1,
 			static_cast<UINT32>(
 				static_cast<float>(rcOutput.bottom - rcOutput.top) *
-				static_cast<float>(SrcWidth) * (m_nrcSource.right - m_nrcSource.left) + 0.5f),
+				static_cast<float>(SrcWidth) * SrcSpanX + 0.5f));
+		const UINT32 ParDen = std::max<UINT32>(
+			1,
 			static_cast<UINT32>(
 				static_cast<float>(rcOutput.right - rcOutput.left) *
-				static_cast<float>(SrcHeight) * (m_nrcSource.bottom - m_nrcSource.top) + 0.5f));
+				static_cast<float>(SrcHeight) * SrcSpanY + 0.5f));
+
+		hr = mtOptimal.SetPixelAspectRatio(ParNum, ParDen);
 		if (FAILED(hr)) {
 			return hr;
 		}

@@ -1187,9 +1187,11 @@ int CAppMain::Main(HINSTANCE hInstance, LPCTSTR pszCmdLine, int nCmdShow)
 				const int CurChannel = static_cast<int>(pSourceFilter->GetCurChannel());
 				if (CurSpace >= 0 && CurChannel >= 0) {
 					const CChannelList *pList = ChannelManager.GetCurrentChannelList();
-					const int i = pList->FindByIndex(CurSpace, CurChannel);
-					if (i >= 0)
-						Core.SwitchChannel(i);
+					if (pList != nullptr) {
+						const int i = pList->FindByIndex(CurSpace, CurChannel);
+						if (i >= 0)
+							Core.SwitchChannel(i);
+					}
 				}
 			}
 		}
@@ -1810,7 +1812,8 @@ void CAppMain::CEngineEventListener::OnServiceUpdated(
 	CServiceUpdateInfo *pInfo = new CServiceUpdateInfo(&m_App.CoreEngine, pAnalyzer);
 
 	pInfo->m_fStreamChanged = fStreamChanged;
-	m_App.MainWindow.PostMessage(WM_APP_SERVICEUPDATE, fListUpdated, reinterpret_cast<LPARAM>(pInfo));
+	if (!m_App.MainWindow.PostMessage(WM_APP_SERVICEUPDATE, fListUpdated, reinterpret_cast<LPARAM>(pInfo)))
+		delete pInfo;
 }
 
 void CAppMain::CEngineEventListener::OnServiceInfoUpdated(LibISDB::AnalyzerFilter *pAnalyzer)

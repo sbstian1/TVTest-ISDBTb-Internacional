@@ -55,12 +55,12 @@ namespace LibISDB::DirectShow
 		bool IsBufferActuallyFull();
 		int GetFillPercentage();
 		bool SetQueueSize(size_t Size);
-		size_t GetQueueSize() const noexcept { return m_QueueSize; }
+		size_t GetQueueSize() const noexcept { return m_QueueSize.load(std::memory_order_acquire); }
 		bool SetPoolSize(size_t Size);
-		size_t GetPoolSize() const noexcept { return m_PoolSize; }
+		size_t GetPoolSize() const noexcept { return m_PoolSize.load(std::memory_order_acquire); }
 		bool EnableSync(bool Enable, bool OneSeg = false);
-		bool IsSyncEnabled() const noexcept { return m_EnableSync; }
-		bool IsSyncFor1Seg() const noexcept { return m_SyncFor1Seg; }
+		bool IsSyncEnabled() const noexcept { return m_EnableSync.load(std::memory_order_acquire); }
+		bool IsSyncFor1Seg() const noexcept { return m_SyncFor1Seg.load(std::memory_order_acquire); }
 		void SetVideoPID(uint16_t PID);
 		void SetAudioPID(uint16_t PID);
 		void SetPCRPID(uint16_t PID);
@@ -88,10 +88,10 @@ namespace LibISDB::DirectShow
 		ChunkedRingBuffer<uint8_t, TS_PACKET_SIZE, 1024> m_PacketQueue;
 		RingBuffer<PacketPTSData> m_PacketPool;
 
-		size_t m_QueueSize;
-		size_t m_PoolSize;
-		bool m_EnableSync;
-		bool m_SyncFor1Seg;
+		std::atomic<size_t> m_QueueSize;
+		std::atomic<size_t> m_PoolSize;
+		std::atomic<bool> m_EnableSync;
+		std::atomic<bool> m_SyncFor1Seg;
 		long long m_VideoPTS;
 		long long m_VideoPTSPrev;
 		long long m_AudioPTS;

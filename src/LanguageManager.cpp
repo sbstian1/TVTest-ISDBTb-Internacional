@@ -352,7 +352,10 @@ namespace TVTest
 	bool CLanguageManager::LoadLanguage(LPCTSTR pszLanguageCode)
 	{
 		std::unique_lock Lock(m_Lock);
-		m_TranslationMap.clear();
+		if (!m_TranslationMap.empty()) {
+			m_RetiredMaps.push_back(std::move(m_TranslationMap));
+			m_TranslationMap.clear();
+		}
 
 		if (IsStringEmpty(pszLanguageCode))
 			pszLanguageCode = TEXT("es-ES");

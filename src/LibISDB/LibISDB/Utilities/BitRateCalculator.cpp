@@ -58,20 +58,23 @@ void BitRateCalculator::Reset() noexcept
 bool BitRateCalculator::Update(size_t Bytes)
 {
 	const TickClock::ClockType Now = m_Clock.Get();
+	const TickClock::ClockType LastClock = m_LastClock.load(std::memory_order_relaxed);
 	bool Updated = false;
 
-	if (Now >= m_LastClock) {
+	if (Now >= LastClock) {
 		m_Bytes += Bytes;
-		if (Now - m_LastClock >= m_UpdateInterval) {
-			m_BitRate = static_cast<unsigned long>(
-				(static_cast<unsigned long long>(m_Bytes) * (8 * TickClock::ClocksPerSec)) /
-				 static_cast<unsigned long long>(Now - m_LastClock));
-			m_LastClock = Now;
+		if (Now - LastClock >= m_UpdateInterval) {
+			m_BitRate.store(
+				static_cast<unsigned long>(
+					(static_cast<unsigned long long>(m_Bytes) * (8 * TickClock::ClocksPerSec)) /
+					 static_cast<unsigned long long>(Now - LastClock)),
+				std::memory_order_relaxed);
+			m_LastClock.store(Now, std::memory_order_release);
 			m_Bytes = 0;
 			Updated = true;
 		}
 	} else {
-		m_LastClock = Now;
+		m_LastClock.store(Now, std::memory_order_release);
 		m_Bytes = 0;
 	}
 
@@ -81,9 +84,10 @@ bool BitRateCalculator::Update(size_t Bytes)
 
 unsigned long BitRateCalculator::GetBitRate() const noexcept
 {
-	if (m_Clock.Get() - m_LastClock >= 2 * m_UpdateInterval)
+	const TickClock::ClockType LastClock = m_LastClock.load(std::memory_order_acquire);
+	if (m_Clock.Get() - LastClock >= 2 * m_UpdateInterval)
 		return 0;
-	return m_BitRate;
+	return m_BitRate.load(std::memory_order_relaxed);
 }
 
 

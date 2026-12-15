@@ -61,6 +61,7 @@ namespace TVTest
 		String m_CurrentLanguage;
 		std::vector<LanguageInfo> m_LanguageList;
 		std::unordered_map<std::wstring, std::wstring> m_TranslationMap;
+		std::vector<std::unordered_map<std::wstring, std::wstring>> m_RetiredMaps;
 
 		void EnsureDefaultLanguageFiles();
 		void ScanLanguageFiles();

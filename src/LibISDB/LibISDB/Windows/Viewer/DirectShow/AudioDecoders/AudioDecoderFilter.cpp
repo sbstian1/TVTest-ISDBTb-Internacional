@@ -370,6 +370,7 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 		} else if (fHasTime) {
 			if (!m_JitterCorrection) {
 				m_StartTime = rtStart;
+				m_DurationRemainder = 0;
 			} else if ((m_StartTime >= 0) && (m_SampleCount > 0)) {
 				const REFERENCE_TIME Diff = rtStart - m_StartTime;
 				if (std::llabs(Diff) > MAX_JITTER) {
@@ -378,6 +379,7 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 						m_StartTime, rtStart,
 						static_cast<double>(Diff) / static_cast<double>(REFERENCE_TIME_SECOND));
 					m_StartTime = rtStart;
+					m_DurationRemainder = 0;
 					m_Discontinuity = true;
 					m_InputDiscontinuity = true;
 				}
@@ -387,6 +389,7 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 			// Always sync to the latest PTS when starting, waiting for first LATM frame, or after a discontinuity.
 			if ((m_StartTime < 0) || (m_SampleCount == 0) || m_Discontinuity) {
 				m_StartTime = rtStart;
+				m_DurationRemainder = 0;
 			}
 		}
 	}
@@ -506,9 +509,15 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 				m_SampleCount += static_cast<LONGLONG>(SampleInfo.SampleCount);
 
 				if (m_StartTime >= 0) {
-					const int OutFrequency = m_Passthrough ? FrameInfo.Info.Frequency : FREQUENCY;
+					const int OutFrequency = (m_Passthrough && FrameInfo.Info.Frequency > 0) ? FrameInfo.Info.Frequency : FREQUENCY;
+					if (m_LastDurationFrequency != OutFrequency) {
+						m_DurationRemainder = 0;
+						m_LastDurationFrequency = OutFrequency;
+					}
 					REFERENCE_TIME rtDuration, rtStart, rtEnd;
-					rtDuration = REFERENCE_TIME_SECOND * static_cast<REFERENCE_TIME>(SampleInfo.SampleCount) / OutFrequency;
+					const LONGLONG Numerator = REFERENCE_TIME_SECOND * static_cast<LONGLONG>(SampleInfo.SampleCount) + m_DurationRemainder;
+					rtDuration = Numerator / OutFrequency;
+					m_DurationRemainder = Numerator % OutFrequency;
 					rtStart = m_StartTime + m_Delay - m_DelayAdjustment;
 					m_StartTime += rtDuration;
 					// 音ずれ補正用時間シフト
@@ -1183,16 +1192,33 @@ HRESULT AudioDecoderFilter::ReconnectOutput(long BufferSize, const CMediaType &m
 					hr = S_OK;
 					if ((Props.cBuffers < NUM_SAMPLE_BUFFERS)
 							|| (Props.cbBuffer < BufferSize)) {
+						const ALLOCATOR_PROPERTIES PrevProps = Props;
 						ALLOCATOR_PROPERTIES ActualProps;
 
 						Props.cBuffers = NUM_SAMPLE_BUFFERS;
 						Props.cbBuffer = BufferSize * 3 / 2;
 						LIBISDB_TRACE(LIBISDB_STR("バッファサイズを設定します。({} bytes)\n"), Props.cbBuffer);
-						if (SUCCEEDED(hr = m_pOutput->DeliverBeginFlush())
-								&& SUCCEEDED(hr = m_pOutput->DeliverEndFlush())
-								&& SUCCEEDED(hr = pAllocator->Decommit())
-								&& SUCCEEDED(hr = pAllocator->SetProperties(&Props, &ActualProps))
-								&& SUCCEEDED(hr = pAllocator->Commit())) {
+						hr = m_pOutput->DeliverBeginFlush();
+						if (SUCCEEDED(hr)) {
+							const HRESULT hrEndFlush = m_pOutput->DeliverEndFlush();
+							hr = hrEndFlush;
+						}
+						if (SUCCEEDED(hr)) {
+							hr = pAllocator->Decommit();
+							if (SUCCEEDED(hr)) {
+								hr = pAllocator->SetProperties(&Props, &ActualProps);
+								if (SUCCEEDED(hr)) {
+									hr = pAllocator->Commit();
+								}
+								if (FAILED(hr)) {
+									ALLOCATOR_PROPERTIES RestoreProps = PrevProps;
+									ALLOCATOR_PROPERTIES RestoredActual;
+									pAllocator->SetProperties(&RestoreProps, &RestoredActual);
+									pAllocator->Commit();
+								}
+							}
+						}
+						if (SUCCEEDED(hr)) {
 							if ((ActualProps.cBuffers < Props.cBuffers)
 									|| (ActualProps.cbBuffer < BufferSize)) {
 								LIBISDB_TRACE(LIBISDB_STR("バッファサイズの要求が受け付けられません。({} / {})\n"),
@@ -1226,6 +1252,8 @@ void AudioDecoderFilter::ResetSync()
 {
 	m_DelayAdjustment = 0;
 	m_StartTime = -1;
+	m_DurationRemainder = 0;
+	m_LastDurationFrequency = 0;
 	m_SampleCount = 0;
 	m_Discontinuity = true;
 	m_InputDiscontinuity = true;

@@ -74,11 +74,15 @@ HGLOBAL LoadAribPngFromFile(LPCTSTR pszFileName)
 		::CloseHandle(hFile);
 		return nullptr;
 	}
-	if (FileSize.QuadPart > 4 * 1024 * 1024) {
+	if (FileSize.QuadPart <= 0 || FileSize.QuadPart > 4 * 1024 * 1024) {
 		::CloseHandle(hFile);
 		return nullptr;
 	}
-	std::unique_ptr<BYTE[]> Data(new BYTE[FileSize.LowPart]);
+	std::unique_ptr<BYTE[]> Data(new(std::nothrow) BYTE[FileSize.LowPart]);
+	if (!Data) {
+		::CloseHandle(hFile);
+		return nullptr;
+	}
 	DWORD Read;
 	if (!::ReadFile(hFile, Data.get(), FileSize.LowPart, &Read, nullptr) || Read != FileSize.LowPart) {
 		::CloseHandle(hFile);

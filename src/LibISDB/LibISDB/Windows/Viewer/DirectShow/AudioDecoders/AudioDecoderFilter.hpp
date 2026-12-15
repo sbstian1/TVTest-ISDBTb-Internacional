@@ -133,27 +133,27 @@ namespace LibISDB::DirectShow
 
 		bool SetDecoderType(DecoderType Type);
 		void Reset();
-		DecoderType GetDecoderType() const noexcept { return m_DecoderType; }
+		DecoderType GetDecoderType() const { CAutoLock Lock(&m_cPropLock); return m_DecoderType; }
 		uint8_t GetCurrentChannelCount() const;
 		uint8_t GetOutputChannelCount() const;
 		bool GetAudioInfo(ReturnArg<AudioInfo> Info) const;
 		bool SetDualMonoMode(DualMonoMode Mode);
-		DualMonoMode GetDualMonoMode() const noexcept { return m_DualMonoMode; }
+		DualMonoMode GetDualMonoMode() const { CAutoLock Lock(&m_cPropLock); return m_DualMonoMode; }
 		bool SetStereoMode(StereoMode Mode);
-		StereoMode GetStereoMode() const noexcept { return m_StereoMode; }
+		StereoMode GetStereoMode() const { CAutoLock Lock(&m_cPropLock); return m_StereoMode; }
 		bool SetDownMixSurround(bool DownMix);
-		bool GetDownMixSurround() const noexcept { return m_DownMixSurround; }
+		bool GetDownMixSurround() const { CAutoLock Lock(&m_cPropLock); return m_DownMixSurround; }
 		bool SetSurroundMixingMatrix(const SurroundMixingMatrix *pMatrix);
 		bool SetDownMixMatrix(const DownMixMatrix *pMatrix);
 		bool SetGainControl(bool GainControl, float Gain = 1.0f, float SurroundGain = 1.0f);
 		bool GetGainControl(float *pGain = nullptr, float *pSurroundGain = nullptr) const;
 		bool SetJitterCorrection(bool Enable);
-		bool GetJitterCorrection() const noexcept { return m_JitterCorrection; }
+		bool GetJitterCorrection() const { CAutoLock Lock(&m_cPropLock); return m_JitterCorrection; }
 		bool SetDelay(LONGLONG Delay);
-		LONGLONG GetDelay() const noexcept { return m_Delay; }
+		LONGLONG GetDelay() const { CAutoLock Lock(&m_cPropLock); return m_Delay; }
 		bool SetSPDIFOptions(const SPDIFOptions &Options);
 		bool GetSPDIFOptions(SPDIFOptions *pOptions) const;
-		bool IsSPDIFPassthrough() const noexcept { return m_Passthrough; }
+		bool IsSPDIFPassthrough() const { CAutoLock Lock(&m_cPropLock); return m_Passthrough; }
 
 		bool AddEventListener(EventListener *pEventListener);
 		bool RemoveEventListener(EventListener *pEventListener);
@@ -223,6 +223,8 @@ namespace LibISDB::DirectShow
 		LONGLONG m_Delay;
 		LONGLONG m_DelayAdjustment;
 		REFERENCE_TIME m_StartTime;
+		LONGLONG m_DurationRemainder = 0;
+		int m_LastDurationFrequency = 0;
 		LONGLONG m_SampleCount;
 		bool m_Discontinuity;
 		bool m_InputDiscontinuity;

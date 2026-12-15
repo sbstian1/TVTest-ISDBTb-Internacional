@@ -110,13 +110,21 @@ const std::locale & GetDefaultLocaleClass()
 
 std::string StringVFormatArgs(std::string_view Format, std::format_args Args)
 {
-	return std::vformat(Format, Args);
+	try {
+		return std::vformat(Format, Args);
+	} catch (const std::format_error &) {
+		return std::string(Format);
+	}
 }
 
 
 std::wstring StringVFormatArgs(std::wstring_view Format, std::wformat_args Args)
 {
-	return std::vformat(Format, Args);
+	try {
+		return std::vformat(Format, Args);
+	} catch (const std::format_error &) {
+		return std::wstring(Format);
+	}
 }
 
 
@@ -124,7 +132,11 @@ void StringVFormatArgs(std::string *pOutString, std::string_view Format, std::fo
 {
 	if (LIBISDB_TRACE_ERROR_IF(pOutString == nullptr))
 		return;
-	*pOutString = std::vformat(Format, Args);
+	try {
+		*pOutString = std::vformat(Format, Args);
+	} catch (const std::format_error &) {
+		pOutString->assign(Format.data(), Format.size());
+	}
 }
 
 
@@ -132,7 +144,11 @@ void StringVFormatArgs(std::wstring *pOutString, std::wstring_view Format, std::
 {
 	if (LIBISDB_TRACE_ERROR_IF(pOutString == nullptr))
 		return;
-	*pOutString = std::vformat(Format, Args);
+	try {
+		*pOutString = std::vformat(Format, Args);
+	} catch (const std::format_error &) {
+		pOutString->assign(Format.data(), Format.size());
+	}
 }
 
 
@@ -141,10 +157,17 @@ size_t StringVFormatArgs(
 {
 	if (LIBISDB_TRACE_ERROR_IF(pOutString == nullptr || MaxOutLength < 1))
 		return 0;
-	const StringBufferOutputIterator<char> it(pOutString, MaxOutLength - 1);
-	auto itEnd = std::vformat_to(it, Format, Args);
-	*itEnd.Current() = 0;
-	return itEnd.Current() - pOutString;
+	try {
+		const StringBufferOutputIterator<char> it(pOutString, MaxOutLength - 1);
+		auto itEnd = std::vformat_to(it, Format, Args);
+		*itEnd.Current() = 0;
+		return itEnd.Current() - pOutString;
+	} catch (const std::format_error &) {
+		const size_t CopyLen = std::min(Format.size(), MaxOutLength - 1);
+		std::memcpy(pOutString, Format.data(), CopyLen * sizeof(char));
+		pOutString[CopyLen] = 0;
+		return CopyLen;
+	}
 }
 
 
@@ -153,10 +176,17 @@ size_t StringVFormatArgs(
 {
 	if (LIBISDB_TRACE_ERROR_IF(pOutString == nullptr || MaxOutLength < 1))
 		return 0;
-	const StringBufferOutputIterator<wchar_t> it(pOutString, MaxOutLength - 1);
-	auto itEnd = std::vformat_to(it, Format, Args);
-	*itEnd.Current() = 0;
-	return itEnd.Current() - pOutString;
+	try {
+		const StringBufferOutputIterator<wchar_t> it(pOutString, MaxOutLength - 1);
+		auto itEnd = std::vformat_to(it, Format, Args);
+		*itEnd.Current() = 0;
+		return itEnd.Current() - pOutString;
+	} catch (const std::format_error &) {
+		const size_t CopyLen = std::min(Format.size(), MaxOutLength - 1);
+		std::memcpy(pOutString, Format.data(), CopyLen * sizeof(wchar_t));
+		pOutString[CopyLen] = 0;
+		return CopyLen;
+	}
 }
 
 
@@ -164,7 +194,11 @@ std::string StringVFormatArgs(
 	const std::locale &Locale,
 	std::string_view Format, std::format_args Args)
 {
-	return std::vformat(Locale, Format, Args);
+	try {
+		return std::vformat(Locale, Format, Args);
+	} catch (const std::format_error &) {
+		return std::string(Format);
+	}
 }
 
 
@@ -172,7 +206,11 @@ std::wstring StringVFormatArgs(
 	const std::locale &Locale,
 	std::wstring_view Format, std::wformat_args Args)
 {
-	return std::vformat(Locale, Format, Args);
+	try {
+		return std::vformat(Locale, Format, Args);
+	} catch (const std::format_error &) {
+		return std::wstring(Format);
+	}
 }
 
 
@@ -182,7 +220,11 @@ void StringVFormatArgs(
 {
 	if (LIBISDB_TRACE_ERROR_IF(pOutString == nullptr))
 		return;
-	*pOutString = std::vformat(Locale, Format, Args);
+	try {
+		*pOutString = std::vformat(Locale, Format, Args);
+	} catch (const std::format_error &) {
+		pOutString->assign(Format.data(), Format.size());
+	}
 }
 
 
@@ -192,7 +234,11 @@ void StringVFormatArgs(
 {
 	if (LIBISDB_TRACE_ERROR_IF(pOutString == nullptr))
 		return;
-	*pOutString = std::vformat(Locale, Format, Args);
+	try {
+		*pOutString = std::vformat(Locale, Format, Args);
+	} catch (const std::format_error &) {
+		pOutString->assign(Format.data(), Format.size());
+	}
 }
 
 
@@ -202,10 +248,17 @@ size_t StringVFormatArgs(
 {
 	if (LIBISDB_TRACE_ERROR_IF(pOutString == nullptr || MaxOutLength < 1))
 		return 0;
-	const StringBufferOutputIterator<char> it(pOutString, MaxOutLength - 1);
-	auto itEnd = std::vformat_to(it, Locale, Format, Args);
-	*itEnd.Current() = 0;
-	return itEnd.Current() - pOutString;
+	try {
+		const StringBufferOutputIterator<char> it(pOutString, MaxOutLength - 1);
+		auto itEnd = std::vformat_to(it, Locale, Format, Args);
+		*itEnd.Current() = 0;
+		return itEnd.Current() - pOutString;
+	} catch (const std::format_error &) {
+		const size_t CopyLen = std::min(Format.size(), MaxOutLength - 1);
+		std::memcpy(pOutString, Format.data(), CopyLen * sizeof(char));
+		pOutString[CopyLen] = 0;
+		return CopyLen;
+	}
 }
 
 
@@ -215,10 +268,17 @@ size_t StringVFormatArgs(
 {
 	if (LIBISDB_TRACE_ERROR_IF(pOutString == nullptr || MaxOutLength < 1))
 		return 0;
-	const StringBufferOutputIterator<wchar_t> it(pOutString, MaxOutLength - 1);
-	auto itEnd = std::vformat_to(it, Locale, Format, Args);
-	*itEnd.Current() = 0;
-	return itEnd.Current() - pOutString;
+	try {
+		const StringBufferOutputIterator<wchar_t> it(pOutString, MaxOutLength - 1);
+		auto itEnd = std::vformat_to(it, Locale, Format, Args);
+		*itEnd.Current() = 0;
+		return itEnd.Current() - pOutString;
+	} catch (const std::format_error &) {
+		const size_t CopyLen = std::min(Format.size(), MaxOutLength - 1);
+		std::memcpy(pOutString, Format.data(), CopyLen * sizeof(wchar_t));
+		pOutString[CopyLen] = 0;
+		return CopyLen;
+	}
 }
 
 

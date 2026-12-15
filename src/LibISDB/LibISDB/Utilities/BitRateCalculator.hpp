@@ -29,6 +29,7 @@
 
 
 #include "Clock.hpp"
+#include <atomic>
 
 
 namespace LibISDB
@@ -49,10 +50,10 @@ namespace LibISDB
 
 	private:
 		TickClock m_Clock;
-		TickClock::ClockType m_LastClock;
+		std::atomic<TickClock::ClockType> m_LastClock;
 		TickClock::ClockType m_UpdateInterval;
 		size_t m_Bytes;
-		unsigned long m_BitRate;
+		std::atomic<unsigned long> m_BitRate;
 	};
 
 } // namespace LibISDB

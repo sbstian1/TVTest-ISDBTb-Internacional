@@ -706,7 +706,7 @@ bool StreamBuffer::SequentialReader::SeekToEnd()
 
 bool StreamBuffer::SequentialReader::IsDataAvailable() const
 {
-	if (m_Pos == StreamBuffer::POS_INVALID)
+	if (m_Pos == StreamBuffer::POS_INVALID || !m_Buffer)
 		return false;
 
 	PosType Begin, End;

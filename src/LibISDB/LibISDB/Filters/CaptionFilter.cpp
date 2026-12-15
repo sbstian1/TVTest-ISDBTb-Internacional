@@ -277,9 +277,15 @@ void CaptionFilter::OnPATSection(const PSITableBase *pTable, const PSISection *p
 
 	// 現PMTのPIDをアンマップする
 	for (size_t i = 0; i < m_ServiceList.size(); i++) {
-		m_PIDMapManager.UnmapTarget(m_ServiceList[i].PMTPID);
-		for (size_t j = 0; j < m_ServiceList[i].CaptionESList.size(); j++)
-			m_PIDMapManager.UnmapTarget(m_ServiceList[i].CaptionESList[j].PID);
+		if (m_ServiceList[i].PMTPID != PID_PAT
+				&& m_PIDMapManager.GetMapTarget<PMTTable>(m_ServiceList[i].PMTPID) != nullptr)
+			m_PIDMapManager.UnmapTarget(m_ServiceList[i].PMTPID);
+		for (size_t j = 0; j < m_ServiceList[i].CaptionESList.size(); j++) {
+			const uint16_t CapPID = m_ServiceList[i].CaptionESList[j].PID;
+			if (CapPID != PID_PAT
+					&& m_PIDMapManager.GetMapTarget<CaptionParser>(CapPID) != nullptr)
+				m_PIDMapManager.UnmapTarget(CapPID);
+		}
 	}
 
 	m_TargetESPID = PID_INVALID;
@@ -293,7 +299,11 @@ void CaptionFilter::OnPATSection(const PSITableBase *pTable, const PSISection *p
 		m_ServiceList[i].PMTPID = PMTPID;
 		m_ServiceList[i].CaptionESList.clear();
 
-		m_PIDMapManager.MapTarget(PMTPID, PSITableBase::CreateWithHandler<PMTTable>(&CaptionFilter::OnPMTSection, this));
+		if (PMTPID != PID_PAT && PMTPID < 0x1FFF
+				&& (m_PIDMapManager.GetMapTarget(PMTPID) == nullptr
+					|| m_PIDMapManager.GetMapTarget<PMTTable>(PMTPID) != nullptr)) {
+			m_PIDMapManager.MapTarget(PMTPID, PSITableBase::CreateWithHandler<PMTTable>(&CaptionFilter::OnPMTSection, this));
+		}
 	}
 }
 

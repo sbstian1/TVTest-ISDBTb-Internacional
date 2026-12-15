@@ -147,16 +147,27 @@ Done:
 
 HRESULT EVRScheduler::StopScheduler()
 {
-	BlockLock Lock(m_ControlLock);
+	HANDLE hThread = nullptr;
+	DWORD ThreadID = 0;
 
-	if (m_hSchedulerThread != nullptr) {
-		::PostThreadMessage(m_ThreadID, MESSAGE_TERMINATE, 0, 0);
+	{
+		BlockLock Lock(m_ControlLock);
 
-		::WaitForSingleObject(m_hSchedulerThread, INFINITE);
-
-		::CloseHandle(m_hSchedulerThread);
-		m_hSchedulerThread = nullptr;
+		if (m_hSchedulerThread != nullptr) {
+			hThread = m_hSchedulerThread;
+			ThreadID = m_ThreadID;
+			m_hSchedulerThread = nullptr;
+			m_ThreadID = 0;
+		}
 	}
+
+	if (hThread != nullptr) {
+		::PostThreadMessage(ThreadID, MESSAGE_TERMINATE, 0, 0);
+		::WaitForSingleObject(hThread, INFINITE);
+		::CloseHandle(hThread);
+	}
+
+	BlockLock Lock(m_ControlLock);
 
 	if (m_hFlushEvent != nullptr) {
 		::CloseHandle(m_hFlushEvent);
@@ -174,19 +185,43 @@ HRESULT EVRScheduler::StopScheduler()
 
 HRESULT EVRScheduler::Flush()
 {
-	BlockLock Lock(m_ControlLock);
+	HANDLE hFlushDup = nullptr;
+	HANDLE hThreadDup = nullptr;
 
-	if (m_hSchedulerThread == nullptr) {
-		return S_OK;
+	{
+		BlockLock Lock(m_ControlLock);
+
+		if (m_hSchedulerThread == nullptr) {
+			return S_OK;
+		}
+
+		// スケジューラスレッド自身からの呼び出し時は自己デッドロックを防ぐ
+		if (::GetCurrentThreadId() == m_ThreadID) {
+			LIBISDB_TRACE(LIBISDB_STR("EVRScheduler::Flush (on scheduler thread)\n"));
+			m_ScheduledSamples.Clear();
+			return S_OK;
+		}
+
+		LIBISDB_TRACE(LIBISDB_STR("EVRScheduler::Flush\n"));
+
+		const HANDLE hProcess = ::GetCurrentProcess();
+		if (!::DuplicateHandle(hProcess, m_hFlushEvent, hProcess, &hFlushDup, 0, FALSE, DUPLICATE_SAME_ACCESS)) {
+			return HRESULT_FROM_WIN32(::GetLastError());
+		}
+		if (!::DuplicateHandle(hProcess, m_hSchedulerThread, hProcess, &hThreadDup, 0, FALSE, DUPLICATE_SAME_ACCESS)) {
+			::CloseHandle(hFlushDup);
+			return HRESULT_FROM_WIN32(::GetLastError());
+		}
+
+		::ResetEvent(hFlushDup);
+		::PostThreadMessage(m_ThreadID, MESSAGE_FLUSH, 0, 0);
 	}
 
-	LIBISDB_TRACE(LIBISDB_STR("EVRScheduler::Flush\n"));
-
-	::PostThreadMessage(m_ThreadID, MESSAGE_FLUSH, 0 , 0);
-
-	HANDLE Objects[] = {m_hFlushEvent, m_hSchedulerThread};
-
+	HANDLE Objects[] = {hFlushDup, hThreadDup};
 	::WaitForMultipleObjects(_countof(Objects), Objects, FALSE, 5000);
+
+	::CloseHandle(hFlushDup);
+	::CloseHandle(hThreadDup);
 
 	LIBISDB_TRACE(LIBISDB_STR("EVRScheduler::Flush completed.\n"));
 
@@ -276,17 +311,18 @@ HRESULT EVRScheduler::ProcessSample(IMFSample *pSample, LONG *pNextSleep)
 		}
 
 		if (SUCCEEDED(hr)) {
+			const float Rate = m_Rate.load(std::memory_order_relaxed);
 			LONGLONG hnsDelta = hnsPresentationTime - hnsTimeNow;
-			if (m_Rate < 0) {
+			if (Rate < 0.0f) {
 				hnsDelta = -hnsDelta;
 			}
 
 			if (hnsDelta < -m_PerFrameInterval * 6) {
 				bDrop = true;
 			} else if (hnsDelta > 3 * m_PerFrame_1_4th) {
-				if (m_Rate != 0.0f) {
+				if (Rate != 0.0f) {
 					NextSleep = MFTimeToMsec(hnsDelta - (3 * m_PerFrame_1_4th));
-					NextSleep = static_cast<LONG>(static_cast<float>(NextSleep) / std::fabs(m_Rate));
+					NextSleep = static_cast<LONG>(static_cast<float>(NextSleep) / std::fabs(Rate));
 					if (NextSleep > 0) {
 						bPresentNow = false;
 					}

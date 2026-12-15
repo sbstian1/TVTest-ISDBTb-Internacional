@@ -560,17 +560,23 @@ bool EPGDatabase::UpdateSection(
 	if ((TableID < 0x4E) || (TableID > 0x6F))
 		return false;
 
-	BlockLock Lock(m_Lock);
-
+	bool NotifyScheduleReset = false;
+	bool NotifyServiceCompleted = false;
+	ServiceInfo NotifyKey;
 	const bool IsSchedule = (TableID >= 0x50);
 	const bool IsExtended = (IsSchedule && ((TableID & 0x08) != 0));
-	if (m_ScheduleOnly && !IsSchedule)
-		return false;
 
-	const ServiceInfo Key(
-		pEITTable->GetOriginalNetworkID(),
-		pEITTable->GetTransportStreamID(),
-		pEITTable->GetServiceID());
+	{
+		BlockLock Lock(m_Lock);
+
+		if (m_ScheduleOnly && !IsSchedule)
+			return false;
+
+		const ServiceInfo Key(
+			pEITTable->GetOriginalNetworkID(),
+			pEITTable->GetTransportStreamID(),
+			pEITTable->GetServiceID());
+		NotifyKey = Key;
 	const auto [itService, ServiceInserted] = m_ServiceMap.emplace(
 		std::piecewise_construct,
 		std::forward_as_tuple(Key),
@@ -885,13 +891,7 @@ bool EPGDatabase::UpdateSection(
 					itService->first.TransportStreamID,
 					itService->first.ServiceID);
 				Service.Schedule.Reset();
-
-				m_EventListenerList.CallEventListener(
-					&EventListener::OnScheduleStatusReset,
-					this,
-					itService->first.NetworkID,
-					itService->first.TransportStreamID,
-					itService->first.ServiceID);
+				NotifyScheduleReset = true;
 			}
 		}
 
@@ -910,15 +910,28 @@ bool EPGDatabase::UpdateSection(
 					itService->first.TransportStreamID,
 					itService->first.ServiceID);
 
-				m_EventListenerList.CallEventListener(
-					&EventListener::OnServiceCompleted,
-					this,
-					itService->first.NetworkID,
-					itService->first.TransportStreamID,
-					itService->first.ServiceID,
-					IsExtended);
+				NotifyServiceCompleted = true;
 			}
 		}
+	}
+	}
+
+	if (NotifyScheduleReset) {
+		m_EventListenerList.CallEventListener(
+			&EventListener::OnScheduleStatusReset,
+			this,
+			NotifyKey.NetworkID,
+			NotifyKey.TransportStreamID,
+			NotifyKey.ServiceID);
+	}
+	if (NotifyServiceCompleted) {
+		m_EventListenerList.CallEventListener(
+			&EventListener::OnServiceCompleted,
+			this,
+			NotifyKey.NetworkID,
+			NotifyKey.TransportStreamID,
+			NotifyKey.ServiceID,
+			IsExtended);
 	}
 
 	return true;
@@ -1015,11 +1028,13 @@ bool EPGDatabase::MergeEventMap(
 	const ServiceInfo &Info, ServiceEventMap &Map,
 	MergeFlag Flags, std::optional<EventInfo::SourceIDType> SourceID)
 {
-	if (Map.EventMap.empty())
+	if (Map.EventMap.empty() && Map.EventExtendedMap.empty())
 		return false;
 
 	if (SourceID) {
 		for (auto &Event : Map.EventMap)
+			Event.second.SourceID = *SourceID;
+		for (auto &Event : Map.EventExtendedMap)
 			Event.second.SourceID = *SourceID;
 	}
 
@@ -1092,6 +1107,23 @@ bool EPGDatabase::MergeEventMap(
 
 		if (MergeEventMapEvent(Service, std::move(Event.second), Flags))
 			IsUpdated = true;
+	}
+
+	for (auto &ExtEvent : Map.EventExtendedMap) {
+		auto itExistingExt = Service.EventExtendedMap.find(ExtEvent.first);
+		if (itExistingExt != Service.EventExtendedMap.end()) {
+			if (itExistingExt->second.UpdatedTime > ExtEvent.second.UpdatedTime)
+				continue;
+			itExistingExt->second = std::move(ExtEvent.second);
+		} else {
+			Service.EventExtendedMap.emplace(ExtEvent.first, std::move(ExtEvent.second));
+		}
+
+		auto itEvent = Service.EventMap.find(ExtEvent.first);
+		if (itEvent != Service.EventMap.end()) {
+			if (MergeEventExtendedInfo(Service, &itEvent->second))
+				IsUpdated = true;
+		}
 	}
 
 	if (IsUpdated) {

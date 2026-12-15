@@ -157,9 +157,11 @@ bool SaveJPEGFile(const ImageSaveInfo *pInfo)
 				lstrlen(pInfo->pszComment));
 #else
 			const int Length = WideCharToMultiByte(CP_ACP, 0, pInfo->pszComment, -1, nullptr, 0, nullptr, nullptr);
-			std::unique_ptr<char[]> Comment(new char[Length]);
-			WideCharToMultiByte(CP_ACP, 0, pInfo->pszComment, -1, Comment.get(), Length, nullptr, nullptr);
-			jpeg_write_marker(&jcomp, JPEG_COM, reinterpret_cast<JOCTET*>(Comment.get()), Length - 1);
+			if (Length > 1) {
+				std::unique_ptr<char[]> Comment(new char[Length]);
+				WideCharToMultiByte(CP_ACP, 0, pInfo->pszComment, -1, Comment.get(), Length, nullptr, nullptr);
+				jpeg_write_marker(&jcomp, JPEG_COM, reinterpret_cast<JOCTET*>(Comment.get()), Length - 1);
+			}
 #endif
 		}
 

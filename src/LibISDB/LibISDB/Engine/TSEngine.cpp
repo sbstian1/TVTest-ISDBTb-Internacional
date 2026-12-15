@@ -189,6 +189,11 @@ bool TSEngine::OpenSource(const String &Name)
 	if (!OK)
 		return false;
 
+	{
+		BlockLock Lock(m_EngineLock);
+		ResetStatus();
+	}
+
 	if (m_StartStreamingOnSourceOpen) {
 		Log(Logger::LogType::Information, LIBISDB_STR("Starting streaming..."));
 		if (!m_pSource->StartStreaming()) {
@@ -196,9 +201,6 @@ bool TSEngine::OpenSource(const String &Name)
 			return false;
 		}
 	}
-
-	//ResetEngine();
-	ResetStatus();
 
 	return true;
 }
@@ -401,12 +403,14 @@ bool TSEngine::SelectService(uint16_t ServiceID, bool No1Seg)
 
 uint16_t TSEngine::GetServiceID() const
 {
+	BlockLock Lock(m_EngineLock);
 	return m_CurServiceID;
 }
 
 
 int TSEngine::GetServiceIndex() const
 {
+	BlockLock Lock(m_EngineLock);
 	if (m_pAnalyzer == nullptr)
 		return -1;
 	return m_pAnalyzer->GetServiceIndexByID(m_CurServiceID);
@@ -426,6 +430,7 @@ bool TSEngine::SetOneSegSelectType(OneSegSelectType Type)
 
 uint16_t TSEngine::GetTransportStreamID() const
 {
+	BlockLock Lock(m_EngineLock);
 	return m_CurTransportStreamID;
 }
 
@@ -440,12 +445,14 @@ uint16_t TSEngine::GetNetworkID() const
 
 uint16_t TSEngine::GetEventID() const
 {
+	BlockLock Lock(m_EngineLock);
 	return m_CurEventID;
 }
 
 
 uint8_t TSEngine::GetVideoStreamType() const
 {
+	BlockLock Lock(m_EngineLock);
 	return m_VideoStreamType;
 }
 
@@ -508,18 +515,21 @@ bool TSEngine::SetVideoStream(int StreamIndex)
 
 int TSEngine::GetVideoStream() const
 {
+	BlockLock Lock(m_EngineLock);
 	return m_CurVideoStream;
 }
 
 
 uint8_t TSEngine::GetVideoComponentTag() const
 {
+	BlockLock Lock(m_EngineLock);
 	return m_CurVideoComponentTag;
 }
 
 
 uint8_t TSEngine::GetAudioStreamType() const
 {
+	BlockLock Lock(m_EngineLock);
 	return m_AudioStreamType;
 }
 
@@ -582,12 +592,14 @@ bool TSEngine::SetAudioStream(int StreamIndex)
 
 int TSEngine::GetAudioStream() const
 {
+	BlockLock Lock(m_EngineLock);
 	return m_CurAudioStream;
 }
 
 
 uint8_t TSEngine::GetAudioComponentTag() const
 {
+	BlockLock Lock(m_EngineLock);
 	return m_CurAudioComponentTag;
 }
 

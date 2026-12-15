@@ -64,16 +64,21 @@ void RecorderFilter::SetActiveServiceID(uint16_t ServiceID)
 
 bool RecorderFilter::ProcessData(DataStream *pData)
 {
+	if (m_TaskList.empty())
+		return true;
+
+	TaskList Tasks = m_TaskList;
+
 	if (pData->Is<TSPacket>()) {
 		do {
 			TSPacket *pPacket = pData->Get<TSPacket>();
-			for (auto &Task : m_TaskList)
+			for (auto &Task : Tasks)
 				Task->InputPacket(pPacket);
 		} while (pData->Next());
 	} else {
 		do {
 			const DataBuffer *pBuffer = pData->GetData();
-			for (auto &Task : m_TaskList)
+			for (auto &Task : Tasks)
 				Task->InputData(pBuffer);
 		} while (pData->Next());
 	}
@@ -159,9 +164,15 @@ bool RecorderFilter::DeleteTask(std::shared_ptr<RecordingTask> &Task)
 
 void RecorderFilter::DeleteAllTasks()
 {
-	BlockLock Lock(m_FilterLock);
+	TaskList Tasks;
 
-	m_TaskList.clear();
+	{
+		BlockLock Lock(m_FilterLock);
+		Tasks.swap(m_TaskList);
+	}
+
+	for (auto &Task : Tasks)
+		Task->Stop();
 }
 
 
@@ -423,9 +434,10 @@ void RecorderFilter::RecordingTaskImpl::Stop()
 {
 	LIBISDB_TRACE(LIBISDB_STR("RecorderFilter::RecordingTaskImpl::Stop() : {}\n"), static_cast<void *>(this));
 
+	m_DataStreamer.Stop();
+
 	BlockLock Lock(m_Lock);
 
-	m_DataStreamer.Stop();
 	m_DataStreamer.CloseWriter();
 	m_DataStreamer.Close();
 }

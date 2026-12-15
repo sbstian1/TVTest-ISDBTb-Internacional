@@ -1067,6 +1067,10 @@ bool ViewerFilter::DisplayModeChanged()
 
 void ViewerFilter::Set1SegMode(bool OneSeg)
 {
+	TryBlockLock Lock(m_FilterLock);
+	if (!Lock.TryLock(LOCK_TIMEOUT))
+		return;
+
 	if (m_1SegMode != OneSeg) {
 		LIBISDB_TRACE(LIBISDB_STR("ViewerFilter::Set1SegMode({})\n"), OneSeg);
 
@@ -1408,6 +1412,8 @@ bool ViewerFilter::GetForcedAspectRatio(ReturnArg<int> AspectX, ReturnArg<int> A
 // 有効なアスペクト比を取得する
 bool ViewerFilter::GetEffectiveAspectRatio(ReturnArg<int> AspectX, ReturnArg<int> AspectY) const
 {
+	BlockLock Lock(m_ResizeLock);
+
 	if ((m_ForcedAspectX > 0) && (m_ForcedAspectY > 0)) {
 		AspectX = m_ForcedAspectX;
 		AspectY = m_ForcedAspectY;
@@ -1697,6 +1703,10 @@ bool ViewerFilter::SetAudioStreamType(uint8_t StreamType)
 
 bool ViewerFilter::SetAACDecoderType(AACDecoderType Type)
 {
+	TryBlockLock Lock(m_FilterLock);
+	if (!Lock.TryLock(LOCK_TIMEOUT))
+		return false;
+
 	if (m_AACDecoderType != Type) {
 		m_AACDecoderType = Type;
 		if (m_AudioStreamType == STREAM_TYPE_AAC)

@@ -35,6 +35,8 @@
 #include "LibISDB/LibISDB/Base/ARIBString.hpp"
 #include "resource.h"
 #include <algorithm>
+#include <atomic>
+#include <new>
 #include "Common/DebugDef.h"
 
 
@@ -44,11 +46,21 @@ namespace TVTest
 
 struct PluginMessageParam
 {
+	std::atomic<int> RefCount{2};
 	CPlugin *pPlugin;
 	UINT Message;
 	LPARAM lParam1;
 	LPARAM lParam2;
+
+	void Release()
+	{
+		if (RefCount.fetch_sub(1, std::memory_order_acq_rel) == 1)
+			delete this;
+	}
 };
+
+static thread_local bool t_InAudioStreamCallback = false;
+static thread_local bool t_InVideoStreamCallback = false;
 
 
 static void EventInfoToProgramGuideProgramInfo(
@@ -123,8 +135,8 @@ public:
 CControllerPlugin::CControllerPlugin(CPlugin *pPlugin, const ControllerInfo *pInfo)
 	: m_pPlugin(pPlugin)
 	, m_Flags(pInfo->Flags)
-	, m_Name(pInfo->pszName)
-	, m_Text(pInfo->pszText)
+	, m_Name(StringFromCStr(pInfo->pszName))
+	, m_Text(StringFromCStr(pInfo->pszText))
 	, m_NumButtons(pInfo->NumButtons)
 	, m_IniFileName(StringFromCStr(pInfo->pszIniFileName))
 	, m_SectionName(StringFromCStr(pInfo->pszSectionName))
@@ -136,8 +148,10 @@ CControllerPlugin::CControllerPlugin(CPlugin *pPlugin, const ControllerInfo *pIn
 	const CCommandManager &CommandManager = GetAppClass().CommandManager;
 
 	int Length = m_NumButtons + 1;
-	for (int i = 0; i < m_NumButtons; i++)
-		Length += ::lstrlen(pInfo->pButtonList[i].pszName);
+	for (int i = 0; i < m_NumButtons; i++) {
+		if (pInfo->pButtonList[i].pszName != nullptr)
+			Length += ::lstrlen(pInfo->pButtonList[i].pszName);
+	}
 	m_ButtonNameList = std::make_unique<TCHAR[]>(Length);
 	LPTSTR pszName = m_ButtonNameList.get();
 
@@ -145,7 +159,7 @@ CControllerPlugin::CControllerPlugin(CPlugin *pPlugin, const ControllerInfo *pIn
 	for (int i = 0; i < m_NumButtons; i++) {
 		const ControllerButtonInfo &ButtonInfo = pInfo->pButtonList[i];
 
-		StringCopy(pszName, ButtonInfo.pszName);
+		StringCopy(pszName, ButtonInfo.pszName != nullptr ? ButtonInfo.pszName : TEXT(""));
 		m_ButtonList[i].pszName = pszName;
 		m_ButtonList[i].DefaultCommand =
 			ButtonInfo.pszDefaultCommand != nullptr ?
@@ -1273,24 +1287,35 @@ LRESULT CPlugin::SendPluginMessage(
 	PluginParam *pParam, MessageCode Message, LPARAM lParam1, LPARAM lParam2,
 	LRESULT FailedResult)
 {
-	PluginMessageParam MessageParam;
-	DWORD_PTR Result;
-
-	MessageParam.pPlugin = this;
-	if (MessageParam.pPlugin == nullptr)
+	if (m_hwndMessage == nullptr)
 		return FailedResult;
-	MessageParam.Message = Message;
-	MessageParam.lParam1 = lParam1;
-	MessageParam.lParam2 = lParam2;
+
+	PluginMessageParam *pMessageParam = new(std::nothrow) PluginMessageParam;
+	if (pMessageParam == nullptr)
+		return FailedResult;
+
+	DWORD_PTR Result = 0;
+
+	pMessageParam->pPlugin = this;
+	pMessageParam->Message = Message;
+	pMessageParam->lParam1 = lParam1;
+	pMessageParam->lParam2 = lParam2;
 	if (::SendMessageTimeout(
 				m_hwndMessage, m_MessageCode,
-				Message, reinterpret_cast<LPARAM>(&MessageParam),
-				SMTO_NORMAL, 10000, &Result))
+				Message, reinterpret_cast<LPARAM>(pMessageParam),
+				SMTO_NORMAL, 10000, &Result)) {
+		pMessageParam->Release();
 		return Result;
+	}
+	const DWORD Error = ::GetLastError();
+	if (Error == ERROR_INVALID_WINDOW_HANDLE || Error == ERROR_ACCESS_DENIED)
+		delete pMessageParam;
+	else
+		pMessageParam->Release();
 	GetAppClass().AddLog(
 		CLogItem::LogType::Error,
 		TEXT("No se pudo procesar el mensaje del plugin por falta de respuesta. ({} : {})"),
-		::PathFindFileName(MessageParam.pPlugin->m_FileName.c_str()), static_cast<UINT>(Message));
+		::PathFindFileName(m_FileName.c_str()), static_cast<UINT>(Message));
 	return FailedResult;
 }
 
@@ -1786,6 +1811,28 @@ LRESULT CPlugin::OnCallback(PluginParam *pParam, MessageCode Message, LPARAM lPa
 				GetAppClass().CoreEngine.GetFilter<LibISDB::ViewerFilter>();
 			if (pViewer == nullptr)
 				return FALSE;
+
+			if (t_InAudioStreamCallback) {
+				// Reentrant call from inside OnSamples(): m_AudioStreamLock is already held
+				// recursively on this thread; do not acquire m_AudioCallbackRegisterLock or
+				// call SetAudioSampleCallback() synchronously (would AB-BA deadlock).
+				BlockLock Lock(m_AudioStreamLock);
+
+				bool fFound = false;
+				for (std::vector<CAudioStreamCallbackInfo>::iterator i = m_AudioStreamCallbackList.begin();
+						i != m_AudioStreamCallbackList.end(); i++) {
+					if (i->m_pPlugin == this) {
+						m_AudioStreamCallbackList.erase(i);
+						fFound = true;
+						break;
+					}
+				}
+				if (pCallback != nullptr)
+					m_AudioStreamCallbackList.emplace_back(this, pCallback, reinterpret_cast<void*>(lParam2));
+				else if (!fFound)
+					return FALSE;
+				return TRUE;
+			}
 
 			// 登録・解除の操作同士はこのロックで直列化する。
 			// m_AudioStreamLock を持ったまま SetAudioSampleCallback() を呼ぶと、
@@ -2919,6 +2966,24 @@ LRESULT CPlugin::OnCallback(PluginParam *pParam, MessageCode Message, LPARAM lPa
 			if (pViewer == nullptr)
 				return FALSE;
 
+			if (t_InVideoStreamCallback) {
+				BlockLock Lock(m_VideoStreamLock);
+
+				bool fFound = false;
+				for (auto it = m_VideoStreamCallbackList.begin(); it != m_VideoStreamCallbackList.end(); ++it) {
+					if (it->m_pPlugin == this) {
+						m_VideoStreamCallbackList.erase(it);
+						fFound = true;
+						break;
+					}
+				}
+				if (pCallback != nullptr)
+					m_VideoStreamCallbackList.emplace_back(this, pCallback, reinterpret_cast<void*>(lParam2));
+				else if (!fFound)
+					return FALSE;
+				return TRUE;
+			}
+
 			BlockLock RegisterLock(m_VideoCallbackRegisterLock);
 			bool fWasEmpty, fIsEmpty;
 
@@ -3388,7 +3453,16 @@ LRESULT CPlugin::OnPluginMessage(WPARAM wParam, LPARAM lParam)
 {
 	PluginMessageParam *pParam = reinterpret_cast<PluginMessageParam*>(lParam);
 
-	if (pParam == nullptr || wParam != pParam->Message)
+	if (pParam == nullptr)
+		return 0;
+
+	struct ParamReleaser
+	{
+		PluginMessageParam *p;
+		~ParamReleaser() { p->Release(); }
+	} Releaser{pParam};
+
+	if (wParam != pParam->Message)
 		return 0;
 
 	switch (static_cast<UINT>(wParam)) {
@@ -4046,7 +4120,7 @@ LRESULT CPlugin::OnPluginMessage(WPARAM wParam, LPARAM lParam)
 		{
 			GetFontInfo *pInfo = reinterpret_cast<GetFontInfo*>(pParam->lParam1);
 
-			if (pInfo == nullptr || pInfo->Size != sizeof(GetFontInfo))
+			if (pInfo == nullptr || pInfo->Size != sizeof(GetFontInfo) || pInfo->pszName == nullptr)
 				return FALSE;
 
 			const CAppMain &App = GetAppClass();
@@ -4348,16 +4422,16 @@ void CPlugin::CreateAppCommandList()
 
 CPlugin::CPluginCommandInfo::CPluginCommandInfo(int ID, LPCWSTR pszText, LPCWSTR pszName)
 	: m_ID(ID)
-	, m_Text(pszText)
-	, m_Name(pszName)
+	, m_Text(StringFromCStr(pszText))
+	, m_Name(StringFromCStr(pszName))
 {
 }
 
 
 CPlugin::CPluginCommandInfo::CPluginCommandInfo(const CommandInfo &Info)
 	: m_ID(Info.ID)
-	, m_Text(Info.pszText)
-	, m_Name(Info.pszName)
+	, m_Text(StringFromCStr(Info.pszText))
+	, m_Name(StringFromCStr(Info.pszName))
 {
 }
 
@@ -4366,8 +4440,8 @@ CPlugin::CPluginCommandInfo::CPluginCommandInfo(const PluginCommandInfo &Info)
 	: m_ID(Info.ID)
 	, m_Flags(Info.Flags)
 	, m_State(Info.State)
-	, m_Text(Info.pszText)
-	, m_Name(Info.pszName)
+	, m_Text(StringFromCStr(Info.pszText))
+	, m_Name(StringFromCStr(Info.pszName))
 {
 	m_Icon.Create(Info.hbmIcon);
 }
@@ -4899,6 +4973,12 @@ void CPlugin::CVideoStreamCallback::OnStream(DWORD Format, const void *pData, si
 	if (CPlugin::m_VideoStreamCallbackList.empty())
 		return;
 
+	struct InCallbackGuard {
+		bool Prev;
+		InCallbackGuard() : Prev(t_InVideoStreamCallback) { t_InVideoStreamCallback = true; }
+		~InCallbackGuard() { t_InVideoStreamCallback = Prev; }
+	} Guard;
+
 	thread_local std::vector<CVideoStreamCallbackInfo> Snapshot;
 	Snapshot = CPlugin::m_VideoStreamCallbackList;
 	for (const auto &e : Snapshot) {
@@ -4923,6 +5003,12 @@ void CPlugin::CAudioSampleCallback::OnSamples(short *pData, size_t Length, int C
 
 	if (CPlugin::m_AudioStreamCallbackList.empty())
 		return;
+
+	struct InCallbackGuard {
+		bool Prev;
+		InCallbackGuard() : Prev(t_InAudioStreamCallback) { t_InAudioStreamCallback = true; }
+		~InCallbackGuard() { t_InAudioStreamCallback = Prev; }
+	} Guard;
 
 	thread_local std::vector<CAudioStreamCallbackInfo> Snapshot;
 	Snapshot = CPlugin::m_AudioStreamCallbackList;

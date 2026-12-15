@@ -209,12 +209,14 @@ bool StreamSourceFilter::CloseSource()
 		Log(Logger::LogType::Information, LIBISDB_STR("Deteniendo hilo de lectura del stream..."));
 		AddRequest(RequestType::End);
 		if (!Wait(std::chrono::milliseconds(5 * 1000))) {
-			// スレッド強制終了
-			Log(Logger::LogType::Warning, LIBISDB_STR("Finalizando forzosamente el hilo de lectura del stream por falta de respuesta."));
-			Terminate();
-		} else {
-			Stop();
+			Log(Logger::LogType::Warning, LIBISDB_STR("El hilo de lectura del stream tarda en finalizar; esperando cierre limpio."));
 		}
+		Stop();
+	}
+
+	{
+		BlockLock Lock(m_RequestLock);
+		m_RequestQueue.clear();
 	}
 
 	m_Stream.reset();

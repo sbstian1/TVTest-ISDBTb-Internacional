@@ -2041,9 +2041,32 @@ void AnalyzerFilter::OnPATSection(const PSITableBase *pTable, const PSISection *
 	const uint16_t OldTransportStreamID = m_TransportStreamID;
 	m_TransportStreamID = pPATTable->GetTransportStreamID();
 
+	const auto IsReservedFixedPID = [](uint16_t PID) noexcept -> bool {
+		switch (PID) {
+		case PID_PAT:
+		case PID_CAT:
+		case PID_NIT:
+		case PID_SDT:
+		case PID_HEIT:
+		case PID_TOT:
+		case PID_SDTT:
+		case PID_BIT:
+		case PID_NBIT:
+		case PID_MEIT:
+		case PID_LEIT:
+		case PID_CDT:
+		case PID_NULL:
+			return true;
+		default:
+			return PID >= 0x1FFF;
+		}
+	};
+
 	// 現 PMT/PCR の PID をアンマップする
 	for (auto const &e : m_ServiceList) {
-		m_PIDMapManager.UnmapTarget(e.PMTPID);
+		if (!IsReservedFixedPID(e.PMTPID)
+				&& m_PIDMapManager.GetMapTarget<PMTTable>(e.PMTPID) != nullptr)
+			m_PIDMapManager.UnmapTarget(e.PMTPID);
 		if (m_PIDMapManager.GetMapTarget<PCRTable>(e.PCRPID) != nullptr)
 			m_PIDMapManager.UnmapTarget(e.PCRPID);
 	}
@@ -2075,10 +2098,14 @@ void AnalyzerFilter::OnPATSection(const PSITableBase *pTable, const PSISection *
 		Info.LogoID = LOGO_ID_INVALID;
 		Info.Emergency = {};
 
-		// PMT の PID をマップ
-		m_PIDMapManager.MapTarget(
-			Info.PMTPID,
-			PSITableBase::CreateWithHandler<PMTTable>(&AnalyzerFilter::OnPMTSection, this));
+		// PMT の PID をマップ (固定 PSI/SI PID を上書きしない)
+		if (!IsReservedFixedPID(Info.PMTPID)
+				&& (m_PIDMapManager.GetMapTarget(Info.PMTPID) == nullptr
+					|| m_PIDMapManager.GetMapTarget<PMTTable>(Info.PMTPID) != nullptr)) {
+			m_PIDMapManager.MapTarget(
+				Info.PMTPID,
+				PSITableBase::CreateWithHandler<PMTTable>(&AnalyzerFilter::OnPMTSection, this));
+		}
 	}
 
 #ifdef LIBISDB_ENABLE_TRACE

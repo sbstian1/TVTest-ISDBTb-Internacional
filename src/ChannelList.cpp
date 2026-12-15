@@ -771,7 +771,7 @@ bool CTuningSpaceList::MakeTuningSpaceList(const CChannelList *pList, int Spaces
 {
 	for (int i = 0; i < pList->NumChannels(); i++) {
 		const int Space = pList->GetSpace(i);
-		if (Space + 1 > Spaces)
+		if (Space >= 0 && Space < 100 && Space + 1 > Spaces)
 			Spaces = Space + 1;
 	}
 	if (Spaces < 1)
@@ -780,8 +780,9 @@ bool CTuningSpaceList::MakeTuningSpaceList(const CChannelList *pList, int Spaces
 		return false;
 	for (int i = 0; i < pList->NumChannels(); i++) {
 		const CChannelInfo *pChInfo = pList->GetChannelInfo(i);
-
-		m_TuningSpaceList[pChInfo->GetSpace()]->GetChannelList()->AddChannel(*pChInfo);
+		const int Space = pChInfo->GetSpace();
+		if (Space >= 0 && Space < NumSpaces())
+			m_TuningSpaceList[Space]->GetChannelList()->AddChannel(*pChInfo);
 	}
 	return true;
 }
@@ -1187,7 +1188,12 @@ bool CTuningSpaceList::LoadFromFile(LPCTSTR pszFileName)
 			// チューニング空間
 			if (!IsDigit(*p))
 				goto Next;
-			ChInfo.SetSpace(ParseDigits(&p));
+			{
+				const int Space = ParseDigits(&p);
+				if (Space < 0 || Space >= 100)
+					goto Next;
+				ChInfo.SetSpace(Space);
+			}
 			if (!NextToken(&p))
 				goto Next;
 

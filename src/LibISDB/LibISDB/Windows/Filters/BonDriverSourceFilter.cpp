@@ -146,7 +146,7 @@ bool BonDriverSourceFilter::StartStreaming()
 	}
 
 	// ストリームを再生状態にする
-	m_IsStreaming.store(true, std::memory_order_relaxed);
+	m_IsStreaming.store(true, std::memory_order_release);
 
 	ResetError();
 
@@ -160,8 +160,13 @@ bool BonDriverSourceFilter::StopStreaming()
 {
 	LIBISDB_TRACE(LIBISDB_STR("BonDriverSourceFilter::StopStreaming()\n"));
 
-	if (!m_IsStreaming.exchange(false, std::memory_order_relaxed)) {
+	if (!m_IsStreaming.exchange(false, std::memory_order_acq_rel)) {
 		return true;
+	}
+
+	// 実行中の OutputData() が完了するのを待つ
+	{
+		BlockLock OutputLock(m_OutputLock);
 	}
 
 	ResetError();
@@ -624,7 +629,7 @@ bool BonDriverSourceFilter::PurgeStream()
 
 float BonDriverSourceFilter::GetSignalLevel() const
 {
-	return m_SignalLevel;
+	return m_SignalLevel.load(std::memory_order_relaxed);
 }
 
 
@@ -636,7 +641,7 @@ unsigned long BonDriverSourceFilter::GetBitRate() const
 
 uint32_t BonDriverSourceFilter::GetStreamRemain() const
 {
-	return m_StreamRemain;
+	return m_StreamRemain.load(std::memory_order_relaxed);
 }
 
 
@@ -810,6 +815,7 @@ void BonDriverSourceFilter::StreamingMain()
 
 			if (m_BonDriver.GetTsStream(&pStreamData, &StreamSize, &StreamRemain)
 					&& (pStreamData != nullptr) && (StreamSize > 0)) {
+				BlockLock OutputLock(m_OutputLock);
 				if (m_IsStreaming.load(std::memory_order_acquire)) {
 					// 次のフィルタにデータを渡す
 					StreamBuffer.SetData(pStreamData, StreamSize);
@@ -821,8 +827,8 @@ void BonDriverSourceFilter::StreamingMain()
 			}
 
 			if (m_BitRateCalculator.Update(StreamSize))
-				m_SignalLevel = m_BonDriver.GetSignalLevel();
-			m_StreamRemain = StreamRemain;
+				m_SignalLevel.store(m_BonDriver.GetSignalLevel(), std::memory_order_relaxed);
+			m_StreamRemain.store(StreamRemain, std::memory_order_relaxed);
 
 			if (StreamRemain != 0)
 				Wait = std::chrono::milliseconds(0);
@@ -837,9 +843,9 @@ void BonDriverSourceFilter::StreamingMain()
 
 void BonDriverSourceFilter::ResetStatus()
 {
-	m_SignalLevel = 0.0f;
+	m_SignalLevel.store(0.0f, std::memory_order_relaxed);
 	m_BitRateCalculator.Reset();
-	m_StreamRemain = 0;
+	m_StreamRemain.store(0, std::memory_order_relaxed);
 }
 
 

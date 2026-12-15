@@ -144,7 +144,6 @@ bool StreamBufferFilter::SetBufferingEnabled(bool Enabled)
 
 	if (m_BufferingEnabled != Enabled) {
 		if (Enabled) {
-			m_DataStreamer.Initialize();
 			if (!m_DataStreamer.Start())
 				return false;
 		} else {

@@ -1597,6 +1597,11 @@ LRESULT CMainWindow::OnMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 		m_App.Core.SetSilent(true);
 		[[fallthrough]];
 	case WM_DESTROY:
+		{
+			MSG msg;
+			while (::PeekMessage(&msg, hwnd, WM_APP_SERVICEUPDATE, WM_APP_SERVICEUPDATE, PM_REMOVE))
+				delete reinterpret_cast<CServiceUpdateInfo*>(msg.lParam);
+		}
 		OnDestroy();
 		return 0;
 
@@ -3236,14 +3241,16 @@ bool CMainWindow::OnInitMenuPopup(HMENU hmenu)
 							Length += StringFormat(pszText + Length, MaxText - Length, TEXT("+{}"), LangMgr.Translate(szLang2));
 						}
 					} else if (Info.IsDualMono()) {
-						Length = StringVFormat(
-							pszText, MaxText,
+						StringCopy(
+							pszText,
 							GetAppClass().LanguageManager.Translate(
 								Info.DualMono == CAudioManager::DualMonoMode::Main ?
 									TEXT("Audio principal") :
 								Info.DualMono == CAudioManager::DualMonoMode::Sub ?
 									TEXT("Audio secundario") :
-									TEXT("Audio principal + secundario")));
+									TEXT("Audio principal + secundario")),
+							MaxText);
+						Length = ::lstrlen(pszText);
 					} else {
 						Length = StringVFormat(
 							pszText, MaxText,
