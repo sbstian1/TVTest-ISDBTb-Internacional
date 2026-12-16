@@ -96,6 +96,9 @@ bool PSISection::ParseHeader(bool IsExtended, bool IgnoreSectionNumber)
 		return false;
 	if (m_Header.SectionSyntaxIndicator != IsExtended)
 		return false;
+	// ABNT NBR 15603-2 7.2.8: TDT (0x70) has fixed section_length == 5 (5-byte MJD+BCD, no CRC)
+	if (m_Header.TableID == 0x70_u8 && m_Header.SectionLength != 5)
+		return false;
 
 	if (m_Header.SectionSyntaxIndicator) {
 		if ((m_pData[5] & 0xC0) != 0xC0)
@@ -322,8 +325,9 @@ bool PSISectionParser::StorePayload(const uint8_t *pData, uint8_t *pRemain)
 
 	m_PSISection.AddData(pData, StoreRemain);
 
-	// CRC チェック (TDT 0x70 は規格上 CRC-32 を持たない)
-	const bool HasCRC = m_IsExtended || (m_PSISection.GetTableID() != 0x70_u8);
+	// CRC チェック (TDT 0x70 および ST 0x72 は規格上 CRC-32 を持たない)
+	const uint8_t TableID = m_PSISection.GetTableID();
+	const bool HasCRC = m_IsExtended || ((TableID != 0x70_u8) && (TableID != 0x72_u8));
 	if (!HasCRC || CRC32MPEG2::Calc(m_PSISection.GetData(), m_PSISection.GetSize()) == 0) {
 		if (m_pPSISectionHandler != nullptr)
 			m_pPSISectionHandler->OnPSISection(this, &m_PSISection);

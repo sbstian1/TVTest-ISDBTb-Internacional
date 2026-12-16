@@ -249,6 +249,11 @@ int EventInfo::GetMainAudioIndex() const
 		if (AudioList[i].MainComponentFlag)
 			return static_cast<int>(i);
 	}
+	// ABNT NBR 15602-2 / ARIB: primary audio component_tag is 0x10
+	for (size_t i = 0; i < AudioList.size(); i++) {
+		if (AudioList[i].ComponentTag == 0x10)
+			return static_cast<int>(i);
+	}
 	return -1;
 }
 

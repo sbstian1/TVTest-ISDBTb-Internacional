@@ -102,24 +102,46 @@ int CAudioManager::GetDefaultAudio(AudioSelectInfo *pSelectInfo) const
 		}
 	};
 
+	auto IsAuxiliaryAudio = [](const AudioInfo &Info) -> bool {
+		switch (Info.ComponentType) {
+		case 0x40: // HE-AAC pure AD
+		case 0x41: // HE-AAC HoH
+		case 0x42: // HE-AAC mixed AD
+		case 0x45: // HE-AAC v2 pure AD
+		case 0x46: // HE-AAC v2 HoH
+		case 0x47: // HE-AAC v2 mixed AD
+		case 0x9F: // AAC-LC pure AD
+		case 0xA0: // AAC-LC HoH
+		case 0xA1: // AAC-LC mixed AD
+			return true;
+		default:
+			return false;
+		}
+	};
+
 	if (AudioOptions.GetEnableLanguagePriority()) {
 		const CAudioOptions::AudioLanguageList &PriorityList = AudioOptions.GetLanguagePriority();
 
 		if (!PriorityList.empty()) {
 			for (auto const &Priority : PriorityList) {
 				const DWORD PriorityLang = NormalizeISO639LanguageCode(Priority.Language);
-				for (auto itAudio = m_AudioList.begin(); itAudio != m_AudioList.end(); ++itAudio) {
-					if ((itAudio->Language == Priority.Language
-								|| NormalizeISO639LanguageCode(itAudio->Language) == PriorityLang)
-							&& itAudio->DualMono != DualMonoMode::Both) {
-						if (!Priority.fSub
-								|| itAudio != m_AudioList.begin()
-								|| itAudio->DualMono == CAudioManager::DualMonoMode::Sub) {
-							if (pSelectInfo != nullptr) {
-								pSelectInfo->ID = itAudio->ID;
-								pSelectInfo->DualMono = itAudio->DualMono;
+				// Pass 0: prefer normal (non-AD / non-HoH) audio track; Pass 1: allow auxiliary tracks
+				for (int Pass = 0; Pass < 2; ++Pass) {
+					for (auto itAudio = m_AudioList.begin(); itAudio != m_AudioList.end(); ++itAudio) {
+						if ((Pass == 0) == IsAuxiliaryAudio(*itAudio))
+							continue;
+						if ((itAudio->Language == Priority.Language
+									|| NormalizeISO639LanguageCode(itAudio->Language) == PriorityLang)
+								&& itAudio->DualMono != DualMonoMode::Both) {
+							if (!Priority.fSub
+									|| itAudio != m_AudioList.begin()
+									|| itAudio->DualMono == CAudioManager::DualMonoMode::Sub) {
+								if (pSelectInfo != nullptr) {
+									pSelectInfo->ID = itAudio->ID;
+									pSelectInfo->DualMono = itAudio->DualMono;
+								}
+								return static_cast<int>(std::distance(m_AudioList.begin(), itAudio));
 							}
-							return static_cast<int>(std::distance(m_AudioList.begin(), itAudio));
 						}
 					}
 				}
@@ -127,8 +149,17 @@ int CAudioManager::GetDefaultAudio(AudioSelectInfo *pSelectInfo) const
 		}
 	}
 
+	// ABNT NBR 15602-2: primary audio stream uses component_tag 0x10
+	int DefaultIndex = 0;
+	for (size_t i = 0; i < m_AudioList.size(); ++i) {
+		if (m_AudioList[i].ComponentTag == 0x10 && m_AudioList[i].DualMono != DualMonoMode::Sub && m_AudioList[i].DualMono != DualMonoMode::Both) {
+			DefaultIndex = static_cast<int>(i);
+			break;
+		}
+	}
+
 	if (pSelectInfo != nullptr) {
-		const AudioInfo &Info = m_AudioList.front();
+		const AudioInfo &Info = m_AudioList[DefaultIndex];
 
 		pSelectInfo->ID = Info.ID;
 		if (Info.IsDualMono()) {
@@ -141,7 +172,7 @@ int CAudioManager::GetDefaultAudio(AudioSelectInfo *pSelectInfo) const
 		}
 	}
 
-	return 0;
+	return DefaultIndex;
 }
 
 

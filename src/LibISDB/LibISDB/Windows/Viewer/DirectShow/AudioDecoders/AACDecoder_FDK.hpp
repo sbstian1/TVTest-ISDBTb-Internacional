@@ -57,6 +57,7 @@ namespace LibISDB::DirectShow
 
 		bool GetChannelMap(int Channels, int *pMap) const override;
 		bool GetDownmixInfo(ReturnArg<DownmixInfo> Info) const override;
+		void SetDownmixToStereo(bool Downmix) override;
 		bool IsSPDIFSupported() const override { return !UseStreamDecode() && AACDecoder::IsSPDIFSupported(); }
 
 	// AACDecoder_FDK
@@ -83,6 +84,7 @@ namespace LibISDB::DirectShow
 
 		HANDLE_AACDECODER m_hDecoder;
 		uint8_t m_LastChannelConfig;
+		bool m_DownmixToStereo = false;
 		DataBuffer m_PCMBuffer;
 		/** 3〜5ch の出力を 6ch に並べ替えたバッファ */
 		std::vector<int16_t> m_ExpandBuffer;

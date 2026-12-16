@@ -409,9 +409,36 @@ bool CChannelScan::AutoUpdateChannelList(CTuningSpaceList *pTuningSpaceList, std
 						if (Index >= 0) {
 							CChannelInfo ChannelInfo(*pChannelList->GetChannelInfo(Index));
 
-							ChannelInfo.SetChannelNo(ServiceInfo.ServiceID);
+							const bool fIsSat = GetAppClass().NetworkDefinition.IsSatelliteNetworkID(TsInfo.OriginalNetworkID);
+							if (fIsSat) {
+								ChannelInfo.SetChannelNo(ServiceInfo.ServiceID);
+							} else if (ChannelInfo.GetChannelNo() > 0) {
+								int Minor = (ServiceInfo.ServiceID != 0) ? ((ServiceInfo.ServiceID & 0x07) + 1) : 1;
+								if (ServiceInfo.ServiceType == LibISDB::SERVICE_TYPE_DATA
+										|| ServiceInfo.ServiceType == LibISDB::SERVICE_TYPE_DATA_BROADCAST) {
+									Minor = 31 + (ServiceInfo.ServiceID & 0x07);
+								}
+								while (true) {
+									bool fCollision = false;
+									for (int k = 0; k < pChannelList->NumChannels(); k++) {
+										const CChannelInfo *pExisting = pChannelList->GetChannelInfo(k);
+										if (pExisting->GetSpace() == ChannelInfo.GetSpace()
+												&& pExisting->GetChannelIndex() == ChannelInfo.GetChannelIndex()
+												&& pExisting->GetChannelNo() == ChannelInfo.GetChannelNo()
+												&& pExisting->GetSubChannelNo() == Minor) {
+											fCollision = true;
+											break;
+										}
+									}
+									if (!fCollision)
+										break;
+									Minor++;
+								}
+								ChannelInfo.SetSubChannelNo(Minor);
+							}
 							ChannelInfo.SetName(ServiceInfo.ServiceName.c_str());
 							ChannelInfo.SetServiceID(ServiceInfo.ServiceID);
+							ChannelInfo.SetServiceType(ServiceInfo.ServiceType);
 							ChannelInfo.Enable(true);
 
 							for (; Index < pChannelList->NumChannels(); Index++) {
@@ -581,12 +608,15 @@ void CChannelScan::InsertChannelInfo(int Index, const CChannelInfo *pChInfo, boo
 	if (fServiceType) {
 		switch (pChInfo->GetServiceType()) {
 		case LibISDB::SERVICE_TYPE_DIGITAL_TV:
+		case 0x11:
 		case 0x16:
 		case 0x19:
 		case 0x1F:                                  StringCopy(szText, TEXT("TV"));                 break;
-		case LibISDB::SERVICE_TYPE_DIGITAL_AUDIO:   StringCopy(szText, TEXT("Audio"));               break;
+		case LibISDB::SERVICE_TYPE_DIGITAL_AUDIO:
+		case 0x0A:                                  StringCopy(szText, TEXT("Audio"));               break;
 		case LibISDB::SERVICE_TYPE_PROMOTION_VIDEO: StringCopy(szText, TEXT("Video promo")); break;
-		case LibISDB::SERVICE_TYPE_DATA:            StringCopy(szText, TEXT("Datos/1Seg"));    break;
+		case LibISDB::SERVICE_TYPE_DATA:
+		case 0x0C:                                  StringCopy(szText, TEXT("Datos/1Seg"));    break;
 		case LibISDB::SERVICE_TYPE_4K_TV:           StringCopy(szText, TEXT("4K TV"));              break;
 		default:
 			StringFormat(szText, TEXT("Otro({:02x})"), pChInfo->GetServiceType());
@@ -1767,6 +1797,14 @@ void CChannelScan::Scan()
 			const WORD TransportStreamID = pAnalyzer->GetTransportStreamID();
 			const WORD NetworkID = pAnalyzer->GetNetworkID();
 
+			// ABNT NBR 15603-3 B.1.1: order services within a TS by ascending service_id (lowest = main service)
+			std::stable_sort(
+				ServiceList.begin(), ServiceList.end(),
+				[](const LibISDB::AnalyzerFilter::SDTServiceInfo &a,
+				   const LibISDB::AnalyzerFilter::SDTServiceInfo &b) {
+					return a.ServiceID < b.ServiceID;
+				});
+
 			// 見付かったチャンネルを追加する
 			if (fScanService) {
 				int ServiceCount = 0;
@@ -1803,6 +1841,8 @@ void CChannelScan::Scan()
 					}
 
 					int RemoteControlKeyID = pAnalyzer->GetRemoteControlKeyID();
+					if (RemoteControlKeyID < 1 || RemoteControlKeyID > 99)
+						RemoteControlKeyID = 0;
 					const bool fIsSatellite = App.NetworkDefinition.IsSatelliteNetworkID(NetworkID);
 
 					auto ExtractBonChannelNo = [](const String &BonChName) -> int {
@@ -2035,7 +2075,8 @@ void CChannelScan::Scan()
 							const int SrvIdx = pAnalyzer->GetServiceIndexByID(it->ServiceID);
 							const bool bIs1Seg =
 								(SrvIdx >= 0 && pAnalyzer->Is1SegService(SrvIdx))
-								|| (it->ServiceID != 0 && ((it->ServiceID & 0x0180) == 0x0180));
+								|| (it->ServiceType == LibISDB::SERVICE_TYPE_DATA)
+								|| (it->ServiceType == 0x0C);
 							if (bIs1Seg)
 								pChInfo->SetSubChannelNo(31 + (it->ServiceID & 0x07));
 							else
@@ -2110,11 +2151,12 @@ bool CChannelScan::IsScanServiceType(BYTE ServiceType, bool fData) const
 	return ServiceType == LibISDB::SERVICE_TYPE_DIGITAL_TV
 		|| ServiceType == LibISDB::SERVICE_TYPE_PROMOTION_VIDEO
 		|| ServiceType == LibISDB::SERVICE_TYPE_4K_TV
+		|| ServiceType == 0x11
 		|| ServiceType == 0x16
 		|| ServiceType == 0x19
 		|| ServiceType == 0x1F
-		|| (m_fDetectAudioService && ServiceType == LibISDB::SERVICE_TYPE_DIGITAL_AUDIO)
-		|| (fData && ServiceType == LibISDB::SERVICE_TYPE_DATA);
+		|| (m_fDetectAudioService && (ServiceType == LibISDB::SERVICE_TYPE_DIGITAL_AUDIO || ServiceType == 0x0A))
+		|| (fData && (ServiceType == LibISDB::SERVICE_TYPE_DATA || ServiceType == 0x0C));
 }
 
 

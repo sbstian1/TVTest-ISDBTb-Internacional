@@ -181,6 +181,13 @@ bool ARIBStringDecoder::DecodeInternal(
 	m_pDRCSMap = pDRCSMap;
 
 	m_IsUCS = !!(Flags & DecodeFlag::UCS);
+	// Skip optional UTF-8 BOM (EF BB BF) on SI/EPG strings and mark as UCS/UTF-8
+	if (!IsCaption && !ForceLatin && SrcLength >= 3
+			&& pSrcData[0] == 0xEF && pSrcData[1] == 0xBB && pSrcData[2] == 0xBF) {
+		m_IsUCS = true;
+		pSrcData += 3;
+		SrcLength -= 3;
+	}
 	if (!m_IsUCS && IsLatin && !IsCaption && !ForceLatin) {
 		// Strict UTF-8 heuristic for SI/EPG strings sent as UTF-8 by some LATAM encoders.
 		// Never enabled for 8-bit ABNT captions or when DecodeFlag::Latin is set,
@@ -341,7 +348,9 @@ bool ARIBStringDecoder::DecodeString(const uint8_t *pSrcData, size_t SrcLength, 
 					// 1バイトコード
 					DecodeChar(pSrcData[SrcPos], CurCodeSet, pDstString);
 				}
-			} else if (!m_IsUCS && (pSrcData[SrcPos] >= 0xA1) && (pSrcData[SrcPos] <= 0xFE)) {
+			} else if (!m_IsUCS && (pSrcData[SrcPos] >= 0xA1)
+					&& ((pSrcData[SrcPos] <= 0xFE)
+						|| (pSrcData[SrcPos] == 0xFF && m_CodeG[m_LockingGR] == CodeSet::LatinExtension))) {
 				// GR領域
 				const CodeSet CurCodeSet = m_CodeG[m_LockingGR];
 
@@ -351,6 +360,9 @@ bool ARIBStringDecoder::DecodeString(const uint8_t *pSrcData, size_t SrcLength, 
 						return false;
 					DecodeChar(Load16(&pSrcData[SrcPos]) & 0x7F7F, CurCodeSet, pDstString);
 					SrcPos++;
+				} else if (pSrcData[SrcPos] == 0xFF) {
+					// Raw ISO/IEC 8859-15 0xFF = 'ÿ' (U+00FF)
+					*pDstString += ARIB_STR("\u00ff");
 				} else {
 					// 1バイトコード
 					DecodeChar(pSrcData[SrcPos] & 0x7F, CurCodeSet, pDstString);
@@ -830,7 +842,7 @@ void ARIBStringDecoder::PutLatinExtensionChar(uint16_t Code, InternalString *pDs
 	static const ARIBStrTableType LatinExtensionTable[] =
 		ARIB_STR_TABLE_BEGIN
 		ARIB_STR_TABLE(" ", "\u00a1", "\u00a2", "\u00a3", "\u20ac", "\u00a5", "\u0160", "\u00a7", "\u0161", "\u00a9", "\u00aa", "\u00ab", "\u00ac", "\u00ff", "\u00ae", "\u00af")
-		ARIB_STR_TABLE("\u00b0", "\u00b1", "\u00b2", "\u00b3", "\u017d", "\u03bc", "\u00b6", "\u00b7", "\u017e", "\u00b9", "\u00ba", "\u00bb", "\u0152", "\u0153", "\u0178", "\u00bf")
+		ARIB_STR_TABLE("\u00b0", "\u00b1", "\u00b2", "\u00b3", "\u017d", "\u00b5", "\u00b6", "\u00b7", "\u017e", "\u00b9", "\u00ba", "\u00bb", "\u0152", "\u0153", "\u0178", "\u00bf")
 		ARIB_STR_TABLE("\u00c0", "\u00c1", "\u00c2", "\u00c3", "\u00c4", "\u00c5", "\u00c6", "\u00c7", "\u00c8", "\u00c9", "\u00ca", "\u00cb", "\u00cc", "\u00cd", "\u00ce", "\u00cf")
 		ARIB_STR_TABLE("\u00d0", "\u00d1", "\u00d2", "\u00d3", "\u00d4", "\u00d5", "\u00d6", "\u00d7", "\u00d8", "\u00d9", "\u00da", "\u00db", "\u00dc", "\u00dd", "\u00de", "\u00df")
 		ARIB_STR_TABLE("\u00e0", "\u00e1", "\u00e2", "\u00e3", "\u00e4", "\u00e5", "\u00e6", "\u00e7", "\u00e8", "\u00e9", "\u00ea", "\u00eb", "\u00ec", "\u00ed", "\u00ee", "\u00ef")

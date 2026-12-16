@@ -74,7 +74,8 @@ namespace TVTest
 		int m_VolumeStep = 5;
 		int m_AudioDelayStep = 50;
 		CChannelManager::UpDownOrder m_ChannelUpDownOrder = CChannelManager::UpDownOrder::Index;
-		bool m_fChannelUpDownSkipSubChannel = true;
+		// ISDB-Tb (Chile/Ecuador/Uruguay): default to sequential browsing through all logical channels
+		bool m_fChannelUpDownSkipSubChannel = false;
 		int m_WheelCommand;
 		int m_WheelShiftCommand;
 		int m_WheelCtrlCommand;

@@ -731,7 +731,9 @@ bool CClockStatusItem::UpdateContent()
 			else
 				fResult = pAnalyzer->GetTOTTime(&Time);
 		}
-		if (!fResult)
+		if (fResult)
+			EpgUtil::EpgTimeToDisplayTime(&Time);
+		else
 			Time.Reset();
 	} else {
 		Time.NowLocal();

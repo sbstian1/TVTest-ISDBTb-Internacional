@@ -647,13 +647,17 @@ bool CEventSearcher::Match(const LibISDB::EventInfo *pEventInfo)
 	}
 
 	if (m_Settings.fCA) {
+		// ISDB-Tb terrestrial TV is FTA (no B-CAS); only treat FreeCAMode as paid on satellite networks
+		const bool fIsPaid =
+			pEventInfo->FreeCAMode
+			&& GetAppClass().NetworkDefinition.IsSatelliteNetworkID(pEventInfo->NetworkID);
 		switch (m_Settings.CA) {
 		case CEventSearchSettings::CAType::Free:
-			if (pEventInfo->FreeCAMode)
+			if (fIsPaid)
 				return false;
 			break;
 		case CEventSearchSettings::CAType::Chargeable:
-			if (!pEventInfo->FreeCAMode)
+			if (!fIsPaid)
 				return false;
 			break;
 		}

@@ -2174,6 +2174,8 @@ void AnalyzerFilter::GetSDTServiceInfo(ServiceInfo *pServiceInfo, const SDTTable
 				ServiceType = SERVICE_TYPE_DIGITAL_TV;
 			else if (ServiceType == 0x0A)
 				ServiceType = SERVICE_TYPE_DIGITAL_AUDIO;
+			else if (ServiceType == 0x0C)
+				ServiceType = SERVICE_TYPE_DATA;
 			if (ServiceType != 0)
 				pServiceInfo->ServiceType = ServiceType;
 		}
@@ -2236,8 +2238,13 @@ void AnalyzerFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *
 			}
 
 			const ISO639LanguageDescriptor *pLangDesc = pDescBlock->GetDescriptor<ISO639LanguageDescriptor>();
-			if (pLangDesc != nullptr)
-				ES.LanguageCode = pLangDesc->GetLanguageCode(0);
+			if (pLangDesc != nullptr) {
+				ISO639LanguageDescriptor::LanguageInfo LangInfo;
+				if (pLangDesc->GetLanguageInfo(0, &LangInfo)) {
+					ES.LanguageCode = LangInfo.LanguageCode;
+					ES.AudioType = LangInfo.AudioType;
+				}
+			}
 
 			const AACDescriptor *pAACDesc = pDescBlock->GetDescriptor<AACDescriptor>();
 			if (pAACDesc != nullptr) {
@@ -2303,13 +2310,19 @@ void AnalyzerFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *
 		}
 	}
 
-	// component_tag 順にソート
+	// component_tag 順にソート (音声は ABNT NBR 15602-2 / ARIB の主音声 component_tag 0x10 を最優先)
 	const auto ComponentTagCmp =
 		[](const ESInfo &Info1, const ESInfo &Info2) -> bool {
 			return Info1.ComponentTag < Info2.ComponentTag;
 		};
+	const auto AudioComponentTagCmp =
+		[](const ESInfo &Info1, const ESInfo &Info2) -> bool {
+			if ((Info1.ComponentTag == 0x10) != (Info2.ComponentTag == 0x10))
+				return Info1.ComponentTag == 0x10;
+			return Info1.ComponentTag < Info2.ComponentTag;
+		};
 	InsertionSort(Info.VideoESList, ComponentTagCmp);
-	InsertionSort(Info.AudioESList, ComponentTagCmp);
+	InsertionSort(Info.AudioESList, AudioComponentTagCmp);
 	InsertionSort(Info.CaptionESList, ComponentTagCmp);
 	InsertionSort(Info.DataCarrouselESList, ComponentTagCmp);
 
@@ -2413,6 +2426,8 @@ void AnalyzerFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *
 						Info.ServiceType = SERVICE_TYPE_DIGITAL_TV;
 					else if (NetSrv.ServiceType == 0x0A)
 						Info.ServiceType = SERVICE_TYPE_DIGITAL_AUDIO;
+					else if (NetSrv.ServiceType == 0x0C)
+						Info.ServiceType = SERVICE_TYPE_DATA;
 					else
 						Info.ServiceType = NetSrv.ServiceType;
 					break;
@@ -2474,6 +2489,8 @@ void AnalyzerFilter::UpdateSDTServiceList(const SDTTable *pSDTTable, ReturnArg<S
 					ServiceType = SERVICE_TYPE_DIGITAL_TV;
 				else if (ServiceType == 0x0A)
 					ServiceType = SERVICE_TYPE_DIGITAL_AUDIO;
+				else if (ServiceType == 0x0C)
+					ServiceType = SERVICE_TYPE_DATA;
 				Service.ServiceType = ServiceType;
 			}
 
@@ -2611,6 +2628,8 @@ void AnalyzerFilter::UpdateNITCurrentTSInfo()
 								Info.ServiceType = SERVICE_TYPE_DIGITAL_TV;
 							else if (Info.ServiceType == 0x0A)
 								Info.ServiceType = SERVICE_TYPE_DIGITAL_AUDIO;
+							else if (Info.ServiceType == 0x0C)
+								Info.ServiceType = SERVICE_TYPE_DATA;
 							const int Index = GetServiceIndexByID(Info.ServiceID);
 							if (Index >= 0) {
 								ServiceInfo &Service = m_ServiceList[Index];
@@ -2650,7 +2669,8 @@ void AnalyzerFilter::UpdateNITCurrentTSInfo()
 					ARIBString Name;
 					if (pTSInfoDesc->GetTSName(&Name))
 						m_StringDecoder.Decode(Name, &m_NITInfo.TSName);
-					m_NITInfo.RemoteControlKeyID = pTSInfoDesc->GetRemoteControlKeyID();
+					const uint8_t KeyID = pTSInfoDesc->GetRemoteControlKeyID();
+					m_NITInfo.RemoteControlKeyID = (KeyID >= 1 && KeyID <= 99) ? KeyID : 0;
 				}
 
 				if (IsCurrentTS)
@@ -2736,6 +2756,8 @@ void AnalyzerFilter::OnNITSection(const PSITableBase *pTable, const PSISection *
 								Info.ServiceType = SERVICE_TYPE_DIGITAL_TV;
 							else if (Info.ServiceType == 0x0A)
 								Info.ServiceType = SERVICE_TYPE_DIGITAL_AUDIO;
+							else if (Info.ServiceType == 0x0C)
+								Info.ServiceType = SERVICE_TYPE_DATA;
 							StreamInfo.ServiceList.push_back(Info);
 
 							if (IsCurrentTS || (m_TransportStreamID == TRANSPORT_STREAM_ID_INVALID)) {
@@ -2779,7 +2801,8 @@ void AnalyzerFilter::OnNITSection(const PSITableBase *pTable, const PSISection *
 						ARIBString Name;
 						if (pTSInfoDesc->GetTSName(&Name))
 							m_StringDecoder.Decode(Name, &m_NITInfo.TSName);
-						m_NITInfo.RemoteControlKeyID = pTSInfoDesc->GetRemoteControlKeyID();
+						const uint8_t KeyID = pTSInfoDesc->GetRemoteControlKeyID();
+						m_NITInfo.RemoteControlKeyID = (KeyID >= 1 && KeyID <= 99) ? KeyID : 0;
 					}
 
 					if (IsCurrentTS)

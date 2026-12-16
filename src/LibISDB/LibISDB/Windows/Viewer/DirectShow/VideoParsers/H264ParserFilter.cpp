@@ -685,10 +685,15 @@ void H264ParserFilter::OnAccessUnit(const H264Parser *pParser, const H264AccessU
 	VideoInfo Info(OrigWidth, OrigHeight, DisplayWidth, DisplayHeight, AspectX, AspectY);
 
 	H264AccessUnit::TimingInfo TimingInfo;
-	if (pAccessUnit->GetTimingInfo(&TimingInfo)) {
-		// 実際のフレームレートではない
-		Info.FrameRate.Num = TimingInfo.TimeScale;
-		Info.FrameRate.Denom = TimingInfo.NumUnitsInTick;
+	if (pAccessUnit->GetTimingInfo(&TimingInfo) && TimingInfo.NumUnitsInTick > 0 && TimingInfo.TimeScale > 0) {
+		// ITU-T H.264 E.2.1: TimeScale / NumUnitsInTick is field/clock-tick rate (2 * frame rate)
+		if ((TimingInfo.TimeScale & 1U) == 0) {
+			Info.FrameRate.Num = TimingInfo.TimeScale / 2;
+			Info.FrameRate.Denom = TimingInfo.NumUnitsInTick;
+		} else {
+			Info.FrameRate.Num = TimingInfo.TimeScale;
+			Info.FrameRate.Denom = TimingInfo.NumUnitsInTick * 2;
+		}
 	}
 
 	if (Info != m_VideoInfo) {

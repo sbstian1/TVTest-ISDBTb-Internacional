@@ -414,7 +414,10 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 					hr = E_UNEXPECTED;
 					break;
 				}
+				m_Decoder->SetDownmixToStereo(m_DownMixSurround && !m_EnableCustomDownMixMatrix);
 				m_Decoder->Open();
+			} else {
+				m_Decoder->SetDownmixToStereo(m_DownMixSurround && !m_EnableCustomDownMixMatrix);
 			}
 
 			const size_t DataSize = (InDataPos < InSize) ? (InSize - InDataPos) : 0;
@@ -1057,7 +1060,7 @@ HRESULT AudioDecoderFilter::ProcessPCM(
 		if (m_GainControl && (Info.ChannelCount < 6 || Surround)) {
 			GainControl(
 				reinterpret_cast<int16_t *>(pOutBuff), OutSize / sizeof(int16_t),
-				Surround ? m_SurroundGain : m_Gain);
+				(Surround || Info.OriginalChannelCount >= 6) ? m_SurroundGain : m_Gain);
 		}
 	} else {
 		std::memset(pOutBuff, 0, OutSamples * OutChannels * sizeof(int16_t));

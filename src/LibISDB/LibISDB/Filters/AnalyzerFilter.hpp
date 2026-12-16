@@ -77,6 +77,7 @@ namespace LibISDB
 			uint8_t QualityLevel = 0xFF_u8;
 			uint16_t HierarchicalReferencePID = PID_INVALID;
 			uint32_t LanguageCode = LANGUAGE_CODE_INVALID;
+			uint8_t AudioType = 0;
 			uint8_t AACProfileAndLevel = 0xFF_u8;
 			uint8_t AACType = COMPONENT_TYPE_INVALID;
 		};

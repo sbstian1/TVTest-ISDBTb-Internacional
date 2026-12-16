@@ -121,6 +121,12 @@ namespace LibISDB
 	*/
 	constexpr uint8_t SERVICE_TYPE_DIGITAL_TV               = 0x01_u8; // デジタルTVサービス
 	constexpr uint8_t SERVICE_TYPE_DIGITAL_AUDIO            = 0x02_u8; // デジタル音声サービス
+	// ISDB-Tb (ABNT NBR 15603-2 Table 36)
+	constexpr uint8_t SERVICE_TYPE_ADVANCED_AUDIO           = 0x0A_u8; // 高度デジタル音声サービス
+	constexpr uint8_t SERVICE_TYPE_DATA_BROADCAST           = 0x0C_u8; // データ放送サービス
+	constexpr uint8_t SERVICE_TYPE_MPEG2_HD_TV              = 0x11_u8; // MPEG-2 HD TVサービス
+	constexpr uint8_t SERVICE_TYPE_ADVANCED_SD_TV           = 0x16_u8; // 高度SD TVサービス
+	constexpr uint8_t SERVICE_TYPE_ADVANCED_HD_TV           = 0x19_u8; // 高度HD TVサービス
 	// 0x03 - 0x7F 未定義
 	// 0x80 - 0xA0 事業者定義
 	constexpr uint8_t SERVICE_TYPE_TEMPORARY_VIDEO          = 0xA1_u8; // 臨時映像サービス

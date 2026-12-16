@@ -1375,9 +1375,19 @@ HRESULT EVRPresenter::CreateOptimalVideoType(IMFMediaType *pProposedType, IMFMed
 		return hr;
 	}
 
-	mtOptimal.SetYUVMatrix(MFVideoTransferMatrix_BT709);
-	mtOptimal.SetTransferFunction(MFVideoTransFunc_709);
-	mtOptimal.SetVideoPrimaries(MFVideoPrimaries_BT709);
+	// ABNT NBR 15602-1: SDTV (480i/p, 576i/p, 1-Seg) uses BT.601 colorimetry; HDTV (720p/1080i/p) uses BT.709
+	UINT32 SrcVideoWidth = 0, SrcVideoHeight = 0;
+	VideoType(pProposedType).GetFrameDimensions(&SrcVideoWidth, &SrcVideoHeight);
+	const bool IsSDTV = (SrcVideoHeight > 0 && SrcVideoHeight <= 576 && SrcVideoWidth > 0 && SrcVideoWidth <= 768);
+	if (IsSDTV) {
+		mtOptimal.SetYUVMatrix(MFVideoTransferMatrix_BT601);
+		mtOptimal.SetTransferFunction(MFVideoTransFunc_709);
+		mtOptimal.SetVideoPrimaries(SrcVideoHeight > 480 ? MFVideoPrimaries_BT470_2_SysBG : MFVideoPrimaries_SMPTE170M);
+	} else {
+		mtOptimal.SetYUVMatrix(MFVideoTransferMatrix_BT709);
+		mtOptimal.SetTransferFunction(MFVideoTransFunc_709);
+		mtOptimal.SetVideoPrimaries(MFVideoPrimaries_BT709);
+	}
 	//mtOptimal.SetVideoNominalRange(MFNominalRange_16_235);
 	mtOptimal.SetVideoNominalRange(MFNominalRange_0_255);
 	mtOptimal.SetVideoLighting(MFVideoLighting_dim);

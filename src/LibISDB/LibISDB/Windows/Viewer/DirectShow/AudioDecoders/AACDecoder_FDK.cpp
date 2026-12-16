@@ -218,14 +218,27 @@ bool AACDecoder_FDK::GetDownmixInfo(ReturnArg<DownmixInfo> Info) const
 	if (!Info)
 		return false;
 
+	// ABNT NBR 15602-2 / ARIB STD-B21 scaled stereo downmix:
+	// L' = 0.707 * (L + 0.707 * C + 0.707 * Ls) = 0.707*L + 0.5*C + 0.5*Ls
 	constexpr double PSQR = 1.0 / 1.4142135623730950488016887242097;
 
-	Info->Center = PSQR;
-	Info->Front  = 1.0;
-	Info->Rear   = PSQR;
+	Info->Center = 0.5;
+	Info->Front  = PSQR;
+	Info->Rear   = 0.5;
 	Info->LFE    = 0.0;
 
 	return true;
+}
+
+
+void AACDecoder_FDK::SetDownmixToStereo(bool Downmix)
+{
+	if (m_DownmixToStereo == Downmix)
+		return;
+	m_DownmixToStereo = Downmix;
+	if (m_hDecoder != nullptr) {
+		::aacDecoder_SetParam(m_hDecoder, AAC_PCM_MAX_OUTPUT_CHANNELS, m_DownmixToStereo ? 2 : 6);
+	}
 }
 
 
@@ -241,10 +254,15 @@ bool AACDecoder_FDK::OpenDecoder()
 
 	// デコーダのパラメータを設定
 	::aacDecoder_SetParam(m_hDecoder, AAC_PCM_OUTPUT_CHANNEL_MAPPING, 1);
-	::aacDecoder_SetParam(m_hDecoder, AAC_PCM_MAX_OUTPUT_CHANNELS, 6);
-	::aacDecoder_SetParam(m_hDecoder, AAC_PCM_LIMITER_ENABLE, 0);
-	// ABNT NBR 15602-2 (ISDB-Tb) / ARIB STD-B21 downmix profile
+	::aacDecoder_SetParam(m_hDecoder, AAC_PCM_MAX_OUTPUT_CHANNELS, m_DownmixToStereo ? 2 : 6);
+	// Enable transparent PCM limiter to prevent clipping on DRC/loudness boost and downmix
+	::aacDecoder_SetParam(m_hDecoder, AAC_PCM_LIMITER_ENABLE, 1);
+	// ABNT NBR 15602-2 (ISDB-Tb) / ARIB STD-B21 downmix profile (PCE matrix_mixdown_idx & AMD 4 DSE)
 	::aacDecoder_SetParam(m_hDecoder, AAC_METADATA_PROFILE, AAC_MD_PROFILE_ARIB_JAPAN);
+	// Enable MPEG-4 DRC with clipping-guard parameter handling (ABNT NBR 15602-2)
+	::aacDecoder_SetParam(m_hDecoder, AAC_DRC_ATTENUATION_FACTOR, 127);
+	::aacDecoder_SetParam(m_hDecoder, AAC_DRC_BOOST_FACTOR, 127);
+	::aacDecoder_SetParam(m_hDecoder, AAC_DRC_DEFAULT_PRESENTATION_MODE, AAC_DRC_PARAMETER_HANDLING_ENABLED);
 	// Energy interpolation concealment for minor bitstream errors
 	::aacDecoder_SetParam(m_hDecoder, AAC_CONCEAL_METHOD, 2);
 
@@ -479,7 +497,7 @@ bool AACDecoder_FDK::DecodeStream(const uint8_t *pData, size_t *pDataSize, Retur
 			m_hDecoder,
 			reinterpret_cast<INT_PCM *>(m_PCMBuffer.GetBuffer()),
 			static_cast<INT>(m_PCMBuffer.GetBufferSize() / sizeof(int16_t)),
-			0);
+			m_DecodeError ? AACDEC_INTR : 0);
 
 		if (Err == AAC_DEC_NOT_ENOUGH_BITS) {
 			// Guard against jammed full internal buffer with unparseable data
@@ -500,18 +518,27 @@ bool AACDecoder_FDK::DecodeStream(const uint8_t *pData, size_t *pDataSize, Retur
 			return true;
 		}
 
+		const bool IsConcealed = (IS_DECODE_ERROR(Err) != 0);
 		if (Err == AAC_DEC_OK
+				|| (IsConcealed && m_HasDecodedFrame)
 				|| Err == AAC_DEC_ANC_DATA_ERROR
 				|| Err == AAC_DEC_TOO_SMALL_ANC_BUFFER
 				|| Err == AAC_DEC_TOO_MANY_ANC_ELEMENTS) {
 			const ::CStreamInfo *pStreamInfo = ::aacDecoder_GetStreamInfo(m_hDecoder);
 			if (pStreamInfo == nullptr || pStreamInfo->sampleRate <= 0 || pStreamInfo->frameSize <= 0 || pStreamInfo->numChannels <= 0) {
+				if (IsConcealed) {
+					++m_SyncErrorCount;
+					m_DecodeError = true;
+				}
 				continue;
 			}
 
 			const uint8_t *pOutPCM = m_PCMBuffer.GetBuffer();
-			const int OrigChannels = pStreamInfo->numChannels;
-			int OutChannels = OrigChannels;
+			const int OrigChannels =
+				(pStreamInfo->aacNumChannels > pStreamInfo->numChannels)
+					? pStreamInfo->aacNumChannels
+					: pStreamInfo->numChannels;
+			int OutChannels = pStreamInfo->numChannels;
 
 			// Expand 3-5ch surround layouts to canonical 6ch so AudioDecoderFilter can apply
 			// its surround/downmix matrix cleanly without locking FDK-AAC to 2ch.
@@ -597,15 +624,20 @@ bool AACDecoder_FDK::DecodeStream(const uint8_t *pData, size_t *pDataSize, Retur
 			m_AudioInfo.Frequency = pStreamInfo->sampleRate;
 			m_AudioInfo.ChannelCount = static_cast<uint8_t>(OutChannels);
 			m_AudioInfo.OriginalChannelCount = static_cast<uint8_t>(OrigChannels);
-			m_AudioInfo.DualMono = (OrigChannels == 2) && (pStreamInfo->channelConfig == 0);
+			m_AudioInfo.DualMono =
+				(OrigChannels == 2)
+				&& (pStreamInfo->aacNumChannels == 2)
+				&& (pStreamInfo->channelConfig == 0)
+				&& ((pStreamInfo->flags & AC_PS_PRESENT) == 0);
 
 			Info->pData = pOutPCM;
 			Info->SampleCount = pStreamInfo->frameSize;
 			Info->Info = m_AudioInfo;
-			Info->Discontinuity = m_DecodeError;
-			m_DecodeError = false;
+			Info->Discontinuity = m_DecodeError || IsConcealed;
+			m_DecodeError = IsConcealed;
 			m_HasDecodedFrame = true;
-			m_SyncErrorCount = 0;
+			if (!IsConcealed)
+				m_SyncErrorCount = 0;
 
 			return true;
 		}

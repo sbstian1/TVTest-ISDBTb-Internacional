@@ -283,7 +283,7 @@ void CaptionFilter::OnPATSection(const PSITableBase *pTable, const PSISection *p
 		for (size_t j = 0; j < m_ServiceList[i].CaptionESList.size(); j++) {
 			const uint16_t CapPID = m_ServiceList[i].CaptionESList[j].PID;
 			if (CapPID != PID_PAT
-					&& m_PIDMapManager.GetMapTarget<CaptionParser>(CapPID) != nullptr)
+					&& m_PIDMapManager.GetMapTarget<CaptionStream>(CapPID) != nullptr)
 				m_PIDMapManager.UnmapTarget(CapPID);
 		}
 	}

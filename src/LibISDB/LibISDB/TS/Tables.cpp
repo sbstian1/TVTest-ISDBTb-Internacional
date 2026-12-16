@@ -1330,9 +1330,9 @@ bool TOTTable::OnTableUpdate(const PSISection *pCurSection, const PSISection *pO
 	const uint8_t TableID = pCurSection->GetTableID();
 
 	if (TableID == TDT_TABLE_ID) {
-		// TDT (table_id 0x70): 5-byte MJD+BCD time, no descriptors, no CRC-32
+		// TDT (table_id 0x70): exact 5-byte MJD+BCD time (section_length == 0x005), no descriptors, no CRC-32
 		// Keep previously received TOT descriptors (e.g. LocalTimeOffsetDescriptor) intact.
-		if (DataSize < 5)
+		if (DataSize != 5)
 			return false;
 		DateTime NewTime;
 		if (!MJDBCDTimeToDateTime(pData, &NewTime))

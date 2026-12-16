@@ -165,17 +165,41 @@ uint32_t BCDTimeToSecond(const uint8_t *pBCD) noexcept
 	if ((pBCD[0] == 0xFF) && (pBCD[1] == 0xFF) && (pBCD[2] == 0xFF))
 		return 0;
 
-	return (static_cast<uint32_t>(GetBCD(pBCD[0])) * 3600) +
-	       (static_cast<uint32_t>(GetBCD(pBCD[1])) * 60) +
-	       (static_cast<uint32_t>(GetBCD(pBCD[2])));
+	// Validate BCD nibbles (0..9) and minute/second bounds (< 60)
+	if (((pBCD[0] >> 4) > 9) || ((pBCD[0] & 0x0F) > 9)
+			|| ((pBCD[1] >> 4) > 9) || ((pBCD[1] & 0x0F) > 9)
+			|| ((pBCD[2] >> 4) > 9) || ((pBCD[2] & 0x0F) > 9))
+		return 0;
+
+	const uint32_t Hour   = GetBCD(pBCD[0]);
+	const uint32_t Minute = GetBCD(pBCD[1]);
+	const uint32_t Second = GetBCD(pBCD[2]);
+	if (Minute >= 60 || Second >= 60)
+		return 0;
+
+	return (Hour * 3600) + (Minute * 60) + Second;
 }
 
 
 // BCD の時/分を分単位に変換する
 uint16_t BCDTimeHMToMinute(uint16_t BCD) noexcept
 {
-	return ((((BCD >> 12)         * 10) + ((BCD >> 8) & 0x0F)) * 60) +
-	       ((((BCD >>  4) & 0x0F) * 10) + ( BCD       & 0x0F));
+	if (BCD == 0xFFFF)
+		return 0;
+
+	const uint16_t H10 = (BCD >> 12) & 0x0F;
+	const uint16_t H1  = (BCD >>  8) & 0x0F;
+	const uint16_t M10 = (BCD >>  4) & 0x0F;
+	const uint16_t M1  =  BCD        & 0x0F;
+	if (H10 > 9 || H1 > 9 || M10 > 9 || M1 > 9)
+		return 0;
+
+	const uint16_t Hour   = H10 * 10 + H1;
+	const uint16_t Minute = M10 * 10 + M1;
+	if (Minute >= 60)
+		return 0;
+
+	return static_cast<uint16_t>(Hour * 60 + Minute);
 }
 
 
