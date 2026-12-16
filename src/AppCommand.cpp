@@ -920,6 +920,85 @@ bool CAppCommand::CaptureCopySave(CCommandManager::InvokeParameters &Params)
 		rc.bottom = rc.bottom * 1080 / 1088;
 	}
 
+	// FrankyRenderer's IBasicVideo::GetCurrentImage() returns an OrigWidth x OrigHeight DIB
+	// already letterboxed/pillarboxed to the display aspect ratio for anamorphic streams
+	// (e.g. 640x480 16:9 -> 640x360 active with 60 px black bars top/bottom). Crop those
+	// internal bars when verified black so TVTest does not apply 16:9 scaling a second time.
+	if (VideoRenderer == LibISDB::DirectShow::VideoRenderer::RendererType::FrankyRenderer
+			&& OrigWidth > 0 && OrigHeight > 0
+			&& (pbmih->biBitCount == 24 || pbmih->biBitCount == 32)
+			&& (pbmih->biCompression == BI_RGB || pbmih->biCompression == BI_BITFIELDS)) {
+		int AspectX = 0, AspectY = 0;
+		if (pViewer->GetEffectiveAspectRatio(&AspectX, &AspectY) && AspectX > 0 && AspectY > 0) {
+			const std::int64_t AspectDiff =
+				static_cast<std::int64_t>(OrigWidth) * AspectY -
+				static_cast<std::int64_t>(OrigHeight) * AspectX;
+			const int BytesPerPixel = pbmih->biBitCount / 8;
+			const std::size_t Stride = (static_cast<std::size_t>(OrigWidth) * BytesPerPixel + 3) & ~static_cast<std::size_t>(3);
+			const std::uint8_t *pBits = pDib + CalcDIBInfoSize(pbmih);
+			auto IsPixelBlack = [&](int x, int y) -> bool {
+				const std::uint8_t *p = pBits + static_cast<std::size_t>(y) * Stride + static_cast<std::size_t>(x) * BytesPerPixel;
+				return p[0] <= 2 && p[1] <= 2 && p[2] <= 2;
+			};
+
+			if (AspectDiff < 0) {
+				const int ExpectedActiveH = static_cast<int>(
+					(static_cast<std::int64_t>(OrigWidth) * AspectY + AspectX / 2) / AspectX);
+				const int BarH = (OrigHeight - ExpectedActiveH) / 2;
+				if (BarH >= 4 && ExpectedActiveH > 0) {
+					const int ProbeRows[6] = {
+						0, BarH / 2, BarH - 2,
+						OrigHeight - 1, OrigHeight - 1 - BarH / 2, OrigHeight - BarH + 1
+					};
+					bool fBarsBlack = true;
+					for (int r : ProbeRows) {
+						for (int s = 0; s < 16; ++s) {
+							const int x = (OrigWidth - 1) * s / 15;
+							if (!IsPixelBlack(x, r)) {
+								fBarsBlack = false;
+								break;
+							}
+						}
+						if (!fBarsBlack)
+							break;
+					}
+					if (fBarsBlack) {
+						const int ActiveH = OrigHeight - BarH * 2;
+						rc.top = BarH + rc.top * ActiveH / OrigHeight;
+						rc.bottom = BarH + rc.bottom * ActiveH / OrigHeight;
+					}
+				}
+			} else if (AspectDiff > 0) {
+				const int ExpectedActiveW = static_cast<int>(
+					(static_cast<std::int64_t>(OrigHeight) * AspectX + AspectY / 2) / AspectY);
+				const int BarW = (OrigWidth - ExpectedActiveW) / 2;
+				if (BarW >= 4 && ExpectedActiveW > 0) {
+					const int ProbeCols[6] = {
+						0, BarW / 2, BarW - 2,
+						OrigWidth - 1, OrigWidth - 1 - BarW / 2, OrigWidth - BarW + 1
+					};
+					bool fBarsBlack = true;
+					for (int c : ProbeCols) {
+						for (int s = 0; s < 16; ++s) {
+							const int y = (OrigHeight - 1) * s / 15;
+							if (!IsPixelBlack(c, y)) {
+								fBarsBlack = false;
+								break;
+							}
+						}
+						if (!fBarsBlack)
+							break;
+					}
+					if (fBarsBlack) {
+						const int ActiveW = OrigWidth - BarW * 2;
+						rc.left = BarW + rc.left * ActiveW / OrigWidth;
+						rc.right = BarW + rc.right * ActiveW / OrigWidth;
+					}
+				}
+			}
+		}
+	}
+
 	int Width = 0, Height = 0;
 
 	switch (m_App.CaptureOptions.GetCaptureSizeType()) {
