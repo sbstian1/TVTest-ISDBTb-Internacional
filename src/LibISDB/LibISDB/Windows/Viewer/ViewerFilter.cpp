@@ -692,8 +692,12 @@ bool ViewerFilter::OpenViewer(const OpenSettings &Settings)
 
 		if (m_pVideoParser) {
 			m_pVideoParser->AddEventListener(this);
-			// madVR は映像サイズの変化時に MediaType を設定しないと新しいサイズが適用されない
-			m_pVideoParser->SetAttachMediaType(Settings.VideoRenderer == DirectShow::VideoRenderer::RendererType::madVR);
+			// madVR / MPC Video Renderer / FrankyRenderer: attach updated MediaType on resolution
+			// changes so decoders (e.g. LAV Video) reset inherited HD/SD colorimetry cleanly
+			m_pVideoParser->SetAttachMediaType(
+				Settings.VideoRenderer == DirectShow::VideoRenderer::RendererType::madVR
+				|| Settings.VideoRenderer == DirectShow::VideoRenderer::RendererType::MPCVideoRenderer
+				|| Settings.VideoRenderer == DirectShow::VideoRenderer::RendererType::FrankyRenderer);
 			if (m_pVideoStreamCallback)
 				m_pVideoParser->SetStreamCallback(m_pVideoStreamCallback);
 			ApplyAdjustVideoSampleOptions();

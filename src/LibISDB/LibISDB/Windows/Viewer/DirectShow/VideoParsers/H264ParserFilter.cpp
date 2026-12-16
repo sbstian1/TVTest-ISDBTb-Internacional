@@ -625,6 +625,9 @@ HRESULT H264ParserFilter::AttachMediaType(IMediaSample *pSample, int Width, int 
 		pBmiHeader->biWidth = Width;
 		pBmiHeader->biHeight = Height;
 		hr = pSample->SetMediaType(&MediaType);
+		if (SUCCEEDED(hr)) {
+			m_pOutput->SetMediaType(&MediaType);
+		}
 	} else {
 		hr = S_FALSE;
 	}
