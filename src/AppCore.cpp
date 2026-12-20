@@ -194,16 +194,16 @@ bool CAppCore::RestoreChannel()
 				m_App.RestoreChannelInfo.Channel,
 				m_App.RestoreChannelInfo.ServiceID);
 			if (Index < 0) {
-				if (m_App.RestoreChannelInfo.TransportStreamID > 0 && m_App.RestoreChannelInfo.ServiceID > 0) {
+				if (m_App.RestoreChannelInfo.ServiceID > 0) {
+					Index = pList->FindByIndex(
+						m_App.RestoreChannelInfo.Space,
+						m_App.RestoreChannelInfo.Channel);
+				}
+				if (Index < 0 && m_App.RestoreChannelInfo.TransportStreamID > 0 && m_App.RestoreChannelInfo.ServiceID > 0) {
 					Index = pList->FindByIDs(
 						0,
 						static_cast<WORD>(m_App.RestoreChannelInfo.TransportStreamID),
 						static_cast<WORD>(m_App.RestoreChannelInfo.ServiceID));
-				}
-				if (Index < 0 && m_App.RestoreChannelInfo.ServiceID > 0) {
-					Index = pList->FindByIndex(
-						m_App.RestoreChannelInfo.Space,
-						m_App.RestoreChannelInfo.Channel);
 				}
 			}
 			if (Index >= 0)
@@ -285,32 +285,55 @@ bool CAppCore::UpdateChannelList(LPCTSTR pszBonDriverName, const CTuningSpaceLis
 				const CChannelList *pChannelList = m_pTuningSpaceList->GetChannelList(ChannelInfo.GetSpace());
 
 				if (pChannelList != nullptr) {
-					if (pChannelList->FindByIDs(
+					const bool fFoundExact =
+						(ChannelInfo.GetChannelIndex() >= 0
+							&& pChannelList->FindByIndex(
+								ChannelInfo.GetSpace(),
+								ChannelInfo.GetChannelIndex(),
+								ChannelInfo.GetServiceID(),
+								false) >= 0)
+						|| (ChannelInfo.GetChannelIndex() < 0
+							&& pChannelList->FindByIDs(
 								ChannelInfo.GetNetworkID(),
 								ChannelInfo.GetTransportStreamID(),
 								ChannelInfo.GetServiceID(),
-								false) < 0) {
+								false) >= 0);
+					if (!fFoundExact) {
 						const int ChannelCount = pChannelList->NumChannels();
 						const CNetworkDefinition &NetworkDefinition = GetAppClass().NetworkDefinition;
 						const CNetworkDefinition::NetworkType ChannelNetworkType =
 							NetworkDefinition.GetNetworkType(ChannelInfo.GetNetworkID());
+						const CChannelInfo *pMatched = nullptr;
 
+						// Prefer exact name match on the same network type before falling back to ServiceID,
+						// since distinct LATAM terrestrial muxes often reuse SID=1 or NID=1/TSID=1.
 						for (int i = 0; i < ChannelCount; i++) {
 							const CChannelInfo *pChInfo = pChannelList->GetChannelInfo(i);
-
 							if (NetworkDefinition.GetNetworkType(pChInfo->GetNetworkID()) == ChannelNetworkType
-									&& (pChInfo->GetServiceID() == ChannelInfo.GetServiceID()
-										|| ::lstrcmp(pChInfo->GetName(), ChannelInfo.GetName()) == 0)) {
-								TRACE(
-									TEXT("お気に入りチャンネル更新 : {} -> {} / NID {} -> {} / TSID {:04x} -> {:04x} / SID {} -> {}\n"),
-									ChannelInfo.GetName(), pChInfo->GetName(),
-									ChannelInfo.GetNetworkID(), pChInfo->GetNetworkID(),
-									ChannelInfo.GetTransportStreamID(), pChInfo->GetTransportStreamID(),
-									ChannelInfo.GetServiceID(), pChInfo->GetServiceID());
-								Channel.SetChannelInfo(*pChInfo);
-								m_fUpdated = true;
+									&& ::lstrcmp(pChInfo->GetName(), ChannelInfo.GetName()) == 0) {
+								pMatched = pChInfo;
 								break;
 							}
+						}
+						if (pMatched == nullptr && ChannelNetworkType != CNetworkDefinition::NetworkType::Terrestrial) {
+							for (int i = 0; i < ChannelCount; i++) {
+								const CChannelInfo *pChInfo = pChannelList->GetChannelInfo(i);
+								if (NetworkDefinition.GetNetworkType(pChInfo->GetNetworkID()) == ChannelNetworkType
+										&& pChInfo->GetServiceID() == ChannelInfo.GetServiceID()) {
+									pMatched = pChInfo;
+									break;
+								}
+							}
+						}
+						if (pMatched != nullptr) {
+							TRACE(
+								TEXT("お気に入りチャンネル更新 : {} -> {} / NID {} -> {} / TSID {:04x} -> {:04x} / SID {} -> {}\n"),
+								ChannelInfo.GetName(), pMatched->GetName(),
+								ChannelInfo.GetNetworkID(), pMatched->GetNetworkID(),
+								ChannelInfo.GetTransportStreamID(), pMatched->GetTransportStreamID(),
+								ChannelInfo.GetServiceID(), pMatched->GetServiceID());
+							Channel.SetChannelInfo(*pMatched);
+							m_fUpdated = true;
 						}
 					}
 				}
@@ -482,22 +505,52 @@ bool CAppCore::SelectChannel(LPCTSTR pszTunerName, const CChannelInfo &ChannelIn
 			&& m_App.CoreEngine.IsTunerOpen()) {
 		int Space = m_App.ChannelManager.GetCurrentSpace();
 		if (Space != CChannelManager::SPACE_INVALID) {
-			int Index = m_App.ChannelManager.FindChannelByIDs(
-				Space,
-				ChannelInfo.GetNetworkID(),
-				ChannelInfo.GetTransportStreamID(),
-				ChannelInfo.GetServiceID(),
-				fEnabledOnly);
-			if (Index < 0 && Space != CChannelManager::SPACE_ALL) {
-				for (Space = 0; Space < m_App.ChannelManager.NumSpaces(); Space++) {
-					Index = m_App.ChannelManager.FindChannelByIDs(
-						Space,
-						ChannelInfo.GetNetworkID(),
-						ChannelInfo.GetTransportStreamID(),
+			int Index = -1;
+			const bool fSameTuner =
+				IsStringEmpty(pszTunerName)
+				|| IsEqualFileName(::PathFindFileName(pszTunerName), ::PathFindFileName(m_App.CoreEngine.GetDriverFileName()));
+			// Prefer exact physical (Space, ChannelIndex, ServiceID) match on the current tuner
+			// so colliding LATAM NID/TSID/SID muxes never hijack Favorites / HomeDisplay / ProgramListPanel.
+			if (fSameTuner && ChannelInfo.GetChannelIndex() >= 0) {
+				const CChannelList *pCurList = m_App.ChannelManager.GetChannelList(Space);
+				if (pCurList != nullptr) {
+					Index = pCurList->FindByIndex(
+						ChannelInfo.GetSpace(),
+						ChannelInfo.GetChannelIndex(),
 						ChannelInfo.GetServiceID(),
 						fEnabledOnly);
-					if (Index >= 0)
-						break;
+				}
+				if (Index < 0 && ChannelInfo.GetSpace() >= 0 && ChannelInfo.GetSpace() != Space) {
+					const CChannelList *pTargetList = m_App.ChannelManager.GetChannelList(ChannelInfo.GetSpace());
+					if (pTargetList != nullptr) {
+						Index = pTargetList->FindByIndex(
+							ChannelInfo.GetSpace(),
+							ChannelInfo.GetChannelIndex(),
+							ChannelInfo.GetServiceID(),
+							fEnabledOnly);
+						if (Index >= 0)
+							Space = ChannelInfo.GetSpace();
+					}
+				}
+			}
+			if (Index < 0) {
+				Index = m_App.ChannelManager.FindChannelByIDs(
+					Space,
+					ChannelInfo.GetNetworkID(),
+					ChannelInfo.GetTransportStreamID(),
+					ChannelInfo.GetServiceID(),
+					fEnabledOnly);
+				if (Index < 0 && Space != CChannelManager::SPACE_ALL) {
+					for (Space = 0; Space < m_App.ChannelManager.NumSpaces(); Space++) {
+						Index = m_App.ChannelManager.FindChannelByIDs(
+							Space,
+							ChannelInfo.GetNetworkID(),
+							ChannelInfo.GetTransportStreamID(),
+							ChannelInfo.GetServiceID(),
+							fEnabledOnly);
+						if (Index >= 0)
+							break;
+					}
 				}
 			}
 			if (Index >= 0) {

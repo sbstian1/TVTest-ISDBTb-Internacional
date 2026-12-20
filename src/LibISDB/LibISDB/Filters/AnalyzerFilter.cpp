@@ -79,7 +79,8 @@ void AnalyzerFilter::Reset()
 	// H-EITテーブルPIDマップ追加
 	m_PIDMapManager.MapTarget(PID_HEIT, PSITableBase::CreateWithHandler<EITPfActualTable>(&AnalyzerFilter::OnEITSection, this));
 #ifdef LIBISDB_ANALYZER_FILTER_L_EIT_SUPPORT
-	// L-EITテーブルPIDマップ追加
+	// M-EIT / L-EITテーブルPIDマップ追加
+	m_PIDMapManager.MapTarget(PID_MEIT, PSITableBase::CreateWithHandler<EITPfActualTable>(&AnalyzerFilter::OnEITSection, this));
 	m_PIDMapManager.MapTarget(PID_LEIT, PSITableBase::CreateWithHandler<EITPfActualTable>(&AnalyzerFilter::OnEITSection, this));
 #endif
 #endif
@@ -1471,7 +1472,7 @@ bool AnalyzerFilter::GetEventInfo(int ServiceIndex, ReturnArg<EventInfo> Info, b
 			const ParentalRatingDescriptor *pParentalDesc = pEventDescBlock->GetDescriptor<ParentalRatingDescriptor>();
 			if (pParentalDesc != nullptr && pParentalDesc->GetRatingCount() > 0) {
 				ParentalRatingDescriptor::RatingInfo Rating;
-				if (pParentalDesc->GetRatingInfo(0, &Rating)) {
+				if (pParentalDesc->GetPreferredRatingInfo(&Rating)) {
 					Info->ParentalRating = Rating.Rating;
 					Info->ParentalRatingCountryCode = Rating.CountryCode;
 				}
@@ -1620,6 +1621,13 @@ const EITTable *AnalyzerFilter::GetEITPfTableByServiceID(uint16_t ServiceID, boo
 	}
 
 #ifdef LIBISDB_ANALYZER_FILTER_L_EIT_SUPPORT
+	pEITPfTable = m_PIDMapManager.GetMapTarget<EITPfActualTable>(PID_MEIT);
+	if (pEITPfTable != nullptr) {
+		const EITTable *pEITTable = pEITPfTable->GetPfActualTable(ServiceID, Next);
+		if ((pEITTable != nullptr) && (pEITTable->GetEventCount() > 0))
+			return pEITTable;
+	}
+
 	pEITPfTable = m_PIDMapManager.GetMapTarget<EITPfActualTable>(PID_LEIT);
 	if (pEITPfTable != nullptr) {
 		const EITTable *pEITTable = pEITPfTable->GetPfActualTable(ServiceID, Next);
@@ -1654,14 +1662,19 @@ const DescriptorBlock *AnalyzerFilter::GetHEITItemDesc(int ServiceIndex, bool Ne
 const DescriptorBlock *AnalyzerFilter::GetLEITItemDesc(int ServiceIndex, bool Next) const
 {
 	if (static_cast<unsigned int>(ServiceIndex) < m_ServiceList.size()) {
-		const EITPfActualTable *pEITPfTable =
-			m_PIDMapManager.GetMapTarget<EITPfActualTable>(PID_LEIT);
+		const uint16_t ServiceID = m_ServiceList[ServiceIndex].ServiceID;
+		for (const uint16_t PID : { PID_MEIT, PID_LEIT }) {
+			const EITPfActualTable *pEITPfTable =
+				m_PIDMapManager.GetMapTarget<EITPfActualTable>(PID);
 
-		if (pEITPfTable != nullptr) {
-			const EITTable *pEITTable =
-				pEITPfTable->GetPfActualTable(m_ServiceList[ServiceIndex].ServiceID, Next);
-			if (pEITTable != nullptr)
-				return pEITTable->GetItemDescriptorBlock();
+			if (pEITPfTable != nullptr) {
+				const EITTable *pEITTable = pEITPfTable->GetPfActualTable(ServiceID, Next);
+				if (pEITTable != nullptr) {
+					const DescriptorBlock *pDesc = pEITTable->GetItemDescriptorBlock();
+					if (pDesc != nullptr)
+						return pDesc;
+				}
+			}
 		}
 	}
 
@@ -2110,10 +2123,9 @@ void AnalyzerFilter::OnPATSection(const PSITableBase *pTable, const PSISection *
 		Info.ParentalRatingCountryCode = 0;
 		Info.Emergency = {};
 
-		// PMT の PID をマップ (固定 PSI/SI PID を上書きしない)
+		// PMT の PID をマップ (固定 PSI/SI PID を上書きせず、共有 PMT PID の重複登録を防ぐ)
 		if (!IsReservedFixedPID(Info.PMTPID)
-				&& (m_PIDMapManager.GetMapTarget(Info.PMTPID) == nullptr
-					|| m_PIDMapManager.GetMapTarget<PMTTable>(Info.PMTPID) != nullptr)) {
+				&& (m_PIDMapManager.GetMapTarget(Info.PMTPID) == nullptr)) {
 			m_PIDMapManager.MapTarget(
 				Info.PMTPID,
 				PSITableBase::CreateWithHandler<PMTTable>(&AnalyzerFilter::OnPMTSection, this));
@@ -2353,7 +2365,7 @@ void AnalyzerFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *
 				pPMTDesc->GetDescriptor<ParentalRatingDescriptor>();
 				pParentalDesc != nullptr && pParentalDesc->GetRatingCount() > 0) {
 			ParentalRatingDescriptor::RatingInfo Rating;
-			if (pParentalDesc->GetRatingInfo(0, &Rating)) {
+			if (pParentalDesc->GetPreferredRatingInfo(&Rating)) {
 				Info.ParentalRating = Rating.Rating;
 				Info.ParentalRatingCountryCode = Rating.CountryCode;
 			}

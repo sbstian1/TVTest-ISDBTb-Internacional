@@ -32,6 +32,14 @@
 #include "../../../../Base/DataBuffer.hpp"
 #include "../../../../Utilities/Lock.hpp"
 #include <atomic>
+#include <array>
+#include <vector>
+
+
+namespace LibISDB
+{
+	class TSPacket;
+}
 
 
 namespace LibISDB::DirectShow
@@ -64,6 +72,7 @@ namespace LibISDB::DirectShow
 		void SetVideoPID(uint16_t PID);
 		void SetAudioPID(uint16_t PID);
 		void SetPCRPID(uint16_t PID);
+		void SetServiceInfo(uint16_t ServiceID, uint16_t PMTPID);
 		void MapAudioPID(uint16_t AudioPID, uint16_t MapPID);
 		long long GetPTSDuration() const noexcept { return m_PTSDuration.load(std::memory_order_acquire); }
 
@@ -74,6 +83,7 @@ namespace LibISDB::DirectShow
 		};
 
 		void ResetSync();
+		void ResetPCRFallback();
 		void AddData(const uint8_t *pData);
 		void AddData(const DataBuffer *pData) { AddData(pData->GetData()); }
 		void AddPacket(const PacketPTSData *pPacket) { AddData(pPacket->Data); }
@@ -81,6 +91,11 @@ namespace LibISDB::DirectShow
 		void AddPoolPackets();
 		bool ResizeQueue(size_t QueueSize, size_t PoolSize);
 		const uint8_t * RemapAudioPID(const uint8_t *pData);
+		const uint8_t * PatchSinglePacketPMTPCRPID(const TSPacket *pPacket, const uint8_t *pData, bool *pIsMultiPacket);
+		void ProcessMultiPacketPMT(const TSPacket *pPacket, const uint8_t *pData);
+		void FlushMultiPacketPMT();
+		uint16_t GetEffectiveOverridePCRPID() const noexcept;
+		void BumpPMTVersionOffset() noexcept;
 
 		MutexLock m_Lock;
 		/** 音声 PID を付け替えたパケットのコピー (m_Lock 下で使用) */
@@ -101,6 +116,22 @@ namespace LibISDB::DirectShow
 		uint16_t m_AudioPID;
 		uint16_t m_MapAudioPID;
 		uint16_t m_PCRPID;
+		uint16_t m_ServiceID;
+		uint16_t m_PMTPID;
+		bool m_DeclaredPCRSeen;
+		int m_VideoPCRCount;
+		int m_AudioPCRCount;
+		uint16_t m_OverridePCRPID;
+		uint8_t m_PMTVersionBump;
+		struct BufferedPMTPacket {
+			std::array<uint8_t, TS_PACKET_SIZE> Data;
+			uint8_t PayloadOffset;
+			uint8_t CopyOffset;
+			uint8_t CopyLen;
+		};
+		std::vector<BufferedPMTPacket> m_PMTPacketBuf;
+		std::vector<uint8_t> m_PMTSectionBuf;
+		size_t m_PMTSectionTargetSize;
 	};
 
 } // namespace LibISDB::DirectShow

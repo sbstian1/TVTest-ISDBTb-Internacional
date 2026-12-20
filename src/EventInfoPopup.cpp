@@ -204,43 +204,53 @@ void CEventInfoPopup::UpdateEventInfo()
 	}
 
 	if (m_EventInfo.ParentalRating != 0) {
-		const uint8_t AgeCode = m_EventInfo.ParentalRating & 0x0F;
-		const uint8_t ContentFlags = m_EventInfo.ParentalRating >> 4;
-		LPCTSTR pszAge = nullptr;
-		switch (AgeCode) {
-		case 0x01: pszAge = GetAppClass().LanguageManager.Translate(TEXT("Libre (ATP)")); break;
-		case 0x02: pszAge = TEXT("+10"); break;
-		case 0x03: pszAge = TEXT("+12"); break;
-		case 0x04: pszAge = TEXT("+14"); break;
-		case 0x05: pszAge = TEXT("+16"); break;
-		case 0x06: pszAge = TEXT("+18"); break;
-		default:
-			break;
-		}
-		String ContentDesc;
-		// ABNT NBR 15603-2 Table 33 (MJ Ordinance 1220/2007):
-		// bit 4 (0x01) = Drugs, bit 5 (0x02) = Violence, bit 6 (0x04) = Sex
-		if (ContentFlags & 0x01) {
-			ContentDesc += GetAppClass().LanguageManager.Translate(TEXT("Drogas"));
-		}
-		if (ContentFlags & 0x02) {
-			if (!ContentDesc.empty()) ContentDesc += TEXT(", ");
-			ContentDesc += GetAppClass().LanguageManager.Translate(TEXT("Violencia"));
-		}
-		if (ContentFlags & 0x04) {
-			if (!ContentDesc.empty()) ContentDesc += TEXT(", ");
-			ContentDesc += GetAppClass().LanguageManager.Translate(TEXT("Sexo"));
-		}
-		if (pszAge != nullptr || !ContentDesc.empty()) {
-			Formatter.AppendFormat(
-				TEXT("\r\n■ {}: "),
-				GetAppClass().LanguageManager.Translate(TEXT("Clasificación")));
-			if (pszAge != nullptr) {
-				Formatter.Append(pszAge);
-				if (!ContentDesc.empty())
-					Formatter.AppendFormat(TEXT(" ({})"), ContentDesc);
-			} else {
-				Formatter.Append(ContentDesc.c_str());
+		const bool fIsJapan = (m_EventInfo.ParentalRatingCountryCode == 0x4A504E); // JPN (ARIB)
+		if (fIsJapan) {
+			if (m_EventInfo.ParentalRating >= 0x01 && m_EventInfo.ParentalRating <= 0x0F) {
+				Formatter.AppendFormat(
+					TEXT("\r\n■ {}: +{}"),
+					GetAppClass().LanguageManager.Translate(TEXT("Clasificación")),
+					static_cast<int>(m_EventInfo.ParentalRating) + 3);
+			}
+		} else {
+			const uint8_t AgeCode = m_EventInfo.ParentalRating & 0x0F;
+			const uint8_t ContentFlags = m_EventInfo.ParentalRating >> 4;
+			LPCTSTR pszAge = nullptr;
+			switch (AgeCode) {
+			case 0x01: pszAge = GetAppClass().LanguageManager.Translate(TEXT("Libre (ATP)")); break;
+			case 0x02: pszAge = TEXT("+10"); break;
+			case 0x03: pszAge = TEXT("+12"); break;
+			case 0x04: pszAge = TEXT("+14"); break;
+			case 0x05: pszAge = TEXT("+16"); break;
+			case 0x06: pszAge = TEXT("+18"); break;
+			default:
+				break;
+			}
+			String ContentDesc;
+			// ABNT NBR 15603-2 Table 33 (MJ Ordinance 1220/2007):
+			// bit 4 (0x01) = Drugs, bit 5 (0x02) = Violence, bit 6 (0x04) = Sex
+			if (ContentFlags & 0x01) {
+				ContentDesc += GetAppClass().LanguageManager.Translate(TEXT("Drogas"));
+			}
+			if (ContentFlags & 0x02) {
+				if (!ContentDesc.empty()) ContentDesc += TEXT(", ");
+				ContentDesc += GetAppClass().LanguageManager.Translate(TEXT("Violencia"));
+			}
+			if (ContentFlags & 0x04) {
+				if (!ContentDesc.empty()) ContentDesc += TEXT(", ");
+				ContentDesc += GetAppClass().LanguageManager.Translate(TEXT("Sexo"));
+			}
+			if (pszAge != nullptr || !ContentDesc.empty()) {
+				Formatter.AppendFormat(
+					TEXT("\r\n■ {}: "),
+					GetAppClass().LanguageManager.Translate(TEXT("Clasificación")));
+				if (pszAge != nullptr) {
+					Formatter.Append(pszAge);
+					if (!ContentDesc.empty())
+						Formatter.AppendFormat(TEXT(" ({})"), ContentDesc);
+				} else {
+					Formatter.Append(ContentDesc.c_str());
+				}
 			}
 		}
 	}

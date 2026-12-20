@@ -29,7 +29,7 @@
 namespace TVTest
 {
 
-	constexpr int FIRST_UHF_CHANNEL = 13;
+	constexpr int FIRST_UHF_CHANNEL = 14;
 	constexpr std::size_t MAX_CHANNEL_NAME = 64;
 
 

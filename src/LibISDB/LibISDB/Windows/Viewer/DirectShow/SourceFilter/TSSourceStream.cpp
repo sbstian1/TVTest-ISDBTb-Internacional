@@ -27,6 +27,7 @@
 #include "../../../../LibISDBPrivate.hpp"
 #include "TSSourceStream.hpp"
 #include "../../../../TS/TSPacket.hpp"
+#include "../../../../Utilities/CRC.hpp"
 #include "../../../../Base/DebugDef.hpp"
 
 
@@ -42,6 +43,7 @@ constexpr long long PTS_CLOCK = 90000LL; // 90kHz
 constexpr long long ERR_PTS_DIFF    = PTS_CLOCK * 5;
 constexpr long long MAX_AUDIO_DELAY = PTS_CLOCK;
 constexpr long long MIN_AUDIO_DELAY = PTS_CLOCK / 5;
+constexpr int FALLBACK_PCR_THRESHOLD = 3;
 
 
 
@@ -95,6 +97,14 @@ TSSourceStream::TSSourceStream()
 	, m_AudioPID(PID_INVALID)
 	, m_MapAudioPID(PID_INVALID)
 	, m_PCRPID(PID_INVALID)
+	, m_ServiceID(SERVICE_ID_INVALID)
+	, m_PMTPID(PID_INVALID)
+	, m_DeclaredPCRSeen(false)
+	, m_VideoPCRCount(0)
+	, m_AudioPCRCount(0)
+	, m_OverridePCRPID(PID_INVALID)
+	, m_PMTVersionBump(0)
+	, m_PMTSectionTargetSize(0)
 {
 	Reset();
 }
@@ -127,9 +137,58 @@ bool TSSourceStream::InputData(DataBuffer *pData)
 	const TSPacket *pPacket = static_cast<const TSPacket *>(pData);
 	const uint16_t PID = pPacket->GetPID();
 	const uint8_t *pBytes = pData->GetData();
+
+	// Detect non-compliant muxers whose PMT declares a PCR_PID carrying no PCRs
+	// while actual PCRs are transported on the active service's audio or video PID.
+	if (!pPacket->GetTransportErrorIndicator()
+			&& pPacket->HaveAdaptationField()
+			&& pPacket->GetPCRFlag()
+			&& pPacket->GetOptionSize() >= 6) {
+		if (PID == m_PCRPID) {
+			if (!m_DeclaredPCRSeen) {
+				FlushMultiPacketPMT();
+				m_DeclaredPCRSeen = true;
+				m_OverridePCRPID = PID_INVALID;
+				m_VideoPCRCount = 0;
+				m_AudioPCRCount = 0;
+			}
+		} else if (!m_DeclaredPCRSeen) {
+			int *pCounter = nullptr;
+			if (PID == m_VideoPID)
+				pCounter = &m_VideoPCRCount;
+			else if (PID == m_AudioPID)
+				pCounter = &m_AudioPCRCount;
+
+			if (pCounter != nullptr) {
+				if (*pCounter < FALLBACK_PCR_THRESHOLD)
+					++(*pCounter);
+				if (*pCounter >= FALLBACK_PCR_THRESHOLD && m_OverridePCRPID == PID_INVALID) {
+					m_OverridePCRPID = PID;
+					BumpPMTVersionOffset();
+					LIBISDB_TRACE(
+						LIBISDB_STR("TSSourceStream::InputData() : Declared PCR PID {:04X} has no PCR; overriding PMT {:04X} PCR_PID -> {:04X} (ver+{})\n"),
+						m_PCRPID, m_PMTPID, m_OverridePCRPID, m_PMTVersionBump);
+				}
+			}
+		}
+	}
+
 	if (PID != m_VideoPID && PID != m_AudioPID) {
-		if (PID != m_MapAudioPID)
+		if (PID != m_MapAudioPID) {
+			if (PID == m_PMTPID && m_PMTPID != PID_INVALID && m_OverridePCRPID != PID_INVALID) {
+				if (!m_PMTPacketBuf.empty()) {
+					ProcessMultiPacketPMT(pPacket, pBytes);
+					return true;
+				}
+				bool IsMultiPacket = false;
+				pBytes = PatchSinglePacketPMTPCRPID(pPacket, pBytes, &IsMultiPacket);
+				if (IsMultiPacket) {
+					ProcessMultiPacketPMT(pPacket, pBytes);
+					return true;
+				}
+			}
 			AddData(pBytes);
+		}
 		return true;
 	}
 
@@ -263,6 +322,252 @@ const uint8_t * TSSourceStream::RemapAudioPID(const uint8_t *pData)
 }
 
 
+uint16_t TSSourceStream::GetEffectiveOverridePCRPID() const noexcept
+{
+	if (m_OverridePCRPID == PID_INVALID)
+		return PID_INVALID;
+	const uint16_t Effective =
+		(m_OverridePCRPID == m_AudioPID && m_MapAudioPID != PID_INVALID)
+			? m_MapAudioPID
+			: m_OverridePCRPID;
+	return (Effective < 0x1FFF_u16) ? Effective : PID_INVALID;
+}
+
+
+void TSSourceStream::BumpPMTVersionOffset() noexcept
+{
+	m_PMTVersionBump = static_cast<uint8_t>((m_PMTVersionBump % 31) + 1);
+}
+
+
+const uint8_t * TSSourceStream::PatchSinglePacketPMTPCRPID(
+	const TSPacket *pPacket, const uint8_t *pData, bool *pIsMultiPacket)
+{
+	*pIsMultiPacket = false;
+
+	if (pPacket->GetTransportErrorIndicator()
+			|| !pPacket->HavePayload()
+			|| !pPacket->GetPayloadUnitStartIndicator())
+		return pData;
+
+	const uint16_t EffectivePCRPID = GetEffectiveOverridePCRPID();
+	if (EffectivePCRPID == PID_INVALID)
+		return pData;
+
+	const uint8_t *pPayload = pPacket->GetPayloadData();
+	const uint8_t PayloadSize = pPacket->GetPayloadSize();
+	if (pPayload == nullptr || PayloadSize < 2)
+		return pData;
+
+	const size_t PayloadOffset = static_cast<size_t>(pPayload - pData);
+	if (PayloadOffset >= TS_PACKET_SIZE)
+		return pData;
+
+	const size_t PointerField = pPayload[0];
+	size_t SectionOffset = PayloadOffset + 1 + PointerField;
+	bool Patched = false;
+	const uint8_t *pOut = pData;
+
+	// Scan all complete PMT sections in this TS packet (supports up to 4+ shared PMT sections/packet)
+	while (SectionOffset < TS_PACKET_SIZE && pOut[SectionOffset] != 0xFF_u8) {
+		if (SectionOffset + 3 > TS_PACKET_SIZE)
+			break;
+
+		const uint8_t TableID = pOut[SectionOffset];
+		const bool SyntaxIndicator = (pOut[SectionOffset + 1] & 0x80_u8) != 0;
+		const size_t SectionLength =
+			(static_cast<size_t>(pOut[SectionOffset + 1] & 0x0F_u8) << 8) | pOut[SectionOffset + 2];
+
+		if (TableID != 0x02_u8 || !SyntaxIndicator)
+			break;
+
+		if (SectionLength < 13 || SectionLength > 1021)
+			break;
+
+		const size_t TotalSectionSize = 3 + SectionLength;
+		if (SectionOffset + TotalSectionSize > TS_PACKET_SIZE) {
+			// Multi-packet PMT (>183 bytes): delegate to multi-packet assembler if this is our service
+			if (!Patched && SectionOffset + 10 <= TS_PACKET_SIZE && (pOut[SectionOffset + 5] & 0x01_u8) != 0) {
+				const uint16_t ProgramNumber =
+					(static_cast<uint16_t>(pOut[SectionOffset + 3]) << 8) | pOut[SectionOffset + 4];
+				const uint16_t CurPCRPID =
+					(static_cast<uint16_t>(pOut[SectionOffset + 8] & 0x1F_u8) << 8) | pOut[SectionOffset + 9];
+				if ((m_ServiceID == SERVICE_ID_INVALID || ProgramNumber == m_ServiceID)
+						&& CurPCRPID != EffectivePCRPID) {
+					*pIsMultiPacket = true;
+				}
+			}
+			break;
+		}
+
+		if ((pOut[SectionOffset + 5] & 0x01_u8) != 0) {
+			const uint16_t ProgramNumber =
+				(static_cast<uint16_t>(pOut[SectionOffset + 3]) << 8) | pOut[SectionOffset + 4];
+			if (m_ServiceID == SERVICE_ID_INVALID || ProgramNumber == m_ServiceID) {
+				const uint16_t CurPCRPID =
+					(static_cast<uint16_t>(pOut[SectionOffset + 8] & 0x1F_u8) << 8) | pOut[SectionOffset + 9];
+				// Verify original CRC32 before re-signing so OTA bit errors are never masked
+				if (CurPCRPID != EffectivePCRPID
+						&& CRC32MPEG2::Calc(&pOut[SectionOffset], TotalSectionSize) == 0) {
+					if (!Patched) {
+						std::memcpy(m_RemapPacket, pData, TS_PACKET_SIZE);
+						pOut = m_RemapPacket;
+						Patched = true;
+					}
+
+					const uint8_t VersionBump = (m_PMTVersionBump != 0) ? m_PMTVersionBump : 1;
+					const uint8_t NewVersion =
+						static_cast<uint8_t>(((m_RemapPacket[SectionOffset + 5] >> 1) + VersionBump) & 0x1F);
+					m_RemapPacket[SectionOffset + 5] =
+						static_cast<uint8_t>((m_RemapPacket[SectionOffset + 5] & 0xC1) | (NewVersion << 1));
+
+					m_RemapPacket[SectionOffset + 8] =
+						static_cast<uint8_t>((m_RemapPacket[SectionOffset + 8] & 0xE0) | ((EffectivePCRPID >> 8) & 0x1F));
+					m_RemapPacket[SectionOffset + 9] = static_cast<uint8_t>(EffectivePCRPID & 0xFF);
+
+					const size_t CRCDataLen = TotalSectionSize - 4;
+					const uint32_t CRC = CRC32MPEG2::Calc(&m_RemapPacket[SectionOffset], CRCDataLen);
+					const size_t CRCOffset = SectionOffset + CRCDataLen;
+					m_RemapPacket[CRCOffset + 0] = static_cast<uint8_t>(CRC >> 24);
+					m_RemapPacket[CRCOffset + 1] = static_cast<uint8_t>(CRC >> 16);
+					m_RemapPacket[CRCOffset + 2] = static_cast<uint8_t>(CRC >> 8);
+					m_RemapPacket[CRCOffset + 3] = static_cast<uint8_t>(CRC);
+				}
+			}
+		}
+
+		SectionOffset += TotalSectionSize;
+	}
+
+	return pOut;
+}
+
+
+void TSSourceStream::FlushMultiPacketPMT()
+{
+	for (const auto &Pkt : m_PMTPacketBuf) {
+		AddData(Pkt.Data.data());
+	}
+	m_PMTPacketBuf.clear();
+	m_PMTSectionBuf.clear();
+	m_PMTSectionTargetSize = 0;
+}
+
+
+void TSSourceStream::ProcessMultiPacketPMT(const TSPacket *pPacket, const uint8_t *pData)
+{
+	if (pPacket->GetTransportErrorIndicator() || !pPacket->HavePayload()) {
+		FlushMultiPacketPMT();
+		AddData(pData);
+		return;
+	}
+
+	const uint8_t *pPayload = pPacket->GetPayloadData();
+	const uint8_t PayloadSize = pPacket->GetPayloadSize();
+	if (pPayload == nullptr || PayloadSize == 0) {
+		FlushMultiPacketPMT();
+		AddData(pData);
+		return;
+	}
+	const size_t PayloadOffset = static_cast<size_t>(pPayload - pData);
+
+	if (m_PMTPacketBuf.empty()) {
+		// Starting a new multi-packet PMT section
+		if (!pPacket->GetPayloadUnitStartIndicator() || PayloadSize < 2) {
+			AddData(pData);
+			return;
+		}
+		const size_t SectionOffset = PayloadOffset + 1 + pPayload[0];
+		if (SectionOffset + 10 > TS_PACKET_SIZE) {
+			AddData(pData);
+			return;
+		}
+		const size_t SectionLength =
+			(static_cast<size_t>(pData[SectionOffset + 1] & 0x0F_u8) << 8) | pData[SectionOffset + 2];
+		const size_t TotalSectionSize = 3 + SectionLength;
+		if (SectionLength < 13 || SectionLength > 1021 || SectionOffset + TotalSectionSize <= TS_PACKET_SIZE) {
+			AddData(pData);
+			return;
+		}
+
+		const size_t CopyLen = TS_PACKET_SIZE - SectionOffset;
+		BufferedPMTPacket Pkt{};
+		std::memcpy(Pkt.Data.data(), pData, TS_PACKET_SIZE);
+		Pkt.PayloadOffset = static_cast<uint8_t>(PayloadOffset);
+		Pkt.CopyOffset = static_cast<uint8_t>(SectionOffset);
+		Pkt.CopyLen = static_cast<uint8_t>(CopyLen);
+		m_PMTPacketBuf.push_back(Pkt);
+		m_PMTSectionBuf.assign(&pData[SectionOffset], &pData[SectionOffset] + CopyLen);
+		m_PMTSectionTargetSize = TotalSectionSize;
+		return;
+	}
+
+	// Continuing an in-progress multi-packet PMT section
+	size_t CopyOffset = PayloadOffset;
+	size_t Avail = PayloadSize;
+	if (pPacket->GetPayloadUnitStartIndicator()) {
+		// Pointer field tells how many bytes belong to the previous section before a new section starts
+		const size_t PointerField = pPayload[0];
+		CopyOffset = PayloadOffset + 1;
+		Avail = std::min<size_t>(PointerField, PayloadSize - 1);
+	}
+
+	const size_t Remaining = (m_PMTSectionTargetSize > m_PMTSectionBuf.size())
+		? (m_PMTSectionTargetSize - m_PMTSectionBuf.size()) : 0;
+	const size_t CopyLen = std::min(Avail, Remaining);
+
+	if (CopyLen == 0 || m_PMTPacketBuf.size() >= 16) {
+		FlushMultiPacketPMT();
+		AddData(pData);
+		return;
+	}
+
+	BufferedPMTPacket Pkt{};
+	std::memcpy(Pkt.Data.data(), pData, TS_PACKET_SIZE);
+	Pkt.PayloadOffset = static_cast<uint8_t>(PayloadOffset);
+	Pkt.CopyOffset = static_cast<uint8_t>(CopyOffset);
+	Pkt.CopyLen = static_cast<uint8_t>(CopyLen);
+	m_PMTPacketBuf.push_back(Pkt);
+	m_PMTSectionBuf.insert(m_PMTSectionBuf.end(), &pData[CopyOffset], &pData[CopyOffset] + CopyLen);
+
+	if (m_PMTSectionBuf.size() < m_PMTSectionTargetSize) {
+		if (pPacket->GetPayloadUnitStartIndicator()) {
+			// A new section started before this one completed -> malformed/packet drop; flush unmodified
+			FlushMultiPacketPMT();
+		}
+		return;
+	}
+
+	// Complete multi-packet PMT section assembled: verify original CRC32 before patching
+	const uint16_t EffectivePCRPID = GetEffectiveOverridePCRPID();
+	if (EffectivePCRPID != PID_INVALID
+			&& m_PMTSectionBuf.size() == m_PMTSectionTargetSize
+			&& CRC32MPEG2::Calc(m_PMTSectionBuf.data(), m_PMTSectionTargetSize) == 0) {
+		const uint8_t VersionBump = (m_PMTVersionBump != 0) ? m_PMTVersionBump : 1;
+		const uint8_t NewVersion = static_cast<uint8_t>(((m_PMTSectionBuf[5] >> 1) + VersionBump) & 0x1F);
+		m_PMTSectionBuf[5] = static_cast<uint8_t>((m_PMTSectionBuf[5] & 0xC1) | (NewVersion << 1));
+		m_PMTSectionBuf[8] = static_cast<uint8_t>((m_PMTSectionBuf[8] & 0xE0) | ((EffectivePCRPID >> 8) & 0x1F));
+		m_PMTSectionBuf[9] = static_cast<uint8_t>(EffectivePCRPID & 0xFF);
+
+		const size_t CRCDataLen = m_PMTSectionTargetSize - 4;
+		const uint32_t CRC = CRC32MPEG2::Calc(m_PMTSectionBuf.data(), CRCDataLen);
+		m_PMTSectionBuf[CRCDataLen + 0] = static_cast<uint8_t>(CRC >> 24);
+		m_PMTSectionBuf[CRCDataLen + 1] = static_cast<uint8_t>(CRC >> 16);
+		m_PMTSectionBuf[CRCDataLen + 2] = static_cast<uint8_t>(CRC >> 8);
+		m_PMTSectionBuf[CRCDataLen + 3] = static_cast<uint8_t>(CRC);
+
+		// Write patched section bytes back into the buffered TS packets
+		size_t SrcPos = 0;
+		for (auto &BufPkt : m_PMTPacketBuf) {
+			std::memcpy(&BufPkt.Data[BufPkt.CopyOffset], &m_PMTSectionBuf[SrcPos], BufPkt.CopyLen);
+			SrcPos += BufPkt.CopyLen;
+		}
+	}
+
+	FlushMultiPacketPMT();
+}
+
+
 void TSSourceStream::AddPoolPacket()
 {
 	if (!m_PacketPool.IsEmpty()) {
@@ -309,8 +614,21 @@ void TSSourceStream::Reset()
 	BlockLock Lock(m_Lock);
 
 	ResetSync();
+	ResetPCRFallback();
 	//m_PacketQueue.Clear();
 	m_PacketQueue.Free();
+}
+
+
+void TSSourceStream::ResetPCRFallback()
+{
+	m_DeclaredPCRSeen = false;
+	m_VideoPCRCount = 0;
+	m_AudioPCRCount = 0;
+	m_OverridePCRPID = PID_INVALID;
+	m_PMTPacketBuf.clear();
+	m_PMTSectionBuf.clear();
+	m_PMTSectionTargetSize = 0;
 }
 
 
@@ -428,6 +746,8 @@ void TSSourceStream::SetVideoPID(uint16_t PID)
 			AddPoolPackets();
 		ResetSync();
 	}
+	if (m_VideoPID != PID && (m_OverridePCRPID == m_VideoPID || m_VideoPCRCount > 0))
+		ResetPCRFallback();
 	m_VideoPID = PID;
 }
 
@@ -441,6 +761,8 @@ void TSSourceStream::SetAudioPID(uint16_t PID)
 			AddPoolPackets();
 		ResetSync();
 	}
+	if (m_AudioPID != PID && (m_OverridePCRPID == m_AudioPID || m_AudioPCRCount > 0))
+		ResetPCRFallback();
 	m_AudioPID = PID;
 	m_MapAudioPID = PID_INVALID;
 }
@@ -450,7 +772,22 @@ void TSSourceStream::SetPCRPID(uint16_t PID)
 {
 	BlockLock Lock(m_Lock);
 
-	m_PCRPID = PID;
+	if (m_PCRPID != PID) {
+		m_PCRPID = PID;
+		ResetPCRFallback();
+	}
+}
+
+
+void TSSourceStream::SetServiceInfo(uint16_t ServiceID, uint16_t PMTPID)
+{
+	BlockLock Lock(m_Lock);
+
+	if (m_ServiceID != ServiceID || m_PMTPID != PMTPID) {
+		m_ServiceID = ServiceID;
+		m_PMTPID = PMTPID;
+		ResetPCRFallback();
+	}
 }
 
 
@@ -460,11 +797,14 @@ void TSSourceStream::MapAudioPID(uint16_t AudioPID, uint16_t MapPID)
 
 	BlockLock Lock(m_Lock);
 
+	const uint16_t NewMapPID = (AudioPID == MapPID) ? PID_INVALID : MapPID;
+	if (m_AudioPID != AudioPID && (m_OverridePCRPID == m_AudioPID || m_AudioPCRCount > 0)) {
+		ResetPCRFallback();
+	} else if (m_OverridePCRPID == m_AudioPID && m_MapAudioPID != NewMapPID) {
+		BumpPMTVersionOffset();
+	}
 	m_AudioPID = AudioPID;
-	if (AudioPID == MapPID)
-		m_MapAudioPID = PID_INVALID;
-	else
-		m_MapAudioPID = MapPID;
+	m_MapAudioPID = NewMapPID;
 }
 
 

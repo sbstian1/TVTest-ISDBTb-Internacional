@@ -370,10 +370,28 @@ bool CChannelScan::AutoUpdateChannelList(CTuningSpaceList *pTuningSpaceList, std
 	const LibISDB::AnalyzerFilter *pAnalyzer = GetAppClass().CoreEngine.GetFilter<LibISDB::AnalyzerFilter>();
 	LibISDB::AnalyzerFilter::SDTStreamList TsList;
 
-	if (!pAnalyzer->IsSDTComplete()
+	if (pAnalyzer == nullptr
+			|| !pAnalyzer->IsSDTComplete()
 			|| !pAnalyzer->GetSDTStreamList(&TsList)
 			|| TsList.empty())
 		return false;
+
+	// Scope updates/deletions to the currently tuned physical (Space, ChannelIndex) when available
+	// so colliding LATAM NetworkIDs (e.g., NID=1 on multiple UHF muxes) never delete or overwrite unrelated muxes.
+	int CurSpace = -1;
+	int CurChannel = -1;
+	const LibISDB::BonDriverSourceFilter *pSourceFilter =
+		GetAppClass().CoreEngine.GetFilter<LibISDB::BonDriverSourceFilter>();
+	if (pSourceFilter != nullptr && pSourceFilter->IsIBonDriver2()) {
+		const uint32_t Sp = pSourceFilter->GetCurSpace();
+		const uint32_t Ch = pSourceFilter->GetCurChannel();
+		if (Sp != LibISDB::BonDriverSourceFilter::SPACE_INVALID
+				&& Ch != LibISDB::BonDriverSourceFilter::CHANNEL_INVALID) {
+			CurSpace = static_cast<int>(Sp);
+			CurChannel = static_cast<int>(Ch);
+		}
+	}
+	const bool fHasPhysicalScope = (CurSpace >= 0 && CurChannel >= 0);
 
 	bool fUpdated = false;
 	String Message;
@@ -386,13 +404,21 @@ bool CChannelScan::AutoUpdateChannelList(CTuningSpaceList *pTuningSpaceList, std
 
 			bool fFound = false;
 
-			for (int i = 0; i < pTuningSpaceList->NumSpaces(); i++) {
-				const CChannelList *pChannelList = pTuningSpaceList->GetChannelList(i);
+			if (fHasPhysicalScope) {
+				const CChannelList *pChannelList = pTuningSpaceList->GetChannelList(CurSpace);
+				if (pChannelList != nullptr
+						&& pChannelList->FindByIndex(CurSpace, CurChannel, ServiceInfo.ServiceID, false) >= 0) {
+					fFound = true;
+				}
+			} else {
+				for (int i = 0; i < pTuningSpaceList->NumSpaces(); i++) {
+					const CChannelList *pChannelList = pTuningSpaceList->GetChannelList(i);
 
-				if (pChannelList != nullptr) {
-					if (pChannelList->FindByIDs(TsInfo.OriginalNetworkID, 0, ServiceInfo.ServiceID, false) >= 0) {
-						fFound = true;
-						break;
+					if (pChannelList != nullptr) {
+						if (pChannelList->FindByIDs(TsInfo.OriginalNetworkID, TsInfo.TransportStreamID, ServiceInfo.ServiceID, false) >= 0) {
+							fFound = true;
+							break;
+						}
 					}
 				}
 			}
@@ -402,10 +428,14 @@ bool CChannelScan::AutoUpdateChannelList(CTuningSpaceList *pTuningSpaceList, std
 				bool fInserted = false;
 
 				for (int Space = 0; Space < pTuningSpaceList->NumSpaces(); Space++) {
+					if (fHasPhysicalScope && Space != CurSpace)
+						continue;
 					CChannelList *pChannelList = pTuningSpaceList->GetChannelList(Space);
 
 					if (pChannelList != nullptr) {
-						int Index = pChannelList->FindByIDs(TsInfo.OriginalNetworkID, TsInfo.TransportStreamID, 0, false);
+						int Index = fHasPhysicalScope
+							? pChannelList->FindByIndex(CurSpace, CurChannel, -1, false)
+							: pChannelList->FindByIDs(TsInfo.OriginalNetworkID, TsInfo.TransportStreamID, 0, false);
 						if (Index >= 0) {
 							CChannelInfo ChannelInfo(*pChannelList->GetChannelInfo(Index));
 
@@ -488,11 +518,18 @@ bool CChannelScan::AutoUpdateChannelList(CTuningSpaceList *pTuningSpaceList, std
 
 	// チャンネルリストから既に存在しないサービスを探す
 	for (int Space = 0; Space < pTuningSpaceList->NumSpaces(); Space++) {
+		if (fHasPhysicalScope && Space != CurSpace)
+			continue;
 		CChannelList *pChannelList = pTuningSpaceList->GetChannelList(Space);
 
 		if (pChannelList != nullptr) {
 			for (int Channel = 0; Channel < pChannelList->NumChannels();) {
 				const CChannelInfo *pChannelInfo = pChannelList->GetChannelInfo(Channel);
+				if (fHasPhysicalScope
+						&& (pChannelInfo->GetSpace() != CurSpace || pChannelInfo->GetChannelIndex() != CurChannel)) {
+					Channel++;
+					continue;
+				}
 				bool fNetworkFound = false, fServiceFound = false, fServiceMoved = false;
 
 				for (const auto &TsInfo : TsList) {
@@ -1007,8 +1044,20 @@ INT_PTR CChannelScan::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam
 							std::vector<const CChannelInfo*> MissingChannels;
 							for (int i = 0; i < pChannelList->NumChannels(); i++) {
 								const CChannelInfo *pOldChannel = pChannelList->GetChannelInfo(i);
-								if (m_ScanningChannelList.FindByIDs(pOldChannel->GetNetworkID(), 0, pOldChannel->GetServiceID(), false) < 0
-										&& m_ScanningChannelList.FindByName(pOldChannel->GetName()) < 0)
+								const bool fMatched =
+									(pOldChannel->GetChannelIndex() >= 0
+										&& m_ScanningChannelList.FindByIndex(
+											pOldChannel->GetSpace(),
+											pOldChannel->GetChannelIndex(),
+											pOldChannel->GetServiceID(),
+											false) >= 0)
+									|| m_ScanningChannelList.FindByIDs(
+										pOldChannel->GetNetworkID(),
+										pOldChannel->GetTransportStreamID(),
+										pOldChannel->GetServiceID(),
+										false) >= 0
+									|| m_ScanningChannelList.FindByName(pOldChannel->GetName()) >= 0;
+								if (!fMatched)
 									MissingChannels.push_back(pOldChannel);
 							}
 							if (!MissingChannels.empty()) {
@@ -1354,7 +1403,11 @@ INT_PTR CChannelScan::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam
 
 			// 元の有効/無効状態を反映
 			const CChannelList *pOldChList = m_TuningSpaceList.GetChannelList(m_ScanSpace);
-			const int OldChIndex = pOldChList->FindByIDs(pChInfo->GetNetworkID(), 0, pChInfo->GetServiceID(), false);
+			int OldChIndex = pOldChList->FindByIndex(
+				pChInfo->GetSpace(), pChInfo->GetChannelIndex(), pChInfo->GetServiceID(), false);
+			if (OldChIndex < 0)
+				OldChIndex = pOldChList->FindByIDs(
+					pChInfo->GetNetworkID(), pChInfo->GetTransportStreamID(), pChInfo->GetServiceID(), false);
 			if (OldChIndex >= 0)
 				pChInfo->Enable(pOldChList->IsEnabled(OldChIndex));
 
@@ -1807,6 +1860,24 @@ void CChannelScan::Scan()
 
 			// 見付かったチャンネルを追加する
 			if (fScanService) {
+				// Detect non-ABNT 1-based sequential service_ids (e.g., SID 1, 2, 3) where the lowest
+				// Full-Seg service_id does not end in 000b; standard ABNT muxes keep (SID & 0x07) + 1.
+				bool fUseSequentialMinor = false;
+				for (const auto &Srv : ServiceList) {
+					if (!IsScanService(Srv))
+						continue;
+					const int SrvIdx = pAnalyzer->GetServiceIndexByID(Srv.ServiceID);
+					const bool bSrvIs1Seg =
+						(SrvIdx >= 0 && pAnalyzer->Is1SegService(SrvIdx))
+						|| (SrvIdx < 0 && Srv.ServiceType == LibISDB::SERVICE_TYPE_DATA);
+					if (!bSrvIs1Seg && Srv.ServiceType != LibISDB::SERVICE_TYPE_DATA
+							&& Srv.ServiceType != LibISDB::SERVICE_TYPE_DATA_BROADCAST) {
+						if (Srv.ServiceID != 0 && (Srv.ServiceID & 0x07) != 0)
+							fUseSequentialMinor = true;
+						break;
+					}
+				}
+
 				int ServiceCount = 0;
 				int FullSegCount = 0;
 				int OneSegCount = 0;
@@ -1828,15 +1899,17 @@ void CChannelScan::Scan()
 						if (ServiceInfo.ServiceType == LibISDB::SERVICE_TYPE_PROMOTION_VIDEO)
 							continue;
 					}
-					if (ServiceInfo.ServiceType == LibISDB::SERVICE_TYPE_DATA) {
-						if (pAnalyzer->Is1SegService(ServiceIndex)) {
+					const bool fAnalyzerIs1Seg = (ServiceIndex >= 0 && pAnalyzer->Is1SegService(ServiceIndex));
+					if (ServiceInfo.ServiceType == LibISDB::SERVICE_TYPE_DATA
+							|| ServiceInfo.ServiceType == LibISDB::SERVICE_TYPE_DATA_BROADCAST) {
+						if (fAnalyzerIs1Seg) {
 							if (!m_fDetect1SegService)
 								continue;
 						} else {
 							if (!m_fDetectDataService)
 								continue;
 						}
-					} else if (ServiceIndex >= 0 && pAnalyzer->Is1SegService(ServiceIndex) && !m_fDetect1SegService) {
+					} else if (fAnalyzerIs1Seg && !m_fDetect1SegService) {
 						continue;
 					}
 
@@ -1907,8 +1980,8 @@ void CChannelScan::Scan()
 					// ハイフンの代わりにマイナス記号(U+2212)が使われている局がある
 					StringUtility::Replace(Name, L'\u2212', L'\uff0d');
 
-					const bool bIs1Seg = (ServiceInfo.ServiceType == LibISDB::SERVICE_TYPE_DATA)
-						|| (ServiceIndex >= 0 && pAnalyzer->Is1SegService(ServiceIndex))
+					const bool bIs1Seg = fAnalyzerIs1Seg
+						|| (ServiceIndex < 0 && ServiceInfo.ServiceType == LibISDB::SERVICE_TYPE_DATA)
 						|| (::StrStrI(Name.c_str(), TEXT("1Seg")) != nullptr)
 						|| (::StrStrI(Name.c_str(), TEXT("OneSeg")) != nullptr)
 						|| (::StrStrI(Name.c_str(), TEXT("Movil")) != nullptr)
@@ -1921,10 +1994,14 @@ void CChannelScan::Scan()
 					if (MajorChannel > 0 && !fIsSatellite) {
 						if (bIs1Seg) {
 							OneSegCount++;
-							MinorChannel = (ServiceID != 0) ? (31 + (ServiceID & 0x07)) : (30 + OneSegCount);
+							MinorChannel = (!fUseSequentialMinor && ServiceID != 0)
+								? (31 + (ServiceID & 0x07))
+								: (30 + OneSegCount);
 						} else {
 							FullSegCount++;
-							MinorChannel = (ServiceID != 0) ? ((ServiceID & 0x07) + 1) : FullSegCount;
+							MinorChannel = (!fUseSequentialMinor && ServiceID != 0)
+								? ((ServiceID & 0x07) + 1)
+								: FullSegCount;
 						}
 						// Evitar colisiones de Major.Minor dentro del mismo mux (p. ej. TV + Radio o SIDs secuenciales)
 						while (true) {
@@ -1994,6 +2071,8 @@ void CChannelScan::Scan()
 				}
 			} else {
 				int RemoteControlKeyID = pAnalyzer->GetRemoteControlKeyID();
+				if (RemoteControlKeyID < 1 || RemoteControlKeyID > 99)
+					RemoteControlKeyID = 0;
 				const bool fIsSatellite = App.NetworkDefinition.IsSatelliteNetworkID(NetworkID);
 				if (RemoteControlKeyID == 0 && !fIsSatellite
 						&& m_ScanChannel >= 0 && m_ScanChannel < static_cast<int>(m_BonDriverChannelList.size())) {
@@ -2064,11 +2143,13 @@ void CChannelScan::Scan()
 #else
 								it->ServiceType == LibISDB::SERVICE_TYPE_DIGITAL_TV
 								|| it->ServiceType == LibISDB::SERVICE_TYPE_4K_TV
+								|| it->ServiceType == 0x11
 								|| it->ServiceType == 0x16
 								|| it->ServiceType == 0x19
 								|| it->ServiceType == 0x1F
 #endif
-								|| it->ServiceType == LibISDB::SERVICE_TYPE_DIGITAL_AUDIO)) {
+								|| it->ServiceType == LibISDB::SERVICE_TYPE_DIGITAL_AUDIO
+								|| it->ServiceType == 0x0A)) {
 						pChInfo->SetServiceID(it->ServiceID);
 						pChInfo->SetServiceType(it->ServiceType);
 						if (!fIsSatellite && RemoteControlKeyID > 0) {

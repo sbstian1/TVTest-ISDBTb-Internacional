@@ -65,6 +65,7 @@ namespace LibISDB
 		bool GetSelectableServiceList(AnalyzerFilter::ServiceList *pList) const override;
 
 	protected:
+		void OnPATUpdated(AnalyzerFilter *pAnalyzer) override;
 		void OnNITUpdated(AnalyzerFilter *pAnalyzer) override;
 		void OnFilterRegistered(FilterBase *pFilter, FilterGraph::IDType ID) override;
 		void OnServiceChanged(uint16_t ServiceID) override;

@@ -58,6 +58,9 @@ void EPGDatabaseFilter::Reset()
 	// H-EIT
 	m_PIDMapManager.MapTarget(PID_HEIT, PSITableBase::CreateWithHandler<EITPfScheduleTable>(&EPGDatabaseFilter::OnEITSection, this));
 
+	// M-EIT
+	m_PIDMapManager.MapTarget(PID_MEIT, PSITableBase::CreateWithHandler<EITPfScheduleTable>(&EPGDatabaseFilter::OnEITSection, this));
+
 	// L-EIT
 	m_PIDMapManager.MapTarget(PID_LEIT, PSITableBase::CreateWithHandler<EITPfScheduleTable>(&EPGDatabaseFilter::OnEITSection, this));
 
@@ -145,6 +148,10 @@ void EPGDatabaseFilter::OnEITSection(const PSITableBase *pTable, const PSISectio
 					if (EITPfScheduleTable *pHEITTable = m_PIDMapManager.GetMapTarget<EITPfScheduleTable>(PID_HEIT);
 							pHEITTable != nullptr)
 						pHEITTable->ResetScheduleService(NetworkID, TransportStreamID, ServiceID);
+
+					if (EITPfScheduleTable *pMEITTable = m_PIDMapManager.GetMapTarget<EITPfScheduleTable>(PID_MEIT);
+							pMEITTable != nullptr)
+						pMEITTable->ResetScheduleService(NetworkID, TransportStreamID, ServiceID);
 
 					if (EITPfScheduleTable *pLEITTable = m_PIDMapManager.GetMapTarget<EITPfScheduleTable>(PID_LEIT);
 							pLEITTable != nullptr)

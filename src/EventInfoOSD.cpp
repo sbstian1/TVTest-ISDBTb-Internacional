@@ -300,19 +300,35 @@ void CEventInfoOSD::Draw(Graphics::CCanvas &Canvas, const RECT &Rect) const
 		}
 	}
 
-	// ISDB-Tb Parental Rating badge (ABNT NBR 15603-2)
+	// ISDB-Tb Parental Rating badge (ABNT NBR 15603-2) / ARIB JPN fallback
 	if (m_EventInfo.ParentalRating != 0) {
-		const uint8_t AgeCode = m_EventInfo.ParentalRating & 0x0F;
+		const bool fIsJapan = (m_EventInfo.ParentalRatingCountryCode == 0x4A504E);
+		TCHAR szRatingBuf[8] = {};
 		LPCTSTR pszRatingText = nullptr;
 		Graphics::CColor BackColor(0, 0, 0, 0);
 		Graphics::CColor TextColor(255, 255, 255, 255);
-		switch (AgeCode) {
-		case 0x01: pszRatingText = TEXT("L");  BackColor = Graphics::CColor(0, 166, 81, 240);   break;
-		case 0x02: pszRatingText = TEXT("10"); BackColor = Graphics::CColor(0, 174, 239, 240);  break;
-		case 0x03: pszRatingText = TEXT("12"); BackColor = Graphics::CColor(255, 210, 0, 240);  TextColor = Graphics::CColor(20, 20, 20, 255); break;
-		case 0x04: pszRatingText = TEXT("14"); BackColor = Graphics::CColor(247, 148, 29, 240); break;
-		case 0x05: pszRatingText = TEXT("16"); BackColor = Graphics::CColor(237, 28, 36, 240);  break;
-		case 0x06: pszRatingText = TEXT("18"); BackColor = Graphics::CColor(20, 20, 20, 240);   break;
+		bool fDarkBorder = false;
+		if (fIsJapan) {
+			if (m_EventInfo.ParentalRating >= 0x01 && m_EventInfo.ParentalRating <= 0x0F) {
+				const int Age = static_cast<int>(m_EventInfo.ParentalRating) + 3;
+				StringFormat(szRatingBuf, TEXT("{}+"), Age);
+				pszRatingText = szRatingBuf;
+				BackColor = (Age >= 18) ? Graphics::CColor(20, 20, 20, 240)
+					: (Age >= 15) ? Graphics::CColor(237, 28, 36, 240)
+					: (Age >= 12) ? Graphics::CColor(247, 148, 29, 240)
+					: Graphics::CColor(0, 174, 239, 240);
+				fDarkBorder = (Age >= 18);
+			}
+		} else {
+			const uint8_t AgeCode = m_EventInfo.ParentalRating & 0x0F;
+			switch (AgeCode) {
+			case 0x01: pszRatingText = TEXT("L");  BackColor = Graphics::CColor(0, 166, 81, 240);   break;
+			case 0x02: pszRatingText = TEXT("10"); BackColor = Graphics::CColor(0, 174, 239, 240);  break;
+			case 0x03: pszRatingText = TEXT("12"); BackColor = Graphics::CColor(255, 210, 0, 240);  TextColor = Graphics::CColor(20, 20, 20, 255); break;
+			case 0x04: pszRatingText = TEXT("14"); BackColor = Graphics::CColor(247, 148, 29, 240); break;
+			case 0x05: pszRatingText = TEXT("16"); BackColor = Graphics::CColor(237, 28, 36, 240);  break;
+			case 0x06: pszRatingText = TEXT("18"); BackColor = Graphics::CColor(20, 20, 20, 240);   fDarkBorder = true; break;
+			}
 		}
 		if (pszRatingText != nullptr) {
 			const int BadgeH = std::max(FontSize, 18);
@@ -331,7 +347,7 @@ void CEventInfoOSD::Draw(Graphics::CCanvas &Canvas, const RECT &Rect) const
 			const int BadgeY = TitleRect.top + std::max((static_cast<int>(Canvas.GetLineSpacing(Font)) - BadgeH) / 2, 0);
 			const RECT BadgeRect = {TitleRect.left, BadgeY, TitleRect.left + BadgeW, BadgeY + BadgeH};
 
-			if (AgeCode == 0x06) {
+			if (fDarkBorder) {
 				const RECT BorderRect = {BadgeRect.left - 1, BadgeRect.top - 1, BadgeRect.right + 1, BadgeRect.bottom + 1};
 				Graphics::CBrush BorderBrush(Graphics::CColor(255, 255, 255, 110));
 				Canvas.FillRect(&BorderBrush, BorderRect);
@@ -409,9 +425,9 @@ void CEventInfoOSD::Draw(Graphics::CCanvas &Canvas, const RECT &Rect) const
 				Badges.push_back({pszGenre, Graphics::CColor(55, 70, 90, 210)});
 		}
 
-		// ISDB-Tb Parental Rating content descriptors (ABNT NBR 15603-2 Table 33 upper nibble)
+		// ISDB-Tb Parental Rating content descriptors (ABNT NBR 15603-2 Table 33 upper nibble; not used in JPN)
 		// bit 4 (0x01) = Drugs, bit 5 (0x02) = Violence, bit 6 (0x04) = Sex
-		if (m_EventInfo.ParentalRating != 0) {
+		if (m_EventInfo.ParentalRating != 0 && m_EventInfo.ParentalRatingCountryCode != 0x4A504E) {
 			const uint8_t ContentFlags = m_EventInfo.ParentalRating >> 4;
 			if (ContentFlags & 0x02)
 				Badges.push_back({LangMgr.Translate(TEXT("Violencia")), Graphics::CColor(175, 45, 45, 220)});

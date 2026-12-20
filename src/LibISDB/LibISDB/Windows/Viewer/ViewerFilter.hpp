@@ -125,6 +125,7 @@ namespace LibISDB
 		void SetActiveVideoPID(uint16_t PID, bool ServiceChanged) override;
 		void SetActiveAudioPID(uint16_t PID, bool ServiceChanged) override;
 		void SetActivePCRPID(uint16_t PID, bool ServiceChanged) override;
+		void SetActivePMTPID(uint16_t ServiceID, uint16_t PMTPID);
 
 	// SingleInputFilter
 		bool ProcessData(DataStream *pData) override;
@@ -288,6 +289,8 @@ namespace LibISDB
 		uint16_t m_AudioPID;
 		uint16_t m_MapAudioPID;
 		uint16_t m_PCRPID;
+		uint16_t m_ServiceID;
+		uint16_t m_PMTPID;
 
 		SIZE m_VideoWindowSize;
 		DirectShow::VideoParser::VideoInfo m_VideoInfo;

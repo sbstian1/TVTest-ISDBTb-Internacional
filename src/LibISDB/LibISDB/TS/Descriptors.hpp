@@ -363,6 +363,7 @@ namespace LibISDB
 	// ParentalRatingDescriptor
 		int GetRatingCount() const;
 		bool GetRatingInfo(int Index, ReturnArg<RatingInfo> Info) const;
+		bool GetPreferredRatingInfo(ReturnArg<RatingInfo> Info) const;
 
 	protected:
 		bool StoreContents(const uint8_t *pPayload) override;

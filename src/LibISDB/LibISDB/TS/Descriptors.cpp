@@ -681,6 +681,54 @@ bool ParentalRatingDescriptor::GetRatingInfo(int Index, ReturnArg<RatingInfo> In
 }
 
 
+bool ParentalRatingDescriptor::GetPreferredRatingInfo(ReturnArg<RatingInfo> Info) const
+{
+	if (m_RatingList.empty() || !Info)
+		return false;
+
+	auto IsISDBTbCountry = [](uint32_t Code) noexcept -> bool {
+		switch (Code) {
+		case 0x415247_u32: // ARG
+		case 0x424F4C_u32: // BOL
+		case 0x425241_u32: // BRA
+		case 0x425741_u32: // BWA
+		case 0x43484C_u32: // CHL
+		case 0x435249_u32: // CRI
+		case 0x454355_u32: // ECU
+		case 0x47544D_u32: // GTM
+		case 0x484E44_u32: // HND
+		case 0x4C4B41_u32: // LKA
+		case 0x4D4456_u32: // MDV
+		case 0x4E4943_u32: // NIC
+		case 0x504552_u32: // PER
+		case 0x50484C_u32: // PHL
+		case 0x505259_u32: // PRY
+		case 0x555259_u32: // URY
+		case 0x56454E_u32: // VEN
+			return true;
+		default:
+			return false;
+		}
+	};
+
+	for (const auto &Entry : m_RatingList) {
+		if (Entry.Rating != 0 && IsISDBTbCountry(Entry.CountryCode)) {
+			Info = Entry;
+			return true;
+		}
+	}
+	for (const auto &Entry : m_RatingList) {
+		if (Entry.Rating != 0) {
+			Info = Entry;
+			return true;
+		}
+	}
+
+	Info = m_RatingList[0];
+	return true;
+}
+
+
 bool ParentalRatingDescriptor::StoreContents(const uint8_t *pPayload)
 {
 	if (m_Tag != TAG)
@@ -843,7 +891,7 @@ bool DigitalCopyControlDescriptor::StoreContents(const uint8_t *pPayload)
 	m_MaximumBitRateFlag          = (pPayload[0] & 0x20) != 0;
 	m_ComponentControlFlag        = (pPayload[0] & 0x10) != 0;
 	m_CopyControlType             = (pPayload[0] >> 2) & 0x03;
-	if ((m_CopyControlType == 1) || (m_CopyControlType == 3))
+	if (m_CopyControlType != 0)
 		m_APSControlData          = pPayload[0] & 0x03;
 
 	size_t Pos = 1;
@@ -872,7 +920,7 @@ bool DigitalCopyControlDescriptor::StoreContents(const uint8_t *pPayload)
 			Info.DigitalRecordingControlData = pPayload[Pos] >> 6;
 			Info.MaximumBitRateFlag          = (pPayload[Pos] & 0x20) != 0;
 			Info.CopyControlType             = (pPayload[Pos] >> 2) & 0x03;
-			if ((Info.CopyControlType == 1) || (Info.CopyControlType == 3))
+			if (Info.CopyControlType != 0)
 				Info.APSControlData          = pPayload[Pos] & 0x03;
 			Pos++;
 			if (Info.MaximumBitRateFlag) {

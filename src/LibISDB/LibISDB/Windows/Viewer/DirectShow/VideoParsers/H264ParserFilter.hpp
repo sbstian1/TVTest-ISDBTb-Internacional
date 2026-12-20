@@ -114,6 +114,7 @@ namespace LibISDB::DirectShow
 
 		void Reset();
 		void ClearSampleDataQueue(SampleDataQueue *pQueue);
+		REFERENCE_TIME CalcSampleFrameTime(LONGLONG Frames) const noexcept;
 		HRESULT AttachMediaType(IMediaSample *pSample, int Width, int Height);
 		HRESULT DeliverSample(IMediaSample *pSample);
 

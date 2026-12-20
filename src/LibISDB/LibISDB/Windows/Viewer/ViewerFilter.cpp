@@ -207,6 +207,8 @@ ViewerFilter::ViewerFilter() noexcept
 	, m_AudioPID(PID_INVALID)
 	, m_MapAudioPID(PID_INVALID)
 	, m_PCRPID(PID_INVALID)
+	, m_ServiceID(SERVICE_ID_INVALID)
+	, m_PMTPID(PID_INVALID)
 
 	, m_VideoWindowSize()
 
@@ -265,6 +267,7 @@ void ViewerFilter::Reset()
 	SetActiveVideoPID(PID_INVALID, false);
 	SetActiveAudioPID(PID_INVALID, false);
 	SetActivePCRPID(PID_INVALID, false);
+	SetActivePMTPID(SERVICE_ID_INVALID, PID_INVALID);
 
 	//m_VideoInfo.Reset();
 }
@@ -371,6 +374,19 @@ void ViewerFilter::SetActivePCRPID(uint16_t PID, bool ServiceChanged)
 }
 
 
+void ViewerFilter::SetActivePMTPID(uint16_t ServiceID, uint16_t PMTPID)
+{
+	TryBlockLock Lock(m_FilterLock);
+	if (!Lock.TryLock(LOCK_TIMEOUT))
+		return;
+
+	m_ServiceID = ServiceID;
+	m_PMTPID = PMTPID;
+	if (m_SourceFilter)
+		m_SourceFilter->SetServiceInfo(ServiceID, PMTPID);
+}
+
+
 bool ViewerFilter::ProcessData(DataStream *pData)
 {
 	if (m_SourceFilter && pData->Is<TSPacket>()) {
@@ -457,6 +473,7 @@ bool ViewerFilter::OpenViewer(const OpenSettings &Settings)
 			m_SourceFilter->SetInitialPoolPercentage(m_InitialPoolPercentage);
 			m_SourceFilter->SetInputWait(m_PacketInputWait);
 			m_SourceFilter->SetPCRPID(m_PCRPID);
+			m_SourceFilter->SetServiceInfo(m_ServiceID, m_PMTPID);
 		}
 
 		Log(Logger::LogType::Information, LIBISDB_STR("Conectando filtro MPEG-2 Demultiplexer..."));

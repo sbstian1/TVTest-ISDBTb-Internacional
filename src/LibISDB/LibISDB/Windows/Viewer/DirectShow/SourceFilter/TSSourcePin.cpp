@@ -250,6 +250,12 @@ void TSSourcePin::SetPCRPID(uint16_t PID)
 }
 
 
+void TSSourcePin::SetServiceInfo(uint16_t ServiceID, uint16_t PMTPID)
+{
+	m_SrcStream.SetServiceInfo(ServiceID, PMTPID);
+}
+
+
 bool TSSourcePin::SetBufferSize(size_t Size)
 {
 	return m_SrcStream.SetQueueSize((Size != 0) ? Size : TSSourceStream::DEFAULT_QUEUE_SIZE);

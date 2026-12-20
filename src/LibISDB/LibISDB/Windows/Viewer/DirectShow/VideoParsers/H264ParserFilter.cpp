@@ -436,7 +436,7 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 					if (m_PrevTime < 0) {
 						bReset = true;
 					} else {
-						const REFERENCE_TIME Diff = (m_PrevTime + CalcFrameTime(m_SampleCount, m_Adjust1Seg)) - StartTime;
+						const REFERENCE_TIME Diff = (m_PrevTime + CalcSampleFrameTime(m_SampleCount)) - StartTime;
 						if (std::llabs(Diff) > MAX_SAMPLE_TIME_JITTER) {
 							bReset = true;
 							LIBISDB_TRACE(
@@ -605,6 +605,19 @@ void H264ParserFilter::ClearSampleDataQueue(SampleDataQueue *pQueue)
 }
 
 
+REFERENCE_TIME H264ParserFilter::CalcSampleFrameTime(LONGLONG Frames) const noexcept
+{
+	// ABNT NBR 15602-1: 1-Seg supports 5/10/12/15/24/25/30 fps and Full-Seg supports 25/29.97/30/50/59.94/60 fps.
+	// Prefer the parsed SPS VUI frame rate when valid rather than hardcoding 15000/1001 or 30000/1001.
+	const uint32_t Num = m_VideoInfo.FrameRate.Num;
+	const uint32_t Denom = m_VideoInfo.FrameRate.Denom;
+	if (Num > 0 && Denom > 0 && Num >= Denom && Num <= Denom * 120U) {
+		return Frames * REFERENCE_TIME_SECOND * static_cast<LONGLONG>(Denom) / static_cast<LONGLONG>(Num);
+	}
+	return CalcFrameTime(Frames, m_Adjust1Seg);
+}
+
+
 HRESULT H264ParserFilter::AttachMediaType(IMediaSample *pSample, int Width, int Height)
 {
 	CMediaType MediaType(m_pOutput->CurrentMediaType());
@@ -662,8 +675,8 @@ void H264ParserFilter::OnAccessUnit(const H264Parser *pParser, const H264AccessU
 				m_SampleQueue.push_back(pSampleData);
 			} else {
 				if (m_PrevTime >= 0) {
-					const REFERENCE_TIME StartTime = m_PrevTime + CalcFrameTime(m_SampleCount, m_Adjust1Seg);
-					const REFERENCE_TIME EndTime = m_PrevTime + CalcFrameTime(m_SampleCount + 1, m_Adjust1Seg);
+					const REFERENCE_TIME StartTime = m_PrevTime + CalcSampleFrameTime(m_SampleCount);
+					const REFERENCE_TIME EndTime = m_PrevTime + CalcSampleFrameTime(m_SampleCount + 1);
 					pSampleData->SetTime(StartTime, EndTime);
 				}
 				m_OutSampleQueue.push_back(pSampleData);

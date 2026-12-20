@@ -193,6 +193,13 @@ void TSSourceFilter::SetPCRPID(uint16_t PID)
 }
 
 
+void TSSourceFilter::SetServiceInfo(uint16_t ServiceID, uint16_t PMTPID)
+{
+	if (m_pSrcPin)
+		m_pSrcPin->SetServiceInfo(ServiceID, PMTPID);
+}
+
+
 void TSSourceFilter::SetOutputWhenPaused(bool bOutput)
 {
 	m_OutputWhenPaused=bOutput;

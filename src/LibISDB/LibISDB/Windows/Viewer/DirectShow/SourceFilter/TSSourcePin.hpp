@@ -68,6 +68,7 @@ namespace LibISDB::DirectShow
 		void SetVideoPID(uint16_t PID);
 		void SetAudioPID(uint16_t PID);
 		void SetPCRPID(uint16_t PID);
+		void SetServiceInfo(uint16_t ServiceID, uint16_t PMTPID);
 		void SetOutputWhenPaused(bool bOutput) { m_OutputWhenPaused = bOutput; }
 		bool SetBufferSize(size_t Size);
 		bool SetInitialPoolPercentage(int Percentage);

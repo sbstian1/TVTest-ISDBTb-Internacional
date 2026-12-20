@@ -278,6 +278,24 @@ bool ViewerEngine::GetSelectableServiceList(AnalyzerFilter::ServiceList *pList) 
 }
 
 
+void ViewerEngine::OnPATUpdated(AnalyzerFilter *pAnalyzer)
+{
+	TSEngine::OnPATUpdated(pAnalyzer);
+
+	BlockLock Lock(m_EngineLock);
+	if (m_pViewer != nullptr) {
+		if (m_CurServiceID != SERVICE_ID_INVALID) {
+			const int ServiceIndex = pAnalyzer->GetServiceIndexByID(m_CurServiceID);
+			m_pViewer->SetActivePMTPID(
+				m_CurServiceID,
+				(ServiceIndex >= 0) ? pAnalyzer->GetPMTPID(ServiceIndex) : PID_INVALID);
+		} else {
+			m_pViewer->SetActivePMTPID(SERVICE_ID_INVALID, PID_INVALID);
+		}
+	}
+}
+
+
 void ViewerEngine::OnNITUpdated(AnalyzerFilter *pAnalyzer)
 {
 	TSEngine::OnNITUpdated(pAnalyzer);
@@ -305,7 +323,9 @@ void ViewerEngine::OnFilterRegistered(FilterBase *pFilter, FilterGraph::IDType I
 void ViewerEngine::OnServiceChanged(uint16_t ServiceID)
 {
 	if ((m_pViewer != nullptr) && (m_pAnalyzer != nullptr)) {
-		m_pViewer->Set1SegMode(m_pAnalyzer->Is1SegService(m_pAnalyzer->GetServiceIndexByID(ServiceID)));
+		const int ServiceIndex = m_pAnalyzer->GetServiceIndexByID(ServiceID);
+		m_pViewer->Set1SegMode(m_pAnalyzer->Is1SegService(ServiceIndex));
+		m_pViewer->SetActivePMTPID(ServiceID, m_pAnalyzer->GetPMTPID(ServiceIndex));
 	}
 }
 
@@ -337,6 +357,7 @@ void ViewerEngine::UpdateVideoAndAudioPID()
 	const int ServiceIndex = GetServiceIndex();
 
 	if (ServiceIndex >= 0) {
+		m_pViewer->SetActivePMTPID(m_CurServiceID, m_pAnalyzer->GetPMTPID(ServiceIndex));
 		m_pViewer->SetActivePCRPID(m_pAnalyzer->GetPCRPID(ServiceIndex), false);
 		const uint16_t VideoPID = m_pAnalyzer->GetVideoESPID(ServiceIndex, m_CurVideoStream);
 		if (VideoPID != PID_INVALID)

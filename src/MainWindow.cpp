@@ -2992,8 +2992,9 @@ void CMainWindow::OnTimer(HWND hwnd, UINT id)
 
 			if (m_App.CoreEngine.GetVideoViewSize(&Width, &Height)
 					&& Width > 0 && Height > 0) {
+				// ABNT NBR 15602-1: 1-Seg resolutions include SQVGA (120), QVGA (240), and CIF (352x288)
 				const WindowSizeMode Mode =
-					Height <= 240 ? WindowSizeMode::OneSeg : WindowSizeMode::HD;
+					Height <= 288 ? WindowSizeMode::OneSeg : WindowSizeMode::HD;
 
 				if (m_WindowSizeMode != Mode) {
 					RECT rc;

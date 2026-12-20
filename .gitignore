@@ -405,3 +405,5 @@ TVTestVersionHash.h
 TVTest.chm
 !/src/TVTest_Image/libpng/arm/
 !/src/TVTest_Image/zlib/win32/
+!/plugins/TVCaptionISDBTb/freetype/release static/vs2026/x64/
+!/plugins/TVCaptionISDBTb/freetype/release static/vs2026/x86/

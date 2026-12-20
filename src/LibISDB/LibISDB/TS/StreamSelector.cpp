@@ -218,8 +218,7 @@ void StreamSelector::OnPATSection(const PSITableBase *pTable, const PSISection *
 		PMTPIDList[i].PMTPID = PMTPID;
 
 		if (PMTPID != PID_PAT && PMTPID != PID_CAT && PMTPID < 0x1FFF
-				&& (m_PIDMapManager.GetMapTarget(PMTPID) == nullptr
-					|| m_PIDMapManager.GetMapTarget<PMTTable>(PMTPID) != nullptr)) {
+				&& (m_PIDMapManager.GetMapTarget(PMTPID) == nullptr)) {
 			m_PIDMapManager.MapTarget(PMTPID, PSITableBase::CreateWithHandler<PMTTable>(&StreamSelector::OnPMTSection, this));
 		}
 	}
@@ -350,13 +349,17 @@ bool StreamSelector::MakePAT(const TSPacket *pSrcPacket, TSPacket *pDstPacket)
 	uint32_t NewProgramListSize = 0;
 	bool HasPMTPID = false;
 	while (Pos + 4 <= static_cast<size_t>(SectionLength) - (5 + 4)) {
-		//uint16_t ProgramNumber = Load16(&pProgramData[Pos]);
+		const uint16_t ProgramNumber = Load16(&pProgramData[Pos]);
 		const uint16_t PID = Load16(&pProgramData[Pos + 2]) & 0x1FFF_u16;
 
-		if ((PID == 0x0010) || (PID == m_TargetPMTPID)) {
+		const bool IsNIT = (ProgramNumber == 0x0000_u16) && (PID == 0x0010_u16);
+		const bool IsTargetService =
+			(PID == m_TargetPMTPID)
+			&& (m_TargetServiceID == SERVICE_ID_INVALID || ProgramNumber == m_TargetServiceID);
+		if (IsNIT || IsTargetService) {
 			std::memcpy(pDstData + 8 + NewProgramListSize, pProgramData + Pos, 4);
 			NewProgramListSize += 4;
-			if (PID == m_TargetPMTPID)
+			if (IsTargetService)
 				HasPMTPID = true;
 		}
 		Pos += 4;

@@ -149,14 +149,25 @@ int CAudioManager::GetDefaultAudio(AudioSelectInfo *pSelectInfo) const
 		}
 	}
 
-	// ABNT NBR 15602-2: primary audio stream uses component_tag 0x10
-	int DefaultIndex = 0;
+	// ABNT NBR 15602-2: primary audio stream uses component_tag 0x10;
+	// if absent, prefer the first normal (non-AD / non-HoH) stream over auxiliary audio.
+	int DefaultIndex = -1;
 	for (size_t i = 0; i < m_AudioList.size(); ++i) {
 		if (m_AudioList[i].ComponentTag == 0x10 && m_AudioList[i].DualMono != DualMonoMode::Sub && m_AudioList[i].DualMono != DualMonoMode::Both) {
 			DefaultIndex = static_cast<int>(i);
 			break;
 		}
 	}
+	if (DefaultIndex < 0) {
+		for (size_t i = 0; i < m_AudioList.size(); ++i) {
+			if (!IsAuxiliaryAudio(m_AudioList[i]) && m_AudioList[i].DualMono != DualMonoMode::Sub && m_AudioList[i].DualMono != DualMonoMode::Both) {
+				DefaultIndex = static_cast<int>(i);
+				break;
+			}
+		}
+	}
+	if (DefaultIndex < 0)
+		DefaultIndex = 0;
 
 	if (pSelectInfo != nullptr) {
 		const AudioInfo &Info = m_AudioList[DefaultIndex];
@@ -541,7 +552,10 @@ void CAudioManager::MakeAudioList()
 					if ((Added.Language == 0 || Added.Language == 0x756E64) && PMTLang != 0)
 						Added.Language = PMTLang;
 					if (Info.IsDualMono()) {
-						m_AudioList.emplace_back(m_EventAudioList[j + 1]).ID = ID;
+						AudioInfo &Sub = m_AudioList.emplace_back(m_EventAudioList[j + 1]);
+						Sub.ID = ID;
+						if ((Sub.Language == 0 || Sub.Language == 0x756E64) && PMTLang != 0)
+							Sub.Language = PMTLang;
 						AudioInfo &Both = m_AudioList.emplace_back(m_EventAudioList[j + 2]);
 						Both.ID = ID;
 						if ((Both.Language == 0 || Both.Language == 0x756E64) && PMTLang != 0)

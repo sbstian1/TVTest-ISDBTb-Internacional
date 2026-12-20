@@ -1,0 +1,6 @@
+LIBRARY TVCaptionISDBTb.tvtp
+EXPORTS
+    TVTGetVersion
+    TVTGetPluginInfo
+    TVTInitialize
+    TVTFinalize

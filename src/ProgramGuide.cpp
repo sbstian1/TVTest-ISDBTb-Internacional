@@ -1795,19 +1795,32 @@ void CProgramGuide::DrawEventBackground(
 				DrawnIconCount++;
 		}
 
-		// ISDB-Tb Parental Rating badge (ABNT NBR 15603-2) in left icon column
+		// ISDB-Tb Parental Rating badge (ABNT NBR 15603-2) / ARIB JPN fallback in left icon column
 		if (pEventInfo->ParentalRating != 0) {
-			const uint8_t AgeCode = pEventInfo->ParentalRating & 0x0F;
+			TCHAR szRatingBuf[8] = {};
 			LPCTSTR pszRating = nullptr;
 			COLORREF BadgeBack = RGB(0, 0, 0);
 			COLORREF BadgeText = RGB(255, 255, 255);
-			switch (AgeCode) {
-			case 0x01: pszRating = TEXT("L");  BadgeBack = RGB(0, 166, 81);   break;
-			case 0x02: pszRating = TEXT("10"); BadgeBack = RGB(0, 174, 239);  break;
-			case 0x03: pszRating = TEXT("12"); BadgeBack = RGB(255, 210, 0);  BadgeText = RGB(20, 20, 20); break;
-			case 0x04: pszRating = TEXT("14"); BadgeBack = RGB(247, 148, 29); break;
-			case 0x05: pszRating = TEXT("16"); BadgeBack = RGB(237, 28, 36);  break;
-			case 0x06: pszRating = TEXT("18"); BadgeBack = RGB(25, 25, 25);   break;
+			if (pEventInfo->ParentalRatingCountryCode == 0x4A504E) {
+				if (pEventInfo->ParentalRating >= 0x01 && pEventInfo->ParentalRating <= 0x0F) {
+					const int Age = static_cast<int>(pEventInfo->ParentalRating) + 3;
+					StringFormat(szRatingBuf, TEXT("{}"), Age);
+					pszRating = szRatingBuf;
+					BadgeBack = (Age >= 18) ? RGB(25, 25, 25)
+						: (Age >= 15) ? RGB(237, 28, 36)
+						: (Age >= 12) ? RGB(247, 148, 29)
+						: RGB(0, 174, 239);
+				}
+			} else {
+				const uint8_t AgeCode = pEventInfo->ParentalRating & 0x0F;
+				switch (AgeCode) {
+				case 0x01: pszRating = TEXT("L");  BadgeBack = RGB(0, 166, 81);   break;
+				case 0x02: pszRating = TEXT("10"); BadgeBack = RGB(0, 174, 239);  break;
+				case 0x03: pszRating = TEXT("12"); BadgeBack = RGB(255, 210, 0);  BadgeText = RGB(20, 20, 20); break;
+				case 0x04: pszRating = TEXT("14"); BadgeBack = RGB(247, 148, 29); break;
+				case 0x05: pszRating = TEXT("16"); BadgeBack = RGB(237, 28, 36);  break;
+				case 0x06: pszRating = TEXT("18"); BadgeBack = RGB(25, 25, 25);   break;
+				}
 			}
 			const int BaseIconW = m_Style.EventIconSize.Width;
 			const int BadgeH = m_Style.EventIconSize.Height;

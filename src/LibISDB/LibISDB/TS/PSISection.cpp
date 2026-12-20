@@ -284,7 +284,11 @@ bool PSISectionParser::StoreHeader(const uint8_t *pData, uint8_t *pRemain)
 		return false;
 	}
 
-	const uint8_t HeaderSize = (m_IsExtended ? 8 : 3);
+	const bool IsStuffing =
+		(m_PSISection.GetSize() > 0)
+			? (m_PSISection.GetAt(0) == 0x72_u8)
+			: ((*pRemain > 0) && (pData[0] == 0x72_u8));
+	const uint8_t HeaderSize = (m_IsExtended && !IsStuffing) ? 8 : 3;
 	const uint8_t HeaderRemain = HeaderSize - static_cast<uint8_t>(m_PSISection.GetSize());
 
 	if (HeaderRemain > *pRemain) {
@@ -295,7 +299,7 @@ bool PSISectionParser::StoreHeader(const uint8_t *pData, uint8_t *pRemain)
 
 	m_PSISection.AddData(pData, HeaderRemain);
 	*pRemain = HeaderRemain;
-	if (m_PSISection.ParseHeader(m_IsExtended, m_IgnoreSectionNumber)) {
+	if (m_PSISection.ParseHeader(m_IsExtended && !IsStuffing, m_IgnoreSectionNumber)) {
 		m_StoreSize = 3 + m_PSISection.GetSectionLength();
 		m_IsPayloadStoring = true;
 		return true;
@@ -327,19 +331,22 @@ bool PSISectionParser::StorePayload(const uint8_t *pData, uint8_t *pRemain)
 
 	// CRC チェック (TDT 0x70 および ST 0x72 は規格上 CRC-32 を持たない)
 	const uint8_t TableID = m_PSISection.GetTableID();
-	const bool HasCRC = m_IsExtended || ((TableID != 0x70_u8) && (TableID != 0x72_u8));
-	if (!HasCRC || CRC32MPEG2::Calc(m_PSISection.GetData(), m_PSISection.GetSize()) == 0) {
-		if (m_pPSISectionHandler != nullptr)
-			m_pPSISectionHandler->OnPSISection(this, &m_PSISection);
-		LIBISDB_TRACE_VERBOSE(
-			LIBISDB_STR("PSISection Stored: table_id {:02X} | {} / {} bytes\n"),
-			m_PSISection.GetTableID(), m_PSISection.GetSize(), m_StoreSize);
-	} else {
-		if (m_CRCErrorCount < std::numeric_limits<unsigned long>::max())
-			m_CRCErrorCount++;
-		LIBISDB_TRACE_WARNING(
-			LIBISDB_STR("PSISection CRC Error: table_id {:02X} | {} / {} bytes\n"),
-			m_PSISection.GetTableID(), m_PSISection.GetSize(), m_StoreSize);
+	const bool IsStuffing = (TableID == 0x72_u8);
+	if (!IsStuffing) {
+		const bool HasCRC = m_IsExtended || (TableID != 0x70_u8);
+		if (!HasCRC || CRC32MPEG2::Calc(m_PSISection.GetData(), m_PSISection.GetSize()) == 0) {
+			if (m_pPSISectionHandler != nullptr)
+				m_pPSISectionHandler->OnPSISection(this, &m_PSISection);
+			LIBISDB_TRACE_VERBOSE(
+				LIBISDB_STR("PSISection Stored: table_id {:02X} | {} / {} bytes\n"),
+				m_PSISection.GetTableID(), m_PSISection.GetSize(), m_StoreSize);
+		} else {
+			if (m_CRCErrorCount < std::numeric_limits<unsigned long>::max())
+				m_CRCErrorCount++;
+			LIBISDB_TRACE_WARNING(
+				LIBISDB_STR("PSISection CRC Error: table_id {:02X} | {} / {} bytes\n"),
+				m_PSISection.GetTableID(), m_PSISection.GetSize(), m_StoreSize);
+		}
 	}
 
 	m_PSISection.Reset();

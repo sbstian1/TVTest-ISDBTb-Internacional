@@ -809,7 +809,7 @@ bool EPGDatabase::UpdateSection(
 			const ParentalRatingDescriptor *pParentalDesc = pDescBlock->GetDescriptor<ParentalRatingDescriptor>();
 			if (pParentalDesc != nullptr && pParentalDesc->GetRatingCount() > 0) {
 				ParentalRatingDescriptor::RatingInfo Rating;
-				if (pParentalDesc->GetRatingInfo(0, &Rating)) {
+				if (pParentalDesc->GetPreferredRatingInfo(&Rating)) {
 					pEvent->ParentalRating = Rating.Rating;
 					pEvent->ParentalRatingCountryCode = Rating.CountryCode;
 				}
