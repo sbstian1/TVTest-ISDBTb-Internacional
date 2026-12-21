@@ -351,7 +351,7 @@ int CalcDayOfWeek(int Year, int Month, int Day)
 LPCTSTR GetDayOfWeekText(int DayOfWeek)
 {
 	if (DayOfWeek < 0 || DayOfWeek > 6)
-		return TEXT("？");
+		return TEXT("?");
 	static const TCHAR * const DayNames[] = { TEXT("Do"), TEXT("Lu"), TEXT("Ma"), TEXT("Mi"), TEXT("Ju"), TEXT("Vi"), TEXT("Sá") };
 	return GetAppClass().LanguageManager.Translate(DayNames[DayOfWeek]);
 }

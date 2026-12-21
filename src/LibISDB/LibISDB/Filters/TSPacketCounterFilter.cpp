@@ -230,8 +230,7 @@ void TSPacketCounterFilter::OnPATSection(const PSITableBase *pTable, const PSISe
 		m_ServiceList.push_back(Info);
 
 		if (Info.PMTPID != PID_PAT && Info.PMTPID < 0x1FFF
-				&& (m_PIDMapManager.GetMapTarget(Info.PMTPID) == nullptr
-					|| m_PIDMapManager.GetMapTarget<PMTTable>(Info.PMTPID) != nullptr)) {
+				&& m_PIDMapManager.GetMapTarget(Info.PMTPID) == nullptr) {
 			m_PIDMapManager.MapTarget(Info.PMTPID, PSITableBase::CreateWithHandler<PMTTable>(&TSPacketCounterFilter::OnPMTSection, this));
 		}
 	}

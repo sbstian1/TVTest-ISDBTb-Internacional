@@ -187,7 +187,7 @@ void CTVCaptionISDBTb::ApplyLiveSettings() {
 
             if (saved_cap.has_value() && saved_pts >= 0 && renderer_[i]) {
                 aribcaption::Caption capCopy = *saved_cap;
-                NormalizeLatinCaption(capCopy, profile_c_);
+                NormalizeLatinCaption(capCopy, profile_c_, last_eit_lang_[i]);
                 renderer_[i]->AppendCaption(std::move(capCopy));
                 RenderStream(idx, true);
             }
@@ -336,6 +336,7 @@ void CTVCaptionISDBTb::ResetDecoders() {
         last_raw_caption_[i].reset();
         last_render_pts_[i] = -1;
         expire_tick_[i] = 0;
+        last_eit_lang_[i] = 0;
     }
 }
 
@@ -356,9 +357,10 @@ void CTVCaptionISDBTb::UpdateActiveServiceInfo() {
     demuxer_.SetActiveService(serviceId, videoPid, subPid);
 }
 
-void CTVCaptionISDBTb::NormalizeLatinCaption(aribcaption::Caption& caption, bool is_profile_c) const {
+void CTVCaptionISDBTb::NormalizeLatinCaption(aribcaption::Caption& caption, bool is_profile_c, uint32_t eit_lang_code) const {
     if (caption.iso6392_language_code == 0) {
-        caption.iso6392_language_code = aribcaption::ThreeCC("spa");
+        // ABNT NBR 15604 Clause 12: prefer EIT-signaled caption language before defaulting to Spanish
+        caption.iso6392_language_code = (eit_lang_code != 0) ? eit_lang_code : aribcaption::ThreeCC("spa");
     }
 
     const float text_scale = static_cast<float>(std::clamp(settings_.text_scale_pct, 50, 150)) / 100.0f;
@@ -684,8 +686,11 @@ void CTVCaptionISDBTb::ProcessCaptionPacket(const isdbtb::SubtitlePesPacket& pkt
         last_raw_caption_[idx] = *decRes.caption;
     }
 
+    uint32_t eit_lang = (second_language_ && pkt.eit_lang2 != 0) ? pkt.eit_lang2 : pkt.eit_lang1;
+    last_eit_lang_[idx] = eit_lang;
+
     aribcaption::Caption renderCap = *last_raw_caption_[idx];
-    NormalizeLatinCaption(renderCap, profile_c_);
+    NormalizeLatinCaption(renderCap, profile_c_, eit_lang);
 
     if ((decRes.caption->flags & aribcaption::CaptionFlags::kCaptionFlagsWaitDuration) &&
         wait_dur > 0 && wait_dur != aribcaption::DURATION_INDEFINITE) {

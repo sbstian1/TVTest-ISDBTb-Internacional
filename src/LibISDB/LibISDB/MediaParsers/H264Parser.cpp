@@ -254,6 +254,55 @@ bool H264AccessUnit::ParseHeader()
 			}
 
 			m_FoundSPS = true;
+		} else if (NALUnitType == 0x06) {
+			// Supplemental Enhancement Information (SEI) - parse AFD ("DTG1" per ABNT NBR 15602-1 Clause 10)
+			m_RBSPBuffer.assign(&m_pData[Pos], &m_pData[Pos] + NALUnitSize);
+			const size_t RBSPSize = EBSPToRBSP(m_RBSPBuffer.data(), m_RBSPBuffer.size());
+			if (RBSPSize != static_cast<size_t>(-1)) {
+				const uint8_t *pSEI = m_RBSPBuffer.data();
+				size_t SEIPos = 0;
+				while (SEIPos < RBSPSize && pSEI[SEIPos] != 0x80_u8) {
+					uint32_t PayloadType = 0;
+					while (SEIPos < RBSPSize && pSEI[SEIPos] == 0xFF_u8) {
+						PayloadType += 255;
+						++SEIPos;
+					}
+					if (SEIPos >= RBSPSize)
+						break;
+					PayloadType += pSEI[SEIPos++];
+
+					uint32_t PayloadSize = 0;
+					while (SEIPos < RBSPSize && pSEI[SEIPos] == 0xFF_u8) {
+						PayloadSize += 255;
+						++SEIPos;
+					}
+					if (SEIPos >= RBSPSize)
+						break;
+					PayloadSize += pSEI[SEIPos++];
+
+					if (PayloadSize > RBSPSize - SEIPos)
+						break;
+
+					// user_data_registered_itu_t_t35 (payloadType == 4):
+					// country_code 0xB5, provider_code 0x0031 (ATSC/ISDB-Tb) or 0x002F (DVB), "DTG1"
+					if (PayloadType == 4 && PayloadSize >= 8) {
+						const uint8_t *pPayload = &pSEI[SEIPos];
+						if (pPayload[0] == 0xB5_u8
+								&& pPayload[1] == 0x00_u8
+								&& (pPayload[2] == 0x31_u8 || pPayload[2] == 0x2F_u8)
+								&& pPayload[3] == 'D' && pPayload[4] == 'T'
+								&& pPayload[5] == 'G' && pPayload[6] == '1') {
+							const bool ActiveFormatFlag = (pPayload[7] & 0x40_u8) != 0;
+							if (ActiveFormatFlag && PayloadSize >= 9)
+								m_ActiveFormat = pPayload[8] & 0x0F_u8;
+							else
+								m_ActiveFormat = ACTIVE_FORMAT_INVALID;
+						}
+					}
+
+					SEIPos += PayloadSize;
+				}
+			}
 		} else if (NALUnitType == 0x09) {
 			// Access unit delimiter
 			m_Header.AUD.PrimaryPicType = m_pData[Pos] >> 5;
@@ -274,6 +323,7 @@ void H264AccessUnit::Reset() noexcept
 	ClearSize();
 
 	m_FoundSPS = false;
+	m_ActiveFormat = ACTIVE_FORMAT_INVALID;
 	m_Header = Header();
 }
 

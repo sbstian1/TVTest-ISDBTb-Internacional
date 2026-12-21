@@ -40,6 +40,8 @@ namespace LibISDB
 		: public DataBuffer
 	{
 	public:
+		static constexpr uint8_t ACTIVE_FORMAT_INVALID = 0xFF_u8;
+
 		struct TimingInfo {
 			uint32_t NumUnitsInTick;
 			uint32_t TimeScale;
@@ -55,6 +57,8 @@ namespace LibISDB
 		uint16_t GetVerticalSize() const noexcept;
 		bool GetSAR(ReturnArg<uint16_t> Horizontal, ReturnArg<uint16_t> Vertical) const noexcept;
 		bool GetTimingInfo(ReturnArg<TimingInfo> Info) const noexcept;
+		uint8_t GetActiveFormat() const noexcept { return m_ActiveFormat; }
+		bool HasActiveFormat() const noexcept { return m_ActiveFormat <= 0x0F_u8; }
 
 	protected:
 		int GetSubWidthC() const noexcept;
@@ -132,7 +136,8 @@ namespace LibISDB
 		};
 
 		bool m_FoundSPS;
-		std::vector<uint8_t> m_RBSPBuffer; // SPS converted to RBSP (the access unit itself is left unchanged)
+		uint8_t m_ActiveFormat;
+		std::vector<uint8_t> m_RBSPBuffer; // SPS/SEI converted to RBSP (the access unit itself is left unchanged)
 		Header m_Header;
 	};
 

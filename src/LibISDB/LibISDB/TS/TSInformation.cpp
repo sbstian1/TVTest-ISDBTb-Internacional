@@ -277,14 +277,14 @@ bool GetLanguageText_ja(
 		const CharType *pSimpleText;
 		const CharType *pShortText;
 	} LanguageList[] = {
-		{LANGUAGE_CODE_JPN, LIBISDB_STR("Japonés"),       LIBISDB_STR("Japonés"), LIBISDB_STR("JAP")},
-		{LANGUAGE_CODE_ENG, LIBISDB_STR("Inglés"),         LIBISDB_STR("Inglés"),   LIBISDB_STR("ING")},
-		{LANGUAGE_CODE_DEU, LIBISDB_STR("Alemán"),     LIBISDB_STR("Alemán"),   LIBISDB_STR("ALE")},
-		{LANGUAGE_CODE_FRA, LIBISDB_STR("Francés"),   LIBISDB_STR("Francés"),   LIBISDB_STR("FRA")},
-		{LANGUAGE_CODE_ITA, LIBISDB_STR("Italiano"),   LIBISDB_STR("Italiano"),   LIBISDB_STR("ITA")},
-		{LANGUAGE_CODE_RUS, LIBISDB_STR("Ruso"),     LIBISDB_STR("Ruso"),   LIBISDB_STR("RUS")},
-		{LANGUAGE_CODE_ZHO, LIBISDB_STR("Chino"),       LIBISDB_STR("Chino"), LIBISDB_STR("CHI")},
-		{LANGUAGE_CODE_KOR, LIBISDB_STR("Coreano"),       LIBISDB_STR("Coreano"), LIBISDB_STR("COR")},
+		{LANGUAGE_CODE_JPN, LIBISDB_STR("Japonés"),          LIBISDB_STR("Japonés"),          LIBISDB_STR("JPN")},
+		{LANGUAGE_CODE_ENG, LIBISDB_STR("Inglés"),           LIBISDB_STR("Inglés"),           LIBISDB_STR("ENG")},
+		{LANGUAGE_CODE_DEU, LIBISDB_STR("Alemán"),           LIBISDB_STR("Alemán"),           LIBISDB_STR("DEU")},
+		{LANGUAGE_CODE_FRA, LIBISDB_STR("Francés"),          LIBISDB_STR("Francés"),          LIBISDB_STR("FRA")},
+		{LANGUAGE_CODE_ITA, LIBISDB_STR("Italiano"),         LIBISDB_STR("Italiano"),         LIBISDB_STR("ITA")},
+		{LANGUAGE_CODE_RUS, LIBISDB_STR("Ruso"),             LIBISDB_STR("Ruso"),             LIBISDB_STR("RUS")},
+		{LANGUAGE_CODE_ZHO, LIBISDB_STR("Chino"),            LIBISDB_STR("Chino"),            LIBISDB_STR("ZHO")},
+		{LANGUAGE_CODE_KOR, LIBISDB_STR("Coreano"),          LIBISDB_STR("Coreano"),          LIBISDB_STR("KOR")},
 		{LANGUAGE_CODE_POR, LIBISDB_STR("Portugués"),        LIBISDB_STR("Portugués"),        LIBISDB_STR("POR")},
 		{LANGUAGE_CODE_SPA, LIBISDB_STR("Español"),          LIBISDB_STR("Español"),          LIBISDB_STR("ESP")},
 		{LANGUAGE_CODE_ESL, LIBISDB_STR("Español"),          LIBISDB_STR("Español"),          LIBISDB_STR("ESP")},

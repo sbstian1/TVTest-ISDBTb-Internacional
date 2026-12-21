@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <vector>
 #include <array>
+#include <unordered_map>
 #include <functional>
 
 namespace isdbtb {
@@ -15,6 +16,8 @@ struct SubtitlePesPacket {
     int64_t pcr_90k = -1;          // Snapshot of stream 33-bit 90kHz PCR (-1 if unknown)
     bool is_superimpose = false;
     bool is_profile_c = false;
+    uint32_t eit_lang1 = 0;        // ISO-639-2 ThreeCC from EIT (ABNT NBR 15604 Clause 12)
+    uint32_t eit_lang2 = 0;        // Optional 2nd caption language from EIT
 };
 
 class PsiSectionCollector {
@@ -57,6 +60,7 @@ public:
     int GetPcrPid() const { return pcr_pid_; }
     int64_t GetStreamPcr90k() const { return last_pcr_90k_; }
     bool IsProfileC() const { return is_profile_c_; }
+    uint32_t GetEitLanguageCode(bool second_lang = false) const;
 
 private:
     struct PmtEntry {
@@ -70,12 +74,20 @@ private:
         PsiSectionCollector collector;
     };
 
+    struct ServiceEitLang {
+        uint32_t lang1 = 0;
+        uint32_t lang2 = 0;
+        int rank = 0;  // Higher = more authoritative (0xC7 > 0xC4 > 0x4D, H-EIT > M-EIT > L-EIT)
+    };
+
     void OnPatSection(const uint8_t* sec, size_t len);
     void OnPmtSection(PmtEntry& entry, const uint8_t* sec, size_t len);
+    void OnEitSection(const uint8_t* sec, size_t len, int eit_tier);
     void UpdateSelectedPids();
     void HandleCompletePes(const uint8_t* pes, size_t len, bool is_superimpose_stream, const PacketReadyCallback& on_packet);
 
     uint16_t target_service_id_ = 0;
+    uint16_t selected_service_id_ = 0;
     int target_video_pid_ = -1;
     int fallback_subtitle_pid_ = -1;
 
@@ -86,7 +98,11 @@ private:
     bool is_profile_c_ = false;
 
     PsiSectionCollector pat_collector_;
+    PsiSectionCollector heit_collector_;
+    PsiSectionCollector meit_collector_;
+    PsiSectionCollector leit_collector_;
     std::vector<PmtEntry> pmts_;
+    std::unordered_map<uint16_t, ServiceEitLang> eit_langs_;
 
     PesAssembler caption_pes_;
     PesAssembler superimpose_pes_;

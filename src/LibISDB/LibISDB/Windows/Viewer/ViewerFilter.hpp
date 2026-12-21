@@ -165,6 +165,7 @@ namespace LibISDB
 		bool GetDestSize(ReturnArg<int> Width, ReturnArg<int> Height) const;
 
 		bool GetVideoAspectRatio(ReturnArg<int> AspectRatioX, ReturnArg<int> AspectRatioY) const;
+		uint8_t GetVideoActiveFormat() const;
 		bool SetForcedAspectRatio(int AspectX, int AspectY);
 		bool GetForcedAspectRatio(ReturnArg<int> AspectX, ReturnArg<int> AspectY) const;
 		bool GetEffectiveAspectRatio(ReturnArg<int> AspectX, ReturnArg<int> AspectY) const;

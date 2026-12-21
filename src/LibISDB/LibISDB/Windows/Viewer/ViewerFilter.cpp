@@ -1297,6 +1297,21 @@ bool ViewerFilter::GetOriginalVideoSize(ReturnArg<int> Width, ReturnArg<int> Hei
 }
 
 
+uint8_t ViewerFilter::GetVideoActiveFormat() const
+{
+	BlockLock Lock(m_FilterLock);
+
+	if (m_pVideoParser != nullptr) {
+		DirectShow::VideoParser::VideoInfo Info;
+		if (m_pVideoParser->GetVideoInfo(&Info))
+			return Info.ActiveFormat;
+	}
+
+	BlockLock ResizeLock(m_ResizeLock);
+	return m_VideoInfo.ActiveFormat;
+}
+
+
 bool ViewerFilter::GetCroppedVideoSize(ReturnArg<int> Width, ReturnArg<int> Height) const
 {
 	RECT rc;

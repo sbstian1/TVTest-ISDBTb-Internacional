@@ -627,8 +627,8 @@ bool AACDecoder_FDK::DecodeStream(const uint8_t *pData, size_t *pDataSize, Retur
 			m_AudioInfo.DualMono =
 				(OrigChannels == 2)
 				&& (pStreamInfo->aacNumChannels == 2)
-				&& (pStreamInfo->channelConfig == 0)
-				&& ((pStreamInfo->flags & AC_PS_PRESENT) == 0);
+				&& ((pStreamInfo->flags & AC_PS_PRESENT) == 0)
+				&& ((pStreamInfo->flags & AC_DUAL_MONO_ELEMENTS) != 0);
 
 			Info->pData = pOutPCM;
 			Info->SampleCount = pStreamInfo->frameSize;

@@ -53,7 +53,7 @@ private:
     void DrainDuePendingPes();
     void ProcessCaptionPacket(const isdbtb::SubtitlePesPacket& pkt);
     void MergeIncrementalCaption(aribcaption::Caption& base, const aribcaption::Caption& delta) const;
-    void NormalizeLatinCaption(aribcaption::Caption& caption, bool is_profile_c) const;
+    void NormalizeLatinCaption(aribcaption::Caption& caption, bool is_profile_c, uint32_t eit_lang_code) const;
     void RenderStream(StreamIndex index, bool redraw_only);
     void CheckExpirations();
 
@@ -92,6 +92,7 @@ private:
 
     int64_t last_render_pts_[STREAM_MAX] = {-1, -1};
     ULONGLONG expire_tick_[STREAM_MAX] = {0, 0};
+    uint32_t last_eit_lang_[STREAM_MAX] = {0, 0};
     std::optional<aribcaption::Caption> last_raw_caption_[STREAM_MAX];
 
     isdbtb::SubtitleOverlayManager overlay_;

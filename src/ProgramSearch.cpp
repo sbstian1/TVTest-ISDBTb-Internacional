@@ -1378,7 +1378,7 @@ INT_PTR CEventSearchSettingsDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam,
 		// CA
 		{
 			static const LPCTSTR pszCAList[] = {
-				TEXT("Gratuito"),
+				TEXT("Abierto"),
 				TEXT("De pago"),
 			};
 

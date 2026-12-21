@@ -1544,7 +1544,7 @@ bool CInformationPanel::CProgramInfoItem::Update()
 	CStaticStringFormatter Formatter(szText, lengthof(szText));
 
 	if (m_fNext)
-		Formatter.Append(GetAppClass().LanguageManager.Translate(TEXT("Sig : ")));
+		Formatter.Append(GetAppClass().LanguageManager.Translate(TEXT("Sig: ")));
 
 	LibISDB::EventInfo EventInfo;
 

@@ -113,10 +113,28 @@ namespace LibISDB
 			struct EmergencyInfo {
 				bool IsActive = false;
 				bool SignalLevel = false;
+				bool FromPMT = false;
 				uint16_t ServiceID = SERVICE_ID_INVALID;
 				std::vector<uint16_t> AreaCodeList;
 			};
 			EmergencyInfo Emergency;
+
+			struct CopyControlInfo {
+				bool HasDigitalCopyControl = false;
+				uint8_t DigitalRecordingControlData = 0;
+				uint8_t CopyControlType = 0;
+				uint8_t APSControlData = 0;
+				bool HasContentAvailability = false;
+				bool CopyRestrictionMode = true;
+				bool ImageConstraintToken = true;
+				bool RetentionMode = false;
+				uint8_t RetentionState = 0x07_u8;
+				bool EncryptionMode = true;
+
+				bool HasAny() const noexcept { return HasDigitalCopyControl || HasContentAvailability; }
+			};
+			CopyControlInfo PMTCopyControl;
+			CopyControlInfo SDTCopyControl;
 		};
 
 		typedef std::vector<ServiceInfo> ServiceList;
@@ -272,6 +290,8 @@ namespace LibISDB
 		uint8_t GetServiceType(int Index) const;
 		uint16_t GetLogoID(int Index) const;
 		bool GetServiceEmergencyInfo(int Index, ReturnArg<ServiceInfo::EmergencyInfo> Info) const;
+		// Source: 1=PMT, 2=EIT, 3=SDT (ABNT NBR 15603-2 PMT > EIT > SDT priority)
+		bool GetServiceCopyControlInfo(int Index, ReturnArg<ServiceInfo::CopyControlInfo> Info, uint8_t *pSource = nullptr) const;
 
 		uint16_t GetTransportStreamID() const;
 		uint16_t GetNetworkID() const;
@@ -402,6 +422,7 @@ namespace LibISDB
 			String NetworkName;
 			String TSName;
 			std::vector<uint16_t> PartialReceptionServiceList;
+			std::vector<ServiceInfo::EmergencyInfo> EmergencyList;
 
 			void Reset() { *this = NITInfo(); }
 		};
@@ -438,6 +459,11 @@ namespace LibISDB
 		TOTInterpolationInfo m_TOTInterpolation;
 
 	private:
+		static void ExtractCopyControlFromDescriptorBlock(
+			const DescriptorBlock *pDescBlock, ServiceInfo::CopyControlInfo *pInfo);
+		static void ExtractEmergencyFromDescriptorBlock(
+			const DescriptorBlock *pDescBlock, std::vector<ServiceInfo::EmergencyInfo> *pList);
+		void ApplyNITEmergencyFallback();
 		void UpdateNITCurrentTSInfo();
 		void OnPATSection(const PSITableBase *pTable, const PSISection *pSection);
 		void OnPMTSection(const PSITableBase *pTable, const PSISection *pSection);

@@ -741,6 +741,131 @@ bool AnalyzerFilter::GetServiceEmergencyInfo(int Index, ReturnArg<ServiceInfo::E
 }
 
 
+bool AnalyzerFilter::GetServiceCopyControlInfo(
+	int Index, ReturnArg<ServiceInfo::CopyControlInfo> Info, uint8_t *pSource) const
+{
+	if (!Info)
+		return false;
+
+	BlockLock Lock(m_FilterLock);
+
+	if (static_cast<unsigned int>(Index) >= m_ServiceList.size())
+		return false;
+
+	const ServiceInfo &Svc = m_ServiceList[Index];
+
+	// ABNT NBR 15603-2 / ARIB STD-B10 priority: PMT > EIT > SDT (informational metadata)
+	if (Svc.PMTCopyControl.HasAny()) {
+		*Info = Svc.PMTCopyControl;
+		if (pSource != nullptr)
+			*pSource = 1;
+		return true;
+	}
+
+#ifdef LIBISDB_ANALYZER_FILTER_EIT_SUPPORT
+	ServiceInfo::CopyControlInfo EITCopy;
+	const DescriptorBlock *pEITDesc = GetHEITItemDesc(Index, false);
+#ifdef LIBISDB_ANALYZER_FILTER_L_EIT_SUPPORT
+	if (pEITDesc == nullptr)
+		pEITDesc = GetLEITItemDesc(Index, false);
+#endif
+	if (pEITDesc != nullptr) {
+		ExtractCopyControlFromDescriptorBlock(pEITDesc, &EITCopy);
+		if (EITCopy.HasAny()) {
+			*Info = EITCopy;
+			if (pSource != nullptr)
+				*pSource = 2;
+			return true;
+		}
+	}
+#endif
+
+	if (Svc.SDTCopyControl.HasAny()) {
+		*Info = Svc.SDTCopyControl;
+		if (pSource != nullptr)
+			*pSource = 3;
+		return true;
+	}
+
+	*Info = ServiceInfo::CopyControlInfo();
+	if (pSource != nullptr)
+		*pSource = 0;
+	return false;
+}
+
+
+void AnalyzerFilter::ExtractCopyControlFromDescriptorBlock(
+	const DescriptorBlock *pDescBlock, ServiceInfo::CopyControlInfo *pInfo)
+{
+	if (pInfo == nullptr)
+		return;
+	*pInfo = ServiceInfo::CopyControlInfo();
+	if (pDescBlock == nullptr)
+		return;
+
+	if (const DigitalCopyControlDescriptor *pCopyDesc =
+			pDescBlock->GetDescriptor<DigitalCopyControlDescriptor>();
+			pCopyDesc != nullptr) {
+		pInfo->HasDigitalCopyControl = true;
+		pInfo->DigitalRecordingControlData = pCopyDesc->GetDigitalRecordingControlData();
+		pInfo->CopyControlType = pCopyDesc->GetCopyControlType();
+		pInfo->APSControlData = pCopyDesc->GetAPSControlData();
+	}
+
+	if (const ContentAvailabilityDescriptor *pAvailDesc =
+			pDescBlock->GetDescriptor<ContentAvailabilityDescriptor>();
+			pAvailDesc != nullptr) {
+		pInfo->HasContentAvailability = true;
+		pInfo->CopyRestrictionMode = pAvailDesc->GetCopyRestrictionMode();
+		pInfo->ImageConstraintToken = pAvailDesc->GetImageConstraintToken();
+		pInfo->RetentionMode = pAvailDesc->GetRetentionMode();
+		pInfo->RetentionState = pAvailDesc->GetRetentionState();
+		pInfo->EncryptionMode = pAvailDesc->GetEncryptionMode();
+	}
+}
+
+
+void AnalyzerFilter::ExtractEmergencyFromDescriptorBlock(
+	const DescriptorBlock *pDescBlock, std::vector<ServiceInfo::EmergencyInfo> *pList)
+{
+	if (pDescBlock == nullptr || pList == nullptr)
+		return;
+
+	pDescBlock->EnumDescriptors<EmergencyInformationDescriptor>(
+		[pList](const EmergencyInformationDescriptor *pEmergDesc) {
+			for (int i = 0; i < pEmergDesc->GetServiceCount(); i++) {
+				EmergencyInformationDescriptor::ServiceInfo Svc;
+				if (pEmergDesc->GetServiceInfo(i, &Svc) && Svc.StartEndFlag) {
+					ServiceInfo::EmergencyInfo Entry;
+					Entry.IsActive = true;
+					Entry.SignalLevel = Svc.SignalLevel;
+					Entry.FromPMT = false;
+					Entry.ServiceID = Svc.ServiceID;
+					Entry.AreaCodeList = Svc.AreaCodeList;
+					pList->push_back(std::move(Entry));
+				}
+			}
+		});
+}
+
+
+void AnalyzerFilter::ApplyNITEmergencyFallback()
+{
+	for (ServiceInfo &Service : m_ServiceList) {
+		if (Service.Emergency.FromPMT)
+			continue;
+
+		Service.Emergency = ServiceInfo::EmergencyInfo();
+		for (const auto &Entry : m_NITInfo.EmergencyList) {
+			if (Entry.IsActive && Entry.ServiceID == Service.ServiceID) {
+				Service.Emergency = Entry;
+				break;
+			}
+		}
+	}
+}
+
+
 uint16_t AnalyzerFilter::GetTransportStreamID() const
 {
 	BlockLock Lock(m_FilterLock);
@@ -2122,6 +2247,8 @@ void AnalyzerFilter::OnPATSection(const PSITableBase *pTable, const PSISection *
 		Info.ParentalRating = 0;
 		Info.ParentalRatingCountryCode = 0;
 		Info.Emergency = {};
+		Info.PMTCopyControl = {};
+		Info.SDTCopyControl = {};
 
 		// PMT の PID をマップ (固定 PSI/SI PID を上書きせず、共有 PMT PID の重複登録を防ぐ)
 		if (!IsReservedFixedPID(Info.PMTPID)
@@ -2155,6 +2282,8 @@ void AnalyzerFilter::OnPATSection(const PSITableBase *pTable, const PSISection *
 	if (m_NITUpdated && (m_TransportStreamID != OldTransportStreamID)) {
 		UpdateNITCurrentTSInfo();
 		QueuePendingEvent(PendingEventType::NITUpdated);
+	} else if (m_NITUpdated && !m_NITInfo.EmergencyList.empty()) {
+		ApplyNITEmergencyFallback();
 	}
 }
 
@@ -2197,6 +2326,10 @@ void AnalyzerFilter::GetSDTServiceInfo(ServiceInfo *pServiceInfo, const SDTTable
 		if (pLogoDesc != nullptr) {
 			pServiceInfo->LogoID = pLogoDesc->GetLogoID();
 		}
+
+		ExtractCopyControlFromDescriptorBlock(pDescBlock, &pServiceInfo->SDTCopyControl);
+	} else {
+		pServiceInfo->SDTCopyControl = {};
 	}
 }
 
@@ -2356,11 +2489,14 @@ void AnalyzerFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *
 			m_PIDMapManager.MapTarget(PCRPID, new PCRTable);
 	}
 
-	// ECM, Parental Rating (PMT > EIT) & EWBS (Emergency Information Descriptor 0xFC)
+	// ECM, Parental Rating (PMT > EIT), Copy Control (PMT > EIT > SDT) & EWBS (0xFC)
 	Info.ParentalRating = 0;
 	Info.ParentalRatingCountryCode = 0;
 	Info.Emergency = ServiceInfo::EmergencyInfo();
+	Info.PMTCopyControl = ServiceInfo::CopyControlInfo();
 	if (const DescriptorBlock *pPMTDesc = pPMTTable->GetPMTDescriptorBlock(); pPMTDesc != nullptr) {
+		ExtractCopyControlFromDescriptorBlock(pPMTDesc, &Info.PMTCopyControl);
+
 		if (const ParentalRatingDescriptor *pParentalDesc =
 				pPMTDesc->GetDescriptor<ParentalRatingDescriptor>();
 				pParentalDesc != nullptr && pParentalDesc->GetRatingCount() > 0) {
@@ -2389,6 +2525,7 @@ void AnalyzerFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *
 				EmergencyInformationDescriptor::ServiceInfo Svc;
 				if (pEmergDesc->GetServiceInfo(i, &Svc) && (Svc.ServiceID == Info.ServiceID)) {
 					FoundExactService = true;
+					Info.Emergency.FromPMT = true;
 					if (Svc.StartEndFlag) {
 						Info.Emergency.IsActive = true;
 						Info.Emergency.SignalLevel = Svc.SignalLevel;
@@ -2403,12 +2540,22 @@ void AnalyzerFilter::OnPMTSection(const PSITableBase *pTable, const PSISection *
 					EmergencyInformationDescriptor::ServiceInfo Svc;
 					if (pEmergDesc->GetServiceInfo(i, &Svc) && Svc.StartEndFlag) {
 						Info.Emergency.IsActive = true;
+						Info.Emergency.FromPMT = true;
 						Info.Emergency.SignalLevel = Svc.SignalLevel;
 						Info.Emergency.ServiceID = Svc.ServiceID;
 						Info.Emergency.AreaCodeList = Svc.AreaCodeList;
 						break;
 					}
 				}
+			}
+		}
+	}
+
+	if (!Info.Emergency.FromPMT && !m_NITInfo.EmergencyList.empty()) {
+		for (const auto &Entry : m_NITInfo.EmergencyList) {
+			if (Entry.IsActive && Entry.ServiceID == Info.ServiceID) {
+				Info.Emergency = Entry;
+				break;
 			}
 		}
 	}
@@ -2612,7 +2759,12 @@ void AnalyzerFilter::UpdateNITCurrentTSInfo()
 	m_NITInfo.PartialReceptionServiceList.clear();
 	m_NITInfo.TSName.clear();
 	m_NITInfo.RemoteControlKeyID = 0;
+	m_NITInfo.EmergencyList.clear();
 	bool MatchedCurrentTS = false;
+
+	if (const NITTable *pFirstNIT = pNITMultiTable->GetNITTable(0); pFirstNIT != nullptr) {
+		ExtractEmergencyFromDescriptorBlock(pFirstNIT->GetNetworkDescriptorBlock(), &m_NITInfo.EmergencyList);
+	}
 
 	for (uint16_t SectionNo = 0; SectionNo < pNITMultiTable->GetNITSectionCount(); SectionNo++) {
 		const NITTable *pNITTable = pNITMultiTable->GetNITTable(SectionNo);
@@ -2685,11 +2837,15 @@ void AnalyzerFilter::UpdateNITCurrentTSInfo()
 					m_NITInfo.RemoteControlKeyID = (KeyID >= 1 && KeyID <= 99) ? KeyID : 0;
 				}
 
+				ExtractEmergencyFromDescriptorBlock(pDescBlock, &m_NITInfo.EmergencyList);
+
 				if (IsCurrentTS)
 					MatchedCurrentTS = true;
 			}
 		}
 	}
+
+	ApplyNITEmergencyFallback();
 }
 
 
@@ -2728,6 +2884,7 @@ void AnalyzerFilter::OnNITSection(const PSITableBase *pTable, const PSISection *
 				m_NITInfo.BroadcastingFlag = pSysManageDesc->GetBroadcastingFlag();
 				m_NITInfo.BroadcastingID   = pSysManageDesc->GetBroadcastingID();
 			}
+			ExtractEmergencyFromDescriptorBlock(pDescBlock, &m_NITInfo.EmergencyList);
 		}
 	}
 
@@ -2817,12 +2974,16 @@ void AnalyzerFilter::OnNITSection(const PSITableBase *pTable, const PSISection *
 						m_NITInfo.RemoteControlKeyID = (KeyID >= 1 && KeyID <= 99) ? KeyID : 0;
 					}
 
+					ExtractEmergencyFromDescriptorBlock(pDescBlock, &m_NITInfo.EmergencyList);
+
 					if (IsCurrentTS)
 						MatchedCurrentTS = true;
 				}
 			}
 		}
 	}
+
+	ApplyNITEmergencyFallback();
 
 	m_NITUpdated = true;
 

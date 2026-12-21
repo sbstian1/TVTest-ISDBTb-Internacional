@@ -49,6 +49,8 @@ namespace LibISDB::DirectShow
 				bool operator == (const Rational &rhs) const noexcept = default;
 			};
 
+			static constexpr uint8_t ACTIVE_FORMAT_INVALID = 0xFF_u8;
+
 			int OriginalWidth = 0;
 			int OriginalHeight = 0;
 			int DisplayWidth = 0;
@@ -58,6 +60,7 @@ namespace LibISDB::DirectShow
 			int AspectRatioX = 0;
 			int AspectRatioY = 0;
 			Rational FrameRate;
+			uint8_t ActiveFormat = ACTIVE_FORMAT_INVALID;
 
 			VideoInfo() = default;
 			VideoInfo(
@@ -75,7 +78,20 @@ namespace LibISDB::DirectShow
 			{
 			}
 
-			bool operator == (const VideoInfo &rhs) const noexcept = default;
+			bool operator == (const VideoInfo &rhs) const noexcept
+			{
+				// Compare geometry and frame rate only; AFD changes are informational
+				// and must not trigger video window resize or Pan&Scan resets.
+				return (OriginalWidth == rhs.OriginalWidth)
+					&& (OriginalHeight == rhs.OriginalHeight)
+					&& (DisplayWidth == rhs.DisplayWidth)
+					&& (DisplayHeight == rhs.DisplayHeight)
+					&& (DisplayPosX == rhs.DisplayPosX)
+					&& (DisplayPosY == rhs.DisplayPosY)
+					&& (AspectRatioX == rhs.AspectRatioX)
+					&& (AspectRatioY == rhs.AspectRatioY)
+					&& (FrameRate == rhs.FrameRate);
+			}
 
 			void Reset() noexcept
 			{

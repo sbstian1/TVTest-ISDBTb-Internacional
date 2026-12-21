@@ -487,9 +487,13 @@ namespace TVTest
 							if (colCount < 1)
 								colCount = 1;
 						}
+						const int lvCtrlID = ::GetDlgCtrlID(hwndChild);
 						const int itemCount = ListView_GetItemCount(hwndChild);
 						for (int row = 0; row < itemCount; row++) {
 							for (int col = 0; col < colCount; col++) {
+								// Do not translate keyboard shortcut key names in Accelerator list
+								if (lvCtrlID == IDC_ACCELERATOR_LIST && col >= 1)
+									continue;
 								wchar_t szItemText[256] = {};
 								ListView_GetItemText(hwndChild, row, col, szItemText, 255);
 								if (szItemText[0] != L'\0') {
@@ -508,6 +512,7 @@ namespace TVTest
 							((style & CBS_HASSTRINGS) == 0);
 						if (ctrlID != IDC_OPTIONS_LANGUAGE
 								&& ctrlID != IDC_INITIALSETTINGS_LANGUAGE
+								&& ctrlID != IDC_ACCELERATOR_KEY
 								&& !fOwnerDrawNoStrings) {
 							const int itemCount = static_cast<int>(::SendMessage(hwndChild, CB_GETCOUNT, 0, 0));
 							if (itemCount > 0 && itemCount != CB_ERR) {

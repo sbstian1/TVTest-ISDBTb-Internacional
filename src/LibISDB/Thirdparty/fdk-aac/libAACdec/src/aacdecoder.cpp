@@ -3187,6 +3187,11 @@ LINKSPEC_CPP AAC_DECODER_ERROR CAacDecoder_DecodeFrame(
       FDKmemcpy(self->channelIndicesPrev, self->channelIndices,
                 (8) * sizeof(UCHAR)); /* store */
       self->sbrEnabledPrev = self->sbrEnabled;
+      if ((aacChannels == 2) && (el_cnt[ID_SCE] == 2) && (el_cnt[ID_CPE] == 0)) {
+        self->flags[0] |= AC_DUAL_MONO_ELEMENTS;
+      } else {
+        self->flags[0] &= ~AC_DUAL_MONO_ELEMENTS;
+      }
     } else {
       if (self->aacChannels > 0) {
         if ((self->buildUpStatus == AACDEC_RSV60_BUILD_UP_ON) ||

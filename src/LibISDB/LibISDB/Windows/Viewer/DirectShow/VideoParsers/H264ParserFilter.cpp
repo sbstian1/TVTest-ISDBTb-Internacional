@@ -712,6 +712,8 @@ void H264ParserFilter::OnAccessUnit(const H264Parser *pParser, const H264AccessU
 		}
 	}
 
+	Info.ActiveFormat = pAccessUnit->GetActiveFormat();
+
 	if (Info != m_VideoInfo) {
 		// 映像のサイズ及びフレームレートが変わった
 		m_VideoInfo = Info;
@@ -723,6 +725,9 @@ void H264ParserFilter::OnAccessUnit(const H264Parser *pParser, const H264AccessU
 
 		// 通知
 		NotifyVideoInfo();
+	} else if (Info.ActiveFormat != m_VideoInfo.ActiveFormat) {
+		// Keep AFD up-to-date without triggering geometry/Pan&Scan notifications
+		m_VideoInfo.ActiveFormat = Info.ActiveFormat;
 	}
 }
 

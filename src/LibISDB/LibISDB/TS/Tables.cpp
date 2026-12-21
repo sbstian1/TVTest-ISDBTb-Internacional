@@ -214,6 +214,7 @@ void PMTTable::Reset()
 	m_PCRPID = PID_INVALID;
 	m_DescriptorBlock.Reset();
 	m_ESList.clear();
+	m_SectionMap.clear();
 }
 
 
@@ -292,6 +293,34 @@ const DescriptorBlock * PMTTable::GetItemDescriptorBlock(int Index) const
 	if (static_cast<unsigned int>(Index) >= m_ESList.size())
 		return nullptr;
 	return &m_ESList[Index].Descriptors;
+}
+
+
+bool PMTTable::OnPSISection(const PSISectionParser *pSectionParser, const PSISection *pSection)
+{
+	if (pSection->GetTableID() != TABLE_ID)
+		return false;
+
+	// Cache last seen PMT section per program_number so shared PMT PIDs (up to 4 sections/PID
+	// per ISDB-T International Harmonization Pt. 1) do not trigger spurious OnTableUpdate storms.
+	const uint16_t ProgramNumber = pSection->GetTableIDExtension();
+	auto it = m_SectionMap.find(ProgramNumber);
+	const PSISection *pOldSection = nullptr;
+	if (it != m_SectionMap.end()) {
+		if (*pSection == it->second)
+			return false;
+		pOldSection = &it->second;
+	}
+
+	if (OnTableUpdate(pSection, pOldSection)) {
+		m_CurSection = *pSection;
+		m_SectionMap[ProgramNumber] = *pSection;
+		if (m_SectionHandler)
+			m_SectionHandler(this, pSection);
+		return true;
+	}
+
+	return false;
 }
 
 

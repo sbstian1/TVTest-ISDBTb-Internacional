@@ -642,7 +642,7 @@ LPCTSTR CEpgGenre::GetText(int Level1, int Level2) const
 		{ // 0x6
 			TEXT("Variedades"),
 			{
-				TEXT("Auditorio"),
+				TEXT("Programa de estudio"),
 				TEXT("Show"),
 				TEXT("Musical"),
 				TEXT("Making of"),
@@ -655,9 +655,9 @@ LPCTSTR CEpgGenre::GetText(int Level1, int Level2) const
 			}
 		},
 		{ // 0x7
-			TEXT("Reality Show"),
+			TEXT("Reality show"),
 			{
-				TEXT("Reality Show"),
+				TEXT("Reality show"),
 				nullptr, nullptr, nullptr,
 				nullptr, nullptr, nullptr, nullptr,
 				nullptr, nullptr, nullptr, nullptr,

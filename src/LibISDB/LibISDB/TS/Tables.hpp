@@ -121,6 +121,7 @@ namespace LibISDB
 
 	protected:
 	// PSISingleTable
+		bool OnPSISection(const PSISectionParser *pSectionParser, const PSISection *pSection) override;
 		bool OnTableUpdate(const PSISection *pCurSection, const PSISection *pOldSection) override;
 
 		/** PMT の項目 */
@@ -134,6 +135,7 @@ namespace LibISDB
 
 		uint16_t m_PCRPID;                 /**< PCR_PID */
 		DescriptorBlock m_DescriptorBlock; /**< 記述子 */
+		std::map<uint16_t, PSISection> m_SectionMap;
 	};
 
 	/** SDT テーブルクラス */

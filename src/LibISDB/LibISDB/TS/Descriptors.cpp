@@ -2429,6 +2429,43 @@ bool EmergencyInformationDescriptor::StoreContents(const uint8_t *pPayload)
 
 
 
+ContentAvailabilityDescriptor::ContentAvailabilityDescriptor() noexcept
+{
+	Reset();
+}
+
+
+void ContentAvailabilityDescriptor::Reset() noexcept
+{
+	DescriptorBase::Reset();
+
+	m_CopyRestrictionMode = true;
+	m_ImageConstraintToken = true;
+	m_RetentionMode = false;
+	m_RetentionState = 0x07_u8;
+	m_EncryptionMode = true;
+}
+
+
+bool ContentAvailabilityDescriptor::StoreContents(const uint8_t *pPayload)
+{
+	if (m_Tag != TAG)
+		return false;
+	if (m_Length < 1)
+		return false;
+
+	m_CopyRestrictionMode  = (pPayload[0] & 0x40_u8) != 0;
+	m_ImageConstraintToken = (pPayload[0] & 0x20_u8) != 0;
+	m_RetentionMode        = (pPayload[0] & 0x10_u8) != 0;
+	m_RetentionState       = (pPayload[0] & 0x0E_u8) >> 1;
+	m_EncryptionMode       = (pPayload[0] & 0x01_u8) != 0;
+
+	return true;
+}
+
+
+
+
 DataComponentDescriptor::DataComponentDescriptor() noexcept
 {
 	Reset();

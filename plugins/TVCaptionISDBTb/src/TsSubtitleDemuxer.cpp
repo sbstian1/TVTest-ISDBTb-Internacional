@@ -126,9 +126,14 @@ TsSubtitleDemuxer::TsSubtitleDemuxer() = default;
 
 void TsSubtitleDemuxer::Reset() {
     pat_collector_.Reset();
+    heit_collector_.Reset();
+    meit_collector_.Reset();
+    leit_collector_.Reset();
     pmts_.clear();
+    eit_langs_.clear();
     caption_pes_.Reset();
     superimpose_pes_.Reset();
+    selected_service_id_ = target_service_id_;
     caption_pid_ = fallback_subtitle_pid_ > 0 ? fallback_subtitle_pid_ : -1;
     superimpose_pid_ = -1;
     pcr_pid_ = -1;
@@ -194,6 +199,21 @@ void TsSubtitleDemuxer::ProcessTsPacket(const uint8_t* ts_packet, const PacketRe
         return;
     }
 
+    // ABNT NBR 15604 Clause 12: identify closed-caption language from EIT[p/f] (H-EIT / M-EIT / L-EIT)
+    if (pid == 0x0012) {
+        heit_collector_.PushTsPayload(payload, payload_size, unit_start, cc,
+            [this](const uint8_t* sec, size_t len) { OnEitSection(sec, len, 3); });
+        return;
+    } else if (pid == 0x0026) {
+        meit_collector_.PushTsPayload(payload, payload_size, unit_start, cc,
+            [this](const uint8_t* sec, size_t len) { OnEitSection(sec, len, 2); });
+        return;
+    } else if (pid == 0x0027) {
+        leit_collector_.PushTsPayload(payload, payload_size, unit_start, cc,
+            [this](const uint8_t* sec, size_t len) { OnEitSection(sec, len, 1); });
+        return;
+    }
+
     // Note: do not break on first match — up to 4 PMT sections may share a single PMT PID
     for (auto& pmt : pmts_) {
         if (pid == pmt.pmt_pid) {
@@ -226,6 +246,27 @@ bool VerifyMpeg2Crc32(const uint8_t* data, size_t len) noexcept {
         }
     }
     return crc == 0;
+}
+
+uint32_t ParseIso6392Code(const uint8_t* p) noexcept {
+    auto to_lower = [](uint8_t c) noexcept -> uint8_t {
+        if (c >= 'A' && c <= 'Z') return static_cast<uint8_t>(c + ('a' - 'A'));
+        return c;
+    };
+    uint8_t c0 = to_lower(p[0]);
+    uint8_t c1 = to_lower(p[1]);
+    uint8_t c2 = to_lower(p[2]);
+    if (c0 < 'a' || c0 > 'z' || c1 < 'a' || c1 > 'z' || c2 < 'a' || c2 > 'z') {
+        return 0;
+    }
+    // Reject generic undefined/no-content markers so better fallback can win
+    uint32_t code = (static_cast<uint32_t>(c0) << 16) |
+                    (static_cast<uint32_t>(c1) << 8) |
+                    static_cast<uint32_t>(c2);
+    if (code == 0x00756E64u /* "und" */ || code == 0x007A7878u /* "zxx" */) {
+        return 0;
+    }
+    return code;
 }
 }  // namespace
 
@@ -382,6 +423,143 @@ void TsSubtitleDemuxer::OnPmtSection(PmtEntry& entry, const uint8_t* sec, size_t
     UpdateSelectedPids();
 }
 
+void TsSubtitleDemuxer::OnEitSection(const uint8_t* sec, size_t len, int eit_tier) {
+    // Only inspect EIT actual present/following (0x4E), current_next=1, section_number==0 (present event)
+    if (len < 18 || sec[0] != 0x4E) return;
+    if ((sec[5] & 0x01) == 0) return;
+    if (sec[6] != 0x00) return;
+    if (!VerifyMpeg2Crc32(sec, len)) return;
+
+    uint16_t service_id = (static_cast<uint16_t>(sec[3]) << 8) | sec[4];
+    if (service_id == 0) return;
+
+    const uint8_t* p = sec + 14;
+    const uint8_t* end = sec + len - 4;
+
+    uint32_t c7_lang1 = 0, c7_lang2 = 0;
+    uint32_t c4_lang1 = 0, c4_lang2 = 0;
+    uint32_t d4_lang1 = 0;
+
+    while (p + 12 <= end) {
+        size_t desc_loop_len = ((static_cast<size_t>(p[10]) & 0x0F) << 8) | p[11];
+        p += 12;
+        if (p + desc_loop_len > end) break;
+
+        const uint8_t* dp = p;
+        const uint8_t* dend = p + desc_loop_len;
+        while (dp + 2 <= dend) {
+            uint8_t dtag = dp[0];
+            uint8_t dlen = dp[1];
+            dp += 2;
+            if (dp + dlen > dend) break;
+
+            if (dtag == 0xC7 && dlen >= 4) {
+                // Data Content Descriptor (ABNT NBR 15603-2 / ARIB STD-B10)
+                uint16_t dcid = (static_cast<uint16_t>(dp[0]) << 8) | dp[1];
+                size_t sel_len = dp[3];
+                if ((dcid == 0x0008 || dcid == 0x0012) && 4 + sel_len <= dlen) {
+                    const uint8_t* sel = dp + 4;
+                    if (sel_len >= 1) {
+                        uint8_t num_langs = sel[0];
+                        size_t sp = 1;
+                        for (uint8_t li = 0; li < num_langs && sp < sel_len; ++li) {
+                            uint8_t lang_tag = (sel[sp] >> 5) & 0x07;
+                            uint8_t dmf = sel[sp] & 0x0F;
+                            sp++;
+                            if (dmf == 0x0C || dmf == 0x0D || dmf == 0x0E) {
+                                if (sp >= sel_len) break;
+                                sp++;  // DC byte
+                            }
+                            if (sp + 3 > sel_len) break;
+                            uint32_t code = ParseIso6392Code(sel + sp);
+                            sp += 3;
+                            if (code != 0) {
+                                if (lang_tag == 0 || c7_lang1 == 0) {
+                                    if (c7_lang1 == 0) c7_lang1 = code;
+                                    else if (c7_lang2 == 0 && code != c7_lang1) c7_lang2 = code;
+                                } else if (c7_lang2 == 0) {
+                                    c7_lang2 = code;
+                                }
+                            }
+                        }
+                    }
+                    // Also check trailing ISO_639_language_code after component_ref[]
+                    size_t after_sel = 4 + sel_len;
+                    if (after_sel < dlen) {
+                        uint8_t num_ref = dp[after_sel];
+                        size_t lang_pos = after_sel + 1 + num_ref;
+                        if (lang_pos + 3 <= dlen) {
+                            uint32_t code = ParseIso6392Code(dp + lang_pos);
+                            if (code != 0 && c7_lang1 == 0) {
+                                c7_lang1 = code;
+                            }
+                        }
+                    }
+                }
+            } else if (dtag == 0xC4 && dlen >= 9) {
+                // Audio Component Descriptor fallback
+                uint32_t code1 = ParseIso6392Code(dp + 6);
+                if (code1 != 0 && c4_lang1 == 0) {
+                    c4_lang1 = code1;
+                }
+                if ((dp[5] & 0x80) != 0 && dlen >= 12) {
+                    uint32_t code2 = ParseIso6392Code(dp + 9);
+                    if (code2 != 0 && c4_lang2 == 0) {
+                        c4_lang2 = code2;
+                    }
+                }
+            } else if (dtag == 0x4D && dlen >= 3) {
+                // Short Event Descriptor fallback
+                uint32_t code = ParseIso6392Code(dp);
+                if (code != 0 && d4_lang1 == 0) {
+                    d4_lang1 = code;
+                }
+            }
+
+            dp += dlen;
+        }
+
+        p += desc_loop_len;
+        break;  // Only need the first (present) event in section 0
+    }
+
+    uint32_t best_l1 = 0, best_l2 = 0;
+    int source_prio = 0;
+    if (c7_lang1 != 0) {
+        best_l1 = c7_lang1;
+        best_l2 = c7_lang2;
+        source_prio = 3;
+    } else if (c4_lang1 != 0) {
+        best_l1 = c4_lang1;
+        best_l2 = c4_lang2;
+        source_prio = 2;
+    } else if (d4_lang1 != 0) {
+        best_l1 = d4_lang1;
+        source_prio = 1;
+    }
+
+    if (source_prio > 0) {
+        int rank = source_prio * 4 + eit_tier;
+        auto& slot = eit_langs_[service_id];
+        if (rank >= slot.rank) {
+            slot.lang1 = best_l1;
+            slot.lang2 = best_l2;
+            slot.rank = rank;
+        }
+    }
+}
+
+uint32_t TsSubtitleDemuxer::GetEitLanguageCode(bool second_lang) const {
+    uint16_t sid = (selected_service_id_ != 0) ? selected_service_id_ : target_service_id_;
+    if (sid == 0) return 0;
+    auto it = eit_langs_.find(sid);
+    if (it == eit_langs_.end()) return 0;
+    if (second_lang && it->second.lang2 != 0) {
+        return it->second.lang2;
+    }
+    return it->second.lang1;
+}
+
 void TsSubtitleDemuxer::UpdateSelectedPids() {
     const PmtEntry* matched = nullptr;
 
@@ -429,10 +607,13 @@ void TsSubtitleDemuxer::UpdateSelectedPids() {
     bool next_prof_c = false;
 
     if (matched) {
+        selected_service_id_ = matched->program_number;
         next_cap_pid = matched->caption_pid;
         next_sup_pid = matched->superimpose_pid;
         next_pcr_pid = matched->pcr_pid;
         next_prof_c = matched->caption_is_profile_c;
+    } else {
+        selected_service_id_ = target_service_id_;
     }
 
     if (next_cap_pid < 0 && fallback_subtitle_pid_ > 0) {
@@ -496,6 +677,8 @@ void TsSubtitleDemuxer::HandleCompletePes(const uint8_t* pes, size_t len, bool i
     out.pcr_90k = last_pcr_90k_;
     out.is_superimpose = (data_identifier == 0x81) || (is_superimpose_stream && data_identifier != 0x80);
     out.is_profile_c = is_profile_c_;
+    out.eit_lang1 = GetEitLanguageCode(false);
+    out.eit_lang2 = GetEitLanguageCode(true);
     on_packet(std::move(out));
 }
 

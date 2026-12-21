@@ -3305,7 +3305,7 @@ bool CMainWindow::OnInitMenuPopup(HMENU hmenu)
 										Length = CopyToMenuText(GroupInfo.Text.c_str(), szText, lengthof(szText));
 									} else {
 										if (GroupInfo.ComponentGroupID == 0) {
-											StringCopy(szText, m_App.LanguageManager.Translate(TEXT("Principal")));
+											StringCopy(szText, m_App.LanguageManager.Translate(TEXT("Vista principal")));
 											Length = ::lstrlen(szText);
 										} else {
 											Length = StringVFormat(
@@ -3480,7 +3480,7 @@ bool CMainWindow::OnInitMenuPopup(HMENU hmenu)
 					CopyToMenuText(GroupInfo.Text.c_str(), szText, lengthof(szText));
 				} else {
 					if (GroupInfo.ComponentGroupID == 0)
-						StringCopy(szText, m_App.LanguageManager.Translate(TEXT("Principal")));
+						StringCopy(szText, m_App.LanguageManager.Translate(TEXT("Vista principal")));
 					else
 						StringVFormat(
 							szText, lengthof(szText),
@@ -3696,7 +3696,7 @@ void CMainWindow::OnTunerChanged()
 	m_App.StatusView.UpdateItem(STATUS_ITEM_TUNER);
 	m_App.Panel.ControlPanel.UpdateItem(CONTROLPANEL_ITEM_CHANNEL);
 	m_App.Panel.ControlPanel.UpdateItem(CONTROLPANEL_ITEM_TUNER);
-	m_pCore->SetCommandRadioCheckedState(CM_CHANNELNO_1, CM_CHANNELNO_12, 0);
+	m_pCore->SetCommandRadioCheckedState(CM_CHANNELNO_1, CM_CHANNELNO_1 + 98, 0);
 	if (m_App.SideBarOptions.GetShowChannelLogo())
 		m_App.SideBar.Invalidate();
 	m_fForceResetPanAndScan = true;
@@ -3827,8 +3827,8 @@ void CMainWindow::OnChannelChanged(AppEvent::ChannelChangeStatus Status)
 	if (pCurChannel != nullptr)
 		ChannelNo = pCurChannel->GetChannelNo();
 	m_pCore->SetCommandRadioCheckedState(
-		CM_CHANNELNO_1, CM_CHANNELNO_12,
-		pCurChannel != nullptr && ChannelNo >= 1 && ChannelNo <= 12 ?
+		CM_CHANNELNO_1, CM_CHANNELNO_1 + 98,
+		pCurChannel != nullptr && ChannelNo >= 1 && ChannelNo <= 99 ?
 		CM_CHANNELNO_1 + ChannelNo - 1 : 0);
 	if (fSpaceChanged && m_App.SideBarOptions.GetShowChannelLogo())
 		m_App.SideBar.Invalidate();

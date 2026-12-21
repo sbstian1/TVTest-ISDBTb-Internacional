@@ -219,6 +219,23 @@ static void FormatEsInfo(
 	}
 }
 
+static LPCTSTR GetAFDText(uint8_t AFD)
+{
+	switch (AFD) {
+	case 0x02: return TEXT("16:9 superior");
+	case 0x03: return TEXT("14:9 superior");
+	case 0x04: return TEXT(">16:9 centro");
+	case 0x08: return TEXT("Cuadro completo");
+	case 0x09: return TEXT("4:3 centro");
+	case 0x0A: return TEXT("16:9 centro");
+	case 0x0B: return TEXT("14:9 centro");
+	case 0x0D: return TEXT("4:3 (protección 14:9)");
+	case 0x0E: return TEXT("16:9 (protección 14:9)");
+	case 0x0F: return TEXT("16:9 (protección 4:3)");
+	default:   return nullptr;
+	}
+}
+
 void CStreamInfoPage::SetService()
 {
 	const LibISDB::AnalyzerFilter *pAnalyzer =
@@ -377,6 +394,65 @@ void CStreamInfoPage::SetService()
 					ServiceInfo.Emergency.SignalLevel ? TEXT("Tipo 2") : TEXT("Tipo 1"),
 					Areas.empty() ? String() : (String(TEXT(" / Áreas: ")) + Areas));
 				TreeView_InsertItem(hwndTree, &tvis);
+			}
+
+			// Copy Control & Content Availability (ABNT NBR 15603-2 PMT > EIT > SDT, informational)
+			LibISDB::AnalyzerFilter::ServiceInfo::CopyControlInfo CopyCtrl;
+			uint8_t CopySource = 0;
+			if (pAnalyzer->GetServiceCopyControlInfo(i, &CopyCtrl, &CopySource)) {
+				LPCTSTR pszSource = (CopySource == 1) ? TEXT("PMT") : (CopySource == 2) ? TEXT("EIT") : TEXT("SDT");
+				String CopyDesc;
+				if (CopyCtrl.HasDigitalCopyControl) {
+					LPCTSTR pszRec = TEXT("Reservado");
+					switch (CopyCtrl.DigitalRecordingControlData) {
+					case 0: pszRec = TEXT("Copia libre"); break;
+					case 2: pszRec = TEXT("Copiar una vez"); break;
+					case 3: pszRec = TEXT("Copia prohibida"); break;
+					}
+					CopyDesc = LangMgr.Translate(pszRec);
+					if (CopyCtrl.CopyControlType != 0 && CopyCtrl.APSControlData != 0) {
+						TCHAR szAPS[32];
+						StringFormat(szAPS, TEXT(" / APS {}"), CopyCtrl.APSControlData);
+						CopyDesc += szAPS;
+					}
+				}
+				if (CopyCtrl.HasContentAvailability) {
+					if (!CopyDesc.empty())
+						CopyDesc += TEXT(" / ");
+					CopyDesc += CopyCtrl.EncryptionMode
+						? LangMgr.Translate(TEXT("Sin cifrar"))
+						: LangMgr.Translate(TEXT("Protección de salida"));
+					if (!CopyCtrl.ImageConstraintToken) {
+						CopyDesc += TEXT(" / ");
+						CopyDesc += LangMgr.Translate(TEXT("Restricción HD"));
+					}
+				}
+				if (!CopyDesc.empty()) {
+					StringFormat(
+						szText,
+						TEXT("{} ({}) : {}"),
+						LangMgr.Translate(TEXT("Control de copia")),
+						pszSource, CopyDesc);
+					TreeView_InsertItem(hwndTree, &tvis);
+				}
+			}
+
+			// AFD (Active Format Description - ABNT NBR 15602-1 Clause 10) for active video service
+			if (ServiceInfo.ServiceID == GetAppClass().CoreEngine.GetServiceID()) {
+				const LibISDB::ViewerFilter *pViewer =
+					GetAppClass().CoreEngine.GetFilter<LibISDB::ViewerFilter>();
+				if (pViewer != nullptr) {
+					const uint8_t AFD = pViewer->GetVideoActiveFormat();
+					if (AFD <= 0x0F) {
+						const LPCTSTR pszAFD = GetAFDText(AFD);
+						if (pszAFD != nullptr) {
+							StringFormat(szText, TEXT("AFD : {} ({})"), AFD, LangMgr.Translate(pszAFD));
+						} else {
+							StringFormat(szText, TEXT("AFD : {}"), AFD);
+						}
+						TreeView_InsertItem(hwndTree, &tvis);
+					}
+				}
 			}
 		}
 	}
@@ -585,7 +661,7 @@ void CStreamInfoPage::SetService()
 									Table.EIT_Schedule.MediaTypeList[MediaIndex].MediaType == 2 ?
 										TEXT("Audio") :
 									Table.EIT_Schedule.MediaTypeList[MediaIndex].MediaType == 3 ?
-										TEXT("Data") :
+										TEXT("Datos") :
 										TEXT("?"),
 									Table.EIT_Schedule.MediaTypeList[MediaIndex].Pattern,
 									NetworkInfo.BroadcasterList.size() == 1 && NetworkInfo.BroadcasterList[0].BroadcasterID == 0xFF ?
@@ -651,7 +727,7 @@ void CStreamInfoPage::SetService()
 								StringFormat(szText, TEXT("CDT : Ciclo {} s"), Table.CDT.TableCycle);
 								break;
 							default:
-								StringFormat(szText, TEXT("Unknown table_id {}"), Table.TableID);
+								StringFormat(szText, TEXT("ID de tabla desconocido {}"), Table.TableID);
 								break;
 							}
 
@@ -682,7 +758,7 @@ void CStreamInfoPage::SetService()
 						}
 						StringFormat(
 							szText,
-							TEXT("ID Difusor terrestre {} / Tipo {} / ID Red [{}]"),
+							TEXT("ID de radiodifusor terrestre {} / Tipo {} / ID de red [{}]"),
 							Broadcaster.TerrestrialBroadcasterInfo.TerrestrialBroadcasterID,
 							Broadcaster.BroadcasterType,
 							AffiliationIDs);
@@ -691,7 +767,7 @@ void CStreamInfoPage::SetService()
 						for (int k = 0; k < Broadcaster.TerrestrialBroadcasterInfo.NumberOfBroadcasterIDLoop; k++) {
 							StringFormat(
 								szText,
-								TEXT("Difusor BS/CS relacionado {0} : ONID {1:#04x} ({1}) / ID Difusor {2}"),
+								TEXT("Radiodifusor BS/CS relacionado {0} : ONID {1:#04x} ({1}) / ID de radiodifusor {2}"),
 								k + 1,
 								Broadcaster.TerrestrialBroadcasterInfo.BroadcasterIDList[k].OriginalNetworkID,
 								Broadcaster.TerrestrialBroadcasterInfo.BroadcasterIDList[k].BroadcasterID);
@@ -700,7 +776,7 @@ void CStreamInfoPage::SetService()
 					} else {
 						StringFormat(
 							szText,
-							TEXT("ID Difusor {} / {}"),
+							TEXT("ID de radiodifusor {} / {}"),
 							Broadcaster.BroadcasterID,
 							Broadcaster.BroadcasterName);
 						TreeView_InsertItem(hwndTree, &tvis);

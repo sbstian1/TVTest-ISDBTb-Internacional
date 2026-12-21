@@ -327,6 +327,8 @@ typedef enum {
              */
 #define AC_USAC_SCFGI3 \
   0x8000000 /*!< USAC flag: If stereoConfigIndex is 3 the flag is set. */
+#define AC_DUAL_MONO_ELEMENTS \
+  0x10000000 /*!< Frame consists of two independent SCE elements (Dual-Mono). */
 /**
  * Audio Codec flags (reconfiguration).
  */

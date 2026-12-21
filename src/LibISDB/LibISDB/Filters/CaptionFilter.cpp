@@ -300,8 +300,7 @@ void CaptionFilter::OnPATSection(const PSITableBase *pTable, const PSISection *p
 		m_ServiceList[i].CaptionESList.clear();
 
 		if (PMTPID != PID_PAT && PMTPID < 0x1FFF
-				&& (m_PIDMapManager.GetMapTarget(PMTPID) == nullptr
-					|| m_PIDMapManager.GetMapTarget<PMTTable>(PMTPID) != nullptr)) {
+				&& m_PIDMapManager.GetMapTarget(PMTPID) == nullptr) {
 			m_PIDMapManager.MapTarget(PMTPID, PSITableBase::CreateWithHandler<PMTTable>(&CaptionFilter::OnPMTSection, this));
 		}
 	}

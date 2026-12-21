@@ -834,7 +834,7 @@ void CFeaturedEventsCategory::Draw(
 	if (m_ItemList.empty()) {
 		LPCTSTR pszText;
 		if (Settings.GetSearchSettingsList().GetCount() == 0) {
-			pszText = GetAppClass().LanguageManager.Translate(TEXT("Para ver programas destacados, registre criterios de búsqueda en [Configurar programas destacados] del menú clic derecho."));
+			pszText = GetAppClass().LanguageManager.Translate(TEXT("Para ver programas destacados, registre criterios de búsqueda en [Ajustes de programas destacados] del menú contextual."));
 		} else {
 			pszText = GetAppClass().LanguageManager.Translate(TEXT("No se encontraron programas."));
 		}

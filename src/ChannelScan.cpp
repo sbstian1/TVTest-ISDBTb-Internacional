@@ -1137,7 +1137,7 @@ INT_PTR CChannelScan::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam
 								}
 							} else if (m_MaxBitRate < 8000000) {
 								Message += TEXT("\n");
-								Message += LangMgr.Translate(TEXT("No se puede recibir el flujo."));
+								Message += LangMgr.Translate(TEXT("No se puede recibir el stream."));
 							}
 							::MessageBox(hDlg, Message.c_str(), LangMgr.Translate(TEXT("Resultado del escaneo")), MB_OK | MB_ICONEXCLAMATION);
 						}
@@ -1609,7 +1609,7 @@ INT_PTR CChannelScan::ScanDlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lP
 							&Message,
 							LangMgr.Translate(TEXT("De {} canales, {} cambios de canal no fueron aceptados por el BonDriver.\n")),
 							ChannelCount, ErrorCount);
-						Message += LangMgr.Translate(TEXT("(Si todos los canales recibibles fueron escaneados, no hay inconveniente)"));
+						Message += LangMgr.Translate(TEXT("(Si se escanearon todos los canales disponibles, no hay inconveniente)"));
 						Dialog.Show(hDlg, CMessageDialog::MessageType::Info, Message.c_str(), nullptr, nullptr, LangMgr.Translate(TEXT("Información")));
 					} else {
 						Dialog.Show(
