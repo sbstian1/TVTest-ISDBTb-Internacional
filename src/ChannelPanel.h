@@ -101,6 +101,7 @@ namespace TVTest
 		bool SetChannelList(const CChannelList *pChannelList, bool fSetEvent = true);
 		void ClearChannelList() { SetChannelList(nullptr); }
 		bool UpdateAllChannels();
+		void UpdateChannelLogos();
 		bool UpdateChannel(int ChannelIndex);
 		bool UpdateChannels(WORD NetworkID, WORD TransportStreamID);
 		bool IsChannelListEmpty() const;
@@ -165,7 +166,7 @@ namespace TVTest
 			void DrawEventName(int Index, CTextDraw &TextDraw, const RECT &Rect, int LineHeight, bool fUseARIBSymbol);
 			int GetOriginalChannelIndex() const { return m_OriginalChannelIndex; }
 			HBITMAP GetLogo() const { return m_hbmLogo; }
-			void SetLogo(HBITMAP hbm) { m_hbmLogo = hbm; }
+			void SetLogo(HBITMAP hbm) { m_StretchedLogo.Destroy(); m_hbmLogo = hbm; }
 			bool IsExpanded() const { return m_fExpanded; }
 			void Expand(bool fExpand) { m_fExpanded = fExpand; }
 		};
@@ -215,6 +216,7 @@ namespace TVTest
 		bool m_fScrollToCurChannel = false;
 		std::vector<std::unique_ptr<CChannelEventInfo>> m_ChannelList;
 		int m_CurChannel = -1;
+		int m_MenuChannel = -1;
 		CEventHandler *m_pEventHandler = nullptr;
 		CTooltip m_Tooltip;
 		String m_TooltipText;

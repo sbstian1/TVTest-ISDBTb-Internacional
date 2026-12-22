@@ -1139,6 +1139,23 @@ bool EPGDatabase::MergeEventMap(
 
 bool EPGDatabase::MergeEventMapEvent(ServiceEventMap &Service, EventInfo &&NewEvent, MergeFlag Flags)
 {
+	if (!!(Flags & MergeFlag::NoOverwrite)) {
+		// Never overwrite an existing event or any overlapping time slot (live OTA EIT always wins)
+		if (Service.EventMap.find(NewEvent.EventID) != Service.EventMap.end())
+			return false;
+		const TimeEventInfo NewTime(NewEvent);
+		const unsigned long long NewStart = NewTime.StartTime;
+		const unsigned long long NewEnd = NewStart + NewTime.Duration;
+		auto it = Service.TimeMap.lower_bound(NewTime);
+		if (it != Service.TimeMap.end() && it->StartTime < NewEnd)
+			return false;
+		if (it != Service.TimeMap.begin()) {
+			auto itPrev = std::prev(it);
+			if (itPrev->StartTime + itPrev->Duration > NewStart)
+				return false;
+		}
+	}
+
 	bool IsUpdated = false;
 
 	if (!UpdateTimeMap(Service, NewEvent, &IsUpdated))

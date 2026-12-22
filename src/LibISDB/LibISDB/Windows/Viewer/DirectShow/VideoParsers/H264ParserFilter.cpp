@@ -726,8 +726,9 @@ void H264ParserFilter::OnAccessUnit(const H264Parser *pParser, const H264AccessU
 		// 通知
 		NotifyVideoInfo();
 	} else if (Info.ActiveFormat != m_VideoInfo.ActiveFormat) {
-		// Keep AFD up-to-date without triggering geometry/Pan&Scan notifications
+		// Keep AFD up-to-date and emit lightweight AFD-only notification (no geometry/Pan&Scan reset)
 		m_VideoInfo.ActiveFormat = Info.ActiveFormat;
+		NotifyActiveFormat(Info.ActiveFormat);
 	}
 }
 

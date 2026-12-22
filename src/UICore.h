@@ -133,6 +133,8 @@ namespace TVTest
 		int GetAudioChannelCount() const;
 		bool SelectAudio(int Index);
 		bool AutoSelectAudio();
+		void UpdateAudioDescription();
+		void UpdateChannelLogos();
 		bool SwitchAudio();
 		bool SwitchDualMonoMode();
 		int FormatCurrentAudioText(LPTSTR pszText, int MaxLength) const;

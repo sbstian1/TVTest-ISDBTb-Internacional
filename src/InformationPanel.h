@@ -49,6 +49,7 @@ namespace TVTest
 			ITEM_ERROR,
 			ITEM_RECORD,
 			ITEM_SERVICE,
+			ITEM_SIGNALINFO,
 			ITEM_PROGRAMINFO,
 			NUM_ITEMS,
 		};
@@ -62,6 +63,7 @@ namespace TVTest
 			virtual int GetID() const = 0;
 			virtual LPCTSTR GetName() const = 0;
 			virtual bool IsSingleRow() const { return true; }
+			virtual int GetRowCount() const { return 1; }
 			virtual void Reset() {}
 			virtual bool Update() = 0;
 			virtual void Draw(HDC hdc, const RECT &Rect) {}
@@ -256,6 +258,23 @@ namespace TVTest
 
 		private:
 			String m_ServiceName;
+		};
+
+		class CSignalInfoItem
+			: public CItemTemplate<ITEM_SIGNALINFO>
+		{
+		public:
+			CSignalInfoItem(CInformationPanel *pPanel, bool fVisible);
+
+			LPCTSTR GetName() const override { return TEXT("SignalInfo"); }
+			int GetRowCount() const override { return 2; }
+			void Reset() override;
+			bool Update() override;
+			void Draw(HDC hdc, const RECT &Rect) override;
+
+		private:
+			String m_RFText;
+			String m_CodecText;
 		};
 
 		class CProgramInfoItem

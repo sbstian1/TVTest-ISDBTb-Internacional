@@ -78,6 +78,10 @@ namespace TVTest
 		bool IsLogoAvailable(WORD NetworkID, WORD ServiceID, BYTE LogoType) const;
 		DWORD GetAvailableLogoType(WORD NetworkID, WORD ServiceID) const;
 		bool GetLogoInfo(WORD NetworkID, WORD ServiceID, BYTE LogoType, LogoInfo *pInfo) const;
+		bool AssignChannelLogo(const CChannelInfo &Channel, LPCTSTR pszSourceImagePath);
+		bool RemoveChannelLogo(const CChannelInfo &Channel);
+		bool BrowseAndAssignChannelLogo(HWND hwndOwner, const CChannelInfo &Channel);
+		void InvalidateCustomLogoCache();
 
 		enum {
 			LOGOTYPE_48x24,
@@ -165,6 +169,7 @@ namespace TVTest
 		HBITMAP GetAssociatedLogoBitmapUnlocked(WORD NetworkID, WORD ServiceID, BYTE LogoType);
 		CustomLogoEntry *FindOrLoadCustomLogo(WORD NetworkID, WORD ServiceID) const;
 		CustomLogoEntry *FindOrLoadCustomLogoByChannel(const CChannelInfo &Channel) const;
+		void InvalidateCustomLogoCacheUnlocked();
 
 	// LibISDB::LogoDownloaderFilter::LogoHandler
 		void OnLogoDownloaded(const LibISDB::LogoDownloaderFilter::LogoData &Data) override;

@@ -22,6 +22,7 @@
 #include "TVTest.h"
 #include "AppMain.h"
 #include "InitialSettings.h"
+#include "BdaTunerDialog.h"
 #include "LibISDB/LibISDB/Windows/Viewer/DirectShow/DirectShowUtilities.hpp"
 #include "VideoOptions.h"
 #include "DialogUtil.h"
@@ -40,8 +41,13 @@ namespace TVTest
 CInitialSettings::CInitialSettings(const CDriverManager *pDriverManager)
 	: m_pDriverManager(pDriverManager)
 {
-	// ビデオレンダラのデフォルトをEVRにする
-	m_VideoRenderer = LibISDB::DirectShow::VideoRenderer::RendererType::EVR;
+	// ビデオレンダラのデフォルト: MPC Video Renderer が利用可能なら優先し、そうでなければ EVR を使用
+	if (LibISDB::DirectShow::VideoRenderer::IsAvailable(
+			LibISDB::DirectShow::VideoRenderer::RendererType::MPCVideoRenderer)) {
+		m_VideoRenderer = LibISDB::DirectShow::VideoRenderer::RendererType::MPCVideoRenderer;
+	} else {
+		m_VideoRenderer = LibISDB::DirectShow::VideoRenderer::RendererType::EVR;
+	}
 
 	PWSTR pszRecFolder;
 	if (::SHGetKnownFolderPath(FOLDERID_Videos, 0, nullptr, &pszRecFolder) == S_OK
@@ -275,6 +281,25 @@ INT_PTR CInitialSettings::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lP
 			GetAppClass().UICore.ShowHelpContent(HELP_ID_INITIALSETTINGS);
 			return TRUE;
 
+		case IDC_INITIALSETTINGS_BDATUNERSETUP:
+			{
+				CBdaTunerDialog BdaDlg;
+				if (BdaDlg.Show(hDlg)) {
+					DlgComboBox_Clear(hDlg, IDC_INITIALSETTINGS_DRIVER);
+					const CDriverManager &DrvMgr = GetAppClass().DriverManager;
+					for (int i = 0; i < DrvMgr.NumDrivers(); i++) {
+						DlgComboBox_AddString(
+							hDlg, IDC_INITIALSETTINGS_DRIVER,
+							DrvMgr.GetDriverInfo(i)->GetFileName());
+					}
+					LPCTSTR pszGen = BdaDlg.GetGeneratedDriverFileName();
+					if (!IsStringEmpty(pszGen)) {
+						::SetDlgItemText(hDlg, IDC_INITIALSETTINGS_DRIVER, pszGen);
+					}
+				}
+			}
+			return TRUE;
+
 		case IDOK:
 			{
 				const bool fMpeg2Decoder =
@@ -299,7 +324,7 @@ INT_PTR CInitialSettings::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lP
 					}
 					Message = GetAppClass().LanguageManager.Translate(
 						TEXT("No se encontró decodificador para {0}, por lo que no se podrá reproducir.\n")
-						TEXT("Para reproducir video, instale el decodificador correspondiente."));
+						TEXT("En Windows 10/11 se recomienda instalar LAV Filters para reproducir video H.264/HEVC/MPEG-2."));
 					size_t Pos = 0;
 					while ((Pos = Message.find(TEXT("{0}"), Pos)) != String::npos) {
 						Message.replace(Pos, 3, Codecs);
@@ -483,8 +508,20 @@ void CInitialSettings::InitDecoderList(int ID, const GUID &SubType, LPCTSTR pszD
 	if (pszDefaultDecoderName != nullptr)
 		DlgComboBox_InsertString(m_hDlg, ID, 0, pszDefaultDecoderName);
 
-	if (!IsStringEmpty(pszDecoderName))
+	if (!IsStringEmpty(pszDecoderName)) {
 		Sel = static_cast<int>(DlgComboBox_FindStringExact(m_hDlg, ID, -1, pszDecoderName)) + 1;
+	} else {
+		// Windows 10/11 smart default: prefer LAV Video Decoder, then Microsoft DTV-DVD Video Decoder
+		int PreferredIndex = static_cast<int>(
+			DlgComboBox_FindStringExact(m_hDlg, ID, -1, TEXT("LAV Video Decoder")));
+		if (PreferredIndex < 0
+				&& (SubType == MEDIASUBTYPE_H264 || SubType == MEDIASUBTYPE_MPEG2_VIDEO)) {
+			PreferredIndex = static_cast<int>(
+				DlgComboBox_FindStringExact(m_hDlg, ID, -1, TEXT("Microsoft DTV-DVD Video Decoder")));
+		}
+		if (PreferredIndex >= 0)
+			Sel = PreferredIndex + 1;
+	}
 
 	DlgComboBox_InsertString(
 		m_hDlg, ID,

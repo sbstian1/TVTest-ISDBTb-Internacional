@@ -1650,73 +1650,108 @@ void CAppMain::CEngineEventListener::OnPATUpdated(
 		m_App.MainWindow.PostMessage(WM_APP_AUDIOLISTCHANGED, 0, 0);
 }
 
-void CAppMain::CEngineEventListener::OnPMTUpdated(LibISDB::AnalyzerFilter *pAnalyzer, uint16_t ServiceID)
+void CAppMain::CEngineEventListener::CheckEWBS(LibISDB::AnalyzerFilter *pAnalyzer, uint16_t ServiceID)
 {
 	const uint16_t CurServiceID = m_App.CoreEngine.GetServiceID();
-	if (CurServiceID == LibISDB::SERVICE_ID_INVALID || ServiceID == CurServiceID) {
-		const int SvcIdx = pAnalyzer->GetServiceIndexByID(ServiceID);
-		if (SvcIdx >= 0) {
-			LibISDB::AnalyzerFilter::ServiceInfo::EmergencyInfo Emergency;
-			if (pAnalyzer->GetServiceEmergencyInfo(SvcIdx, &Emergency)) {
-				String Msg;
-				bool fPostActive = false;
-				bool fPostEnded = false;
-				{
-					BlockLock Lock(m_EWBSLock);
-					if (Emergency.IsActive) {
-						if (CurServiceID == LibISDB::SERVICE_ID_INVALID
-								&& m_fEWBSActive && m_EWBSServiceID != ServiceID) {
-							// Avoid oscillating alerts between multiple services when no service is selected
-						} else if (!m_fEWBSActive
-								|| m_fEWBSSignalLevel != Emergency.SignalLevel
-								|| m_EWBSTargetServiceID != Emergency.ServiceID
-								|| m_EWBSAreaCodeList != Emergency.AreaCodeList) {
-							m_fEWBSActive = true;
-							m_fEWBSSignalLevel = Emergency.SignalLevel;
-							m_EWBSServiceID = ServiceID;
-							m_EWBSTargetServiceID = Emergency.ServiceID;
-							m_EWBSAreaCodeList = Emergency.AreaCodeList;
-							fPostActive = true;
-						}
-					} else if (m_fEWBSActive && m_EWBSServiceID == ServiceID) {
-						m_fEWBSActive = false;
-						m_EWBSServiceID = 0;
-						m_EWBSTargetServiceID = 0;
-						m_EWBSAreaCodeList.clear();
-						fPostEnded = true;
-					}
-				}
-				if (fPostActive) {
-					Msg = m_App.LanguageManager.TranslateString(
-						Emergency.SignalLevel
-							? TEXT("ALERTA DE EMERGENCIA (EWBS) - Señal Tipo 2")
-							: TEXT("ALERTA DE EMERGENCIA (EWBS) - Señal Tipo 1 (Emergencia)"));
-					if (!Emergency.AreaCodeList.empty()) {
-						Msg += TEXT(" [");
-						for (size_t i = 0; i < Emergency.AreaCodeList.size() && i < 6; i++) {
-							if (i > 0)
-								Msg += TEXT(", ");
-							TCHAR szCode[16];
-							StringFormat(szCode, TEXT("{:#05x}"), Emergency.AreaCodeList[i]);
-							Msg += szCode;
-						}
-						Msg += TEXT("]");
-					}
-					m_App.AddLogRaw(CLogItem::LogType::Warning, Msg);
-					m_App.MainWindow.PostNotification(
-						Msg.c_str(), 0, CNotificationBar::MessageType::Error, false);
-				} else if (fPostEnded) {
-					Msg = m_App.LanguageManager.TranslateString(
-						TEXT("Alerta de emergencia (EWBS) finalizada."));
-					m_App.AddLogRaw(CLogItem::LogType::Information, Msg);
-					m_App.MainWindow.PostNotification(
-						Msg.c_str(), 0, CNotificationBar::MessageType::Info, true);
-				}
+	if (CurServiceID != LibISDB::SERVICE_ID_INVALID && ServiceID != CurServiceID)
+		return;
+
+	const int SvcIdx = pAnalyzer->GetServiceIndexByID(ServiceID);
+	if (SvcIdx < 0)
+		return;
+
+	LibISDB::AnalyzerFilter::ServiceInfo::EmergencyInfo Emergency;
+	if (!pAnalyzer->GetServiceEmergencyInfo(SvcIdx, &Emergency))
+		return;
+
+	String Msg;
+	bool fPostActive = false;
+	bool fPostEnded = false;
+	{
+		BlockLock Lock(m_EWBSLock);
+		if (Emergency.IsActive) {
+			if (CurServiceID == LibISDB::SERVICE_ID_INVALID
+					&& m_fEWBSActive && m_EWBSServiceID != ServiceID) {
+				// Avoid oscillating alerts between multiple services when no service is selected
+			} else if (!m_fEWBSActive
+					|| m_fEWBSSignalLevel != Emergency.SignalLevel
+					|| m_EWBSTargetServiceID != Emergency.ServiceID
+					|| m_EWBSAreaCodeList != Emergency.AreaCodeList) {
+				m_fEWBSActive = true;
+				m_fEWBSSignalLevel = Emergency.SignalLevel;
+				m_EWBSServiceID = ServiceID;
+				m_EWBSTargetServiceID = Emergency.ServiceID;
+				m_EWBSAreaCodeList = Emergency.AreaCodeList;
+				fPostActive = true;
 			}
+		} else if (m_fEWBSActive && m_EWBSServiceID == ServiceID) {
+			m_fEWBSActive = false;
+			m_EWBSServiceID = 0;
+			m_EWBSTargetServiceID = 0;
+			m_EWBSAreaCodeList.clear();
+			fPostEnded = true;
 		}
 	}
 
+	if (fPostActive) {
+		Msg = m_App.LanguageManager.TranslateString(
+			Emergency.SignalLevel
+				? TEXT("ALERTA DE EMERGENCIA (EWBS) - Señal Tipo 2")
+				: TEXT("ALERTA DE EMERGENCIA (EWBS) - Señal Tipo 1 (Emergencia)"));
+		if (!Emergency.AreaCodeList.empty()) {
+			Msg += TEXT(" [");
+			for (size_t i = 0; i < Emergency.AreaCodeList.size() && i < 6; i++) {
+				if (i > 0)
+					Msg += TEXT(", ");
+				TCHAR szCode[16];
+				StringFormat(szCode, TEXT("{:#05x}"), Emergency.AreaCodeList[i]);
+				Msg += szCode;
+			}
+			Msg += TEXT("]");
+		}
+		m_App.AddLogRaw(CLogItem::LogType::Warning, Msg);
+		m_App.MainWindow.PostNotification(
+			Msg.c_str(), 0, CNotificationBar::MessageType::Error, false);
+
+		if (m_App.GeneralOptions.GetEWBSAutoSwitch()) {
+			const uint16_t TargetServiceID =
+				(Emergency.ServiceID != 0 && Emergency.ServiceID != LibISDB::SERVICE_ID_INVALID)
+					? Emergency.ServiceID
+					: ServiceID;
+			if (TargetServiceID != 0
+					&& TargetServiceID != LibISDB::SERVICE_ID_INVALID
+					&& TargetServiceID != CurServiceID) {
+				m_App.MainWindow.PostMessage(WM_APP_EWBSSWITCHSERVICE, TargetServiceID, 0);
+			}
+		}
+	} else if (fPostEnded) {
+		Msg = m_App.LanguageManager.TranslateString(
+			TEXT("Alerta de emergencia (EWBS) finalizada."));
+		m_App.AddLogRaw(CLogItem::LogType::Information, Msg);
+		m_App.MainWindow.PostNotification(
+			Msg.c_str(), 0, CNotificationBar::MessageType::Info, true);
+	}
+}
+
+void CAppMain::CEngineEventListener::OnPMTUpdated(LibISDB::AnalyzerFilter *pAnalyzer, uint16_t ServiceID)
+{
+	CheckEWBS(pAnalyzer, ServiceID);
 	OnServiceInfoUpdated(pAnalyzer);
+}
+
+void CAppMain::CEngineEventListener::OnNITUpdated(LibISDB::AnalyzerFilter *pAnalyzer)
+{
+	const uint16_t CurServiceID = m_App.CoreEngine.GetServiceID();
+	if (CurServiceID != LibISDB::SERVICE_ID_INVALID) {
+		CheckEWBS(pAnalyzer, CurServiceID);
+	} else {
+		const int ServiceCount = pAnalyzer->GetServiceCount();
+		for (int i = 0; i < ServiceCount; i++) {
+			const uint16_t SvcID = pAnalyzer->GetServiceID(i);
+			if (SvcID != LibISDB::SERVICE_ID_INVALID)
+				CheckEWBS(pAnalyzer, SvcID);
+		}
+	}
 }
 
 void CAppMain::CEngineEventListener::OnSDTUpdated(LibISDB::AnalyzerFilter *pAnalyzer)
@@ -1751,6 +1786,12 @@ void CAppMain::CEngineEventListener::OnVideoSizeChanged(LibISDB::ViewerFilter *p
 		後でパンスキャンの設定を行う必要がある
 	*/
 	m_App.MainWindow.PostMessage(WM_APP_VIDEOSIZECHANGED, 0, 0);
+}
+
+void CAppMain::CEngineEventListener::OnVideoActiveFormatChanged(
+	LibISDB::ViewerFilter *pViewer, uint8_t ActiveFormat)
+{
+	m_App.MainWindow.PostMessage(WM_APP_VIDEOAFDCHANGED, ActiveFormat, 0);
 }
 
 void CAppMain::CEngineEventListener::OnEventChanged(LibISDB::AnalyzerFilter *pAnalyzer, uint16_t EventID)

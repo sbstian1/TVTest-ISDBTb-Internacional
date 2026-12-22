@@ -69,6 +69,7 @@ namespace TVTest
 		LibISDB::ViewerFilter::ViewStretchMode GetMaximizeStretchMode() const { return m_MaximizeStretchMode; }
 		bool GetIgnoreDisplayExtension() const { return m_fIgnoreDisplayExtension; }
 		bool GetClipToDevice() const { return m_fClipToDevice; }
+		bool GetAutoAFD() const { return m_fAutoAFD; }
 
 		static bool GetRendererInfo(int Index, RendererInfo *pInfo);
 
@@ -85,7 +86,8 @@ namespace TVTest
 			UPDATE_RENDERER               = 0x00000002UL,
 			UPDATE_MASKCUTAREA            = 0x00000004UL,
 			UPDATE_IGNOREDISPLAYEXTENSION = 0x00000008UL,
-			UPDATE_CLIPTODEVICE           = 0x00000010UL
+			UPDATE_CLIPTODEVICE           = 0x00000010UL,
+			UPDATE_AUTOAFD                = 0x00000020UL
 		};
 
 		static constexpr size_t MAX_VIDEO_DECODER_NAME = 128;
@@ -103,6 +105,7 @@ namespace TVTest
 		LibISDB::ViewerFilter::ViewStretchMode m_MaximizeStretchMode = LibISDB::ViewerFilter::ViewStretchMode::KeepAspectRatio;
 		bool m_fIgnoreDisplayExtension = false;
 		bool m_fClipToDevice = true;
+		bool m_fAutoAFD = false;
 	};
 
 } // namespace TVTest

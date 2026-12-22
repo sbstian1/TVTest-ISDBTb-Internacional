@@ -106,6 +106,12 @@ void VideoParser::NotifyVideoInfo() const
 }
 
 
+void VideoParser::NotifyActiveFormat(uint8_t ActiveFormat) const
+{
+	m_EventListenerList.CallEventListener(&EventListener::OnActiveFormatChanged, ActiveFormat);
+}
+
+
 bool VideoParser::SARToDAR(
 	int SARX, int SARY, int Width, int Height,
 	int *pDARX, int *pDARY)

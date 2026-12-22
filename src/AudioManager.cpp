@@ -291,6 +291,69 @@ CAudioManager::DualMonoMode CAudioManager::GetSelectedDualMonoMode() const
 }
 
 
+bool CAudioManager::FindPureAudioDescription(uint16_t *pPID, uint8_t *pStreamType) const
+{
+	const CAppMain &App = GetAppClass();
+	const LibISDB::AnalyzerFilter *pAnalyzer =
+		App.CoreEngine.GetFilter<LibISDB::AnalyzerFilter>();
+	if (pAnalyzer == nullptr)
+		return false;
+
+	const int ServiceIndex = App.CoreEngine.GetServiceIndex();
+	if (ServiceIndex < 0)
+		return false;
+
+	LibISDB::AnalyzerFilter::ESInfoList AudioESList;
+	if (!pAnalyzer->GetAudioESList(ServiceIndex, &AudioESList) || AudioESList.size() < 2)
+		return false;
+
+	const LibISDB::ViewerFilter *pViewer =
+		App.CoreEngine.GetFilter<LibISDB::ViewerFilter>();
+	const uint16_t MainPID = pViewer != nullptr ? pViewer->GetAudioPID() : LibISDB::PID_INVALID;
+
+	// ABNT NBR 15602-2 / 15603-2: receiver-mixed (pure) Audio Description uses:
+	// - component_type 0x40 (HE-AAC pure AD), 0x45 (HE-AAC v2 pure AD), 0x9F (AAC-LC pure AD)
+	// - or PMT ISO 639 audio_type == 0x03 (visual impaired commentary)
+	// Exclude pre-mixed AD (0x42, 0x47, 0xA1) and Hard-of-Hearing (0x41, 0x46, 0xA0).
+	auto IsPureADComponentType = [](uint8_t Type) -> bool {
+		return Type == 0x40 || Type == 0x45 || Type == 0x9F;
+	};
+	auto IsPreMixedOrHoH = [](uint8_t Type) -> bool {
+		return Type == 0x41 || Type == 0x42 || Type == 0x46 || Type == 0x47
+			|| Type == 0xA0 || Type == 0xA1;
+	};
+
+	LibISDB::BlockLock Lock(m_Lock);
+	for (const auto &ES : AudioESList) {
+		if (ES.PID == LibISDB::PID_INVALID || ES.PID == MainPID)
+			continue;
+
+		uint8_t CompType = ES.AACType;
+		if (CompType == LibISDB::COMPONENT_TYPE_INVALID && ES.ComponentTag != LibISDB::COMPONENT_TAG_INVALID) {
+			for (const auto &Info : m_AudioList) {
+				if (Info.ComponentTag == ES.ComponentTag && Info.ComponentType != 0) {
+					CompType = Info.ComponentType;
+					break;
+				}
+			}
+		}
+
+		if (IsPreMixedOrHoH(CompType))
+			continue;
+
+		if (IsPureADComponentType(CompType) || ES.AudioType == 0x03) {
+			if (pPID != nullptr)
+				*pPID = ES.PID;
+			if (pStreamType != nullptr)
+				*pStreamType = ES.StreamType;
+			return true;
+		}
+	}
+
+	return false;
+}
+
+
 void CAudioManager::Reset()
 {
 	LibISDB::BlockLock Lock(m_Lock);

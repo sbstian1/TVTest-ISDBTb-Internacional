@@ -766,6 +766,9 @@ LRESULT CChannelPanel::OnMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPa
 
 	case WM_RBUTTONUP:
 		{
+			HitType Type;
+			const int Channel = HitTest(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam), &Type);
+			m_MenuChannel = (Channel >= 0 && Type != HIT_MARGIN) ? Channel : -1;
 			POINT pt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
 			::ClientToScreen(hwnd, &pt);
 			ShowMenu(pt.x, pt.y);
@@ -1113,7 +1116,39 @@ void CChannelPanel::OnCommand(int ID)
 				ProgressBarStyle::Remaining);
 		SetShowProgressBar(true);
 		return;
+
+	case CM_CHANNELPANEL_ASSIGNLOGO:
+		if (m_MenuChannel >= 0 && static_cast<size_t>(m_MenuChannel) < m_ChannelList.size()) {
+			GetAppClass().LogoManager.BrowseAndAssignChannelLogo(
+				m_hwnd, m_ChannelList[m_MenuChannel]->GetChannelInfo());
+		}
+		return;
+
+	case CM_CHANNELPANEL_REMOVELOGO:
+		if (m_MenuChannel >= 0 && static_cast<size_t>(m_MenuChannel) < m_ChannelList.size()) {
+			if (GetAppClass().LogoManager.RemoveChannelLogo(
+					m_ChannelList[m_MenuChannel]->GetChannelInfo())) {
+				GetAppClass().UICore.UpdateChannelLogos();
+			}
+		}
+		return;
 	}
+}
+
+
+void CChannelPanel::UpdateChannelLogos()
+{
+	if (m_pLogoManager == nullptr)
+		return;
+
+	for (auto &Item : m_ChannelList) {
+		const HBITMAP hbmLogo = m_pLogoManager->GetChannelLogoBitmap(
+			Item->GetChannelInfo(), CLogoManager::LOGOTYPE_SMALL);
+		Item->SetLogo(hbmLogo);
+	}
+
+	if (m_hwnd != nullptr)
+		Invalidate();
 }
 
 
@@ -1368,6 +1403,10 @@ void CChannelPanel::ShowMenu(int x, int y)
 	CPopupMenu Menu(GetAppClass().GetResourceInstance(), IDM_CHANNELPANEL);
 
 	Menu.CheckItem(CM_CHANNELPANEL_DETAILPOPUP, m_fDetailToolTip);
+	const bool fHasMenuChannel =
+		m_MenuChannel >= 0 && static_cast<size_t>(m_MenuChannel) < m_ChannelList.size();
+	Menu.EnableItem(CM_CHANNELPANEL_ASSIGNLOGO, fHasMenuChannel);
+	Menu.EnableItem(CM_CHANNELPANEL_REMOVELOGO, fHasMenuChannel);
 	Menu.CheckItem(CM_CHANNELPANEL_SCROLLTOCURCHANNEL, m_fScrollToCurChannel);
 	Menu.CheckRadioItem(
 		CM_CHANNELPANEL_EVENTS_1, CM_CHANNELPANEL_EVENTS_4,

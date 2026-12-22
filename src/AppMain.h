@@ -324,9 +324,11 @@ namespace TVTest
 			void OnPATUpdated(LibISDB::AnalyzerFilter *pAnalyzer, bool StreamChanged) override;
 			void OnPMTUpdated(LibISDB::AnalyzerFilter *pAnalyzer, uint16_t ServiceID) override;
 			void OnSDTUpdated(LibISDB::AnalyzerFilter *pAnalyzer) override;
+			void OnNITUpdated(LibISDB::AnalyzerFilter *pAnalyzer) override;
 			void OnWriteError(LibISDB::RecorderFilter *pRecorder) override;
 			void OnVideoStreamTypeChanged(uint8_t VideoStreamType) override;
 			void OnVideoSizeChanged(LibISDB::ViewerFilter *pViewer) override;
+			void OnVideoActiveFormatChanged(LibISDB::ViewerFilter *pViewer, uint8_t ActiveFormat) override;
 			void OnEventChanged(LibISDB::AnalyzerFilter *pAnalyzer, uint16_t EventID) override;
 			void OnEventUpdated(LibISDB::AnalyzerFilter *pAnalyzer) override;
 			void OnTOTUpdated(LibISDB::AnalyzerFilter *pAnalyzer) override;
@@ -337,6 +339,7 @@ namespace TVTest
 			void OnSPDIFPassthroughError(LibISDB::ViewerFilter *pViewer, HRESULT hr) override;
 
 			// CEngineEventListener
+			void CheckEWBS(LibISDB::AnalyzerFilter *pAnalyzer, uint16_t ServiceID);
 			void OnServiceUpdated(LibISDB::AnalyzerFilter *pAnalyzer, bool fListUpdated, bool fStreamChanged);
 			void OnServiceInfoUpdated(LibISDB::AnalyzerFilter *pAnalyzer);
 		};

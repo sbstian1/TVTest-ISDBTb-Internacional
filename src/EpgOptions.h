@@ -50,11 +50,12 @@ namespace TVTest
 		};
 
 		enum class EpgFileLoadFlag : unsigned int {
-			None     = 0x0000U,
-			EpgData  = 0x0001U,
-			EdcbData = 0x0002U,
+			None      = 0x0000U,
+			EpgData   = 0x0001U,
+			EdcbData  = 0x0002U,
+			XmltvData = 0x0004U,
 			TVTEST_ENUM_FLAGS_TRAILER,
-			AllData  = EpgData | EdcbData,
+			AllData   = EpgData | EdcbData | XmltvData,
 		};
 
 		enum class EpgTimeMode {
@@ -117,6 +118,7 @@ namespace TVTest
 				LibISDB::EPGDatabase *pEPGDatabase,
 				CEpgDataStore *pEpgDataStore, const String &EpgDataPath,
 				CEpgDataLoader *pEdcbDataLoader, const String &EdcbDataFolder,
+				const String &XmltvSource,
 				CEpgFileLoadEventHandler *pEventHandler);
 			bool IsLoading();
 			bool IsEpgDataLoading();
@@ -140,6 +142,7 @@ namespace TVTest
 			String m_EpgDataPath;
 			CEpgDataLoader *m_pEdcbDataLoader = nullptr;
 			String m_EdcbDataFolder;
+			String m_XmltvSource;
 			CEpgFileLoadEventHandler *m_pEventHandler = nullptr;
 			HANDLE m_hThread = nullptr;
 			HANDLE m_hAbortEvent = nullptr;
@@ -164,6 +167,8 @@ namespace TVTest
 		bool m_fUpdateCSExtended = false;
 		bool m_fUseEDCBData = false;
 		CFilePath m_EDCBDataFolder;
+		bool m_fUseXmltvData = false;
+		String m_XmltvPath;
 		EpgTimeMode m_EpgTimeMode = EpgTimeMode::Local;
 		bool m_fSaveLogoFile = true;
 		CFilePath m_LogoFileName{TEXT("LogoData")};

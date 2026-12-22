@@ -22,6 +22,7 @@
 #include "TVTest.h"
 #include "AppMain.h"
 #include "DriverOptions.h"
+#include "BdaTunerDialog.h"
 #include "DialogUtil.h"
 #include "resource.h"
 #include "Common/DebugDef.h"
@@ -737,6 +738,39 @@ INT_PTR CDriverOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lPar
 		case IDC_DRIVEROPTIONS_DRIVERLIST:
 			if (HIWORD(wParam) == CBN_SELCHANGE) {
 				InitDlgItem(static_cast<int>(DlgComboBox_GetCurSel(hDlg, IDC_DRIVEROPTIONS_DRIVERLIST)));
+			}
+			return TRUE;
+
+		case IDC_DRIVEROPTIONS_BDATUNERSETUP:
+			{
+				CBdaTunerDialog BdaDlg;
+				if (BdaDlg.Show(hDlg)) {
+					DlgComboBox_Clear(hDlg, IDC_DRIVEROPTIONS_DRIVERLIST);
+					if (m_pDriverManager != nullptr && m_pDriverManager->NumDrivers() > 0) {
+						for (int i = 0; i < m_pDriverManager->NumDrivers(); i++) {
+							const LPCTSTR pszFileName = m_pDriverManager->GetDriverInfo(i)->GetFileName();
+							CDriverSettings *pSettings;
+							DlgComboBox_AddString(hDlg, IDC_DRIVEROPTIONS_DRIVERLIST, pszFileName);
+							const int Index = m_CurSettingList.Find(pszFileName);
+							if (Index < 0) {
+								pSettings = new CDriverSettings(pszFileName);
+								m_CurSettingList.Add(pSettings);
+							} else {
+								pSettings = m_CurSettingList.GetDriverSettings(Index);
+							}
+							DlgComboBox_SetItemData(
+								hDlg, IDC_DRIVEROPTIONS_DRIVERLIST, i,
+								reinterpret_cast<LPARAM>(pSettings));
+						}
+						int Sel = static_cast<int>(DlgComboBox_FindStringExact(
+							hDlg, IDC_DRIVEROPTIONS_DRIVERLIST, -1,
+							BdaDlg.GetGeneratedDriverFileName()));
+						if (Sel < 0)
+							Sel = 0;
+						DlgComboBox_SetCurSel(hDlg, IDC_DRIVEROPTIONS_DRIVERLIST, Sel);
+						InitDlgItem(Sel);
+					}
+				}
 			}
 			return TRUE;
 

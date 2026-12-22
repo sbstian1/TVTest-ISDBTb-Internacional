@@ -45,6 +45,7 @@ namespace LibISDB
 	namespace DirectShow
 	{
 		class TSSourceFilter;
+		class TSSidebandPacketCallback;
 	}
 
 	/** ビューアフィルタクラス */
@@ -60,6 +61,7 @@ namespace LibISDB
 		{
 		public:
 			virtual void OnVideoSizeChanged(ViewerFilter *pViewer, const DirectShow::VideoParser::VideoInfo &Info) {}
+			virtual void OnVideoActiveFormatChanged(ViewerFilter *pViewer, uint8_t ActiveFormat) {}
 			virtual void OnFilterGraphInitialize(ViewerFilter *pViewer, IGraphBuilder *pGraphBuilder) {}
 			virtual void OnFilterGraphInitialized(ViewerFilter *pViewer, IGraphBuilder *pGraphBuilder) {}
 			virtual void OnFilterGraphFinalize(ViewerFilter *pViewer, IGraphBuilder *pGraphBuilder) {}
@@ -178,6 +180,9 @@ namespace LibISDB
 		bool GetNoMaskSideCut() const noexcept { return m_NoMaskSideCut; }
 		bool SetIgnoreDisplayExtension(bool Ignore);
 		bool GetIgnoreDisplayExtension() const noexcept { return m_IgnoreDisplayExtension; }
+		bool SetAutoAFD(bool AutoAFD);
+		bool GetAutoAFD() const noexcept { return m_AutoAFD; }
+		bool UpdateVideoPosition();
 		bool SetClipToDevice(bool Clip);
 
 		COMPointer<IBaseFilter> GetVideoDecoderFilter() const;
@@ -205,6 +210,8 @@ namespace LibISDB
 		LONGLONG GetAudioDelay() const;
 		COMPointer<DirectShow::AudioDecoderFilter> GetAudioDecoderFilter() const;
 		bool SetAudioStreamType(uint8_t StreamType);
+		bool SetAudioDescriptionPID(uint16_t PID, uint8_t StreamType = STREAM_TYPE_MPEG4_AUDIO);
+		uint16_t GetAudioDescriptionPID() const noexcept { return m_ADPID; }
 		AACDecoderType GetAACDeocderType() const noexcept { return m_AACDecoderType; }
 		bool SetAACDecoderType(AACDecoderType Type);
 		static LPCTSTR GetAACDecoderName(AACDecoderType Type);
@@ -243,6 +250,7 @@ namespace LibISDB
 	protected:
 		bool AdjustVideoPosition();
 		bool CalcSourceRect(ReturnArg<RECT> Rect) const;
+		bool CalcAFDAdjust(int *pAspectX, int *pAspectY, ClippingInfo *pClipping) const;
 
 		void ConnectVideoDecoder(
 			LPCTSTR pszCodecName, const GUID &MediaSubType,
@@ -258,6 +266,7 @@ namespace LibISDB
 
 	// VideoParser::EventListener
 		void OnVideoInfoUpdated(const DirectShow::VideoParser::VideoInfo &Info) override;
+		void OnActiveFormatChanged(uint8_t ActiveFormat) override;
 
 		bool m_IsOpen;
 
@@ -288,6 +297,8 @@ namespace LibISDB
 
 		uint16_t m_VideoPID;
 		uint16_t m_AudioPID;
+		uint16_t m_ADPID = PID_INVALID;
+		uint8_t m_ADStreamType = STREAM_TYPE_MPEG4_AUDIO;
 		uint16_t m_MapAudioPID;
 		uint16_t m_PCRPID;
 		uint16_t m_ServiceID;
@@ -309,6 +320,7 @@ namespace LibISDB
 		ViewStretchMode m_ViewStretchMode;
 		bool m_NoMaskSideCut;
 		bool m_IgnoreDisplayExtension;
+		bool m_AutoAFD = false;
 		bool m_ClipToDevice;
 		bool m_UseAudioRendererClock;
 		bool m_1SegMode;
@@ -323,6 +335,7 @@ namespace LibISDB
 		DirectShow::VideoParser::StreamCallback *m_pVideoStreamCallback;
 		DirectShow::AudioDecoderFilter::SampleCallback *m_pAudioSampleCallback;
 		DirectShow::KnownDecoderManager m_KnownDecoderManager;
+		std::unique_ptr<DirectShow::TSSidebandPacketCallback> m_ADSidebandCallback;
 	};
 
 } // namespace LibISDB

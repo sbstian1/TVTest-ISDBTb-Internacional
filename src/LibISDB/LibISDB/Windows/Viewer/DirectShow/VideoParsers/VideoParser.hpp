@@ -103,6 +103,7 @@ namespace LibISDB::DirectShow
 		{
 		public:
 			virtual void OnVideoInfoUpdated(const VideoInfo &Info) {}
+			virtual void OnActiveFormatChanged(uint8_t ActiveFormat) {}
 		};
 
 		class StreamCallback
@@ -135,6 +136,7 @@ namespace LibISDB::DirectShow
 
 	protected:
 		void NotifyVideoInfo() const;
+		void NotifyActiveFormat(uint8_t ActiveFormat) const;
 
 		static bool SARToDAR(
 			int SARX, int SARY, int Width, int Height,

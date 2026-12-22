@@ -78,6 +78,7 @@ namespace LibISDB
 		int64_t GetPTSCount()const;
 
 		uint16_t GetPacketCRC() const;
+		bool GetPrivateData(uint8_t (&Data)[16]) const noexcept;
 
 		const uint8_t * GetPayloadData() const;
 		size_t GetPayloadSize() const;

@@ -179,6 +179,20 @@ void TSSourceFilter::SetVideoPID(uint16_t PID)
 }
 
 
+void TSSourceFilter::SetAudioDescriptionPID(uint16_t PID)
+{
+	if (m_pSrcPin)
+		m_pSrcPin->SetAudioDescriptionPID(PID);
+}
+
+
+void TSSourceFilter::SetSidebandPacketCallback(TSSidebandPacketCallback *pCallback)
+{
+	if (m_pSrcPin)
+		m_pSrcPin->SetSidebandPacketCallback(pCallback);
+}
+
+
 void TSSourceFilter::SetAudioPID(uint16_t PID)
 {
 	if (m_pSrcPin)

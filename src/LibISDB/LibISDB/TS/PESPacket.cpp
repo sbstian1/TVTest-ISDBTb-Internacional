@@ -174,6 +174,45 @@ uint16_t PESPacket::GetPacketCRC() const
 }
 
 
+bool PESPacket::GetPrivateData(uint8_t (&Data)[16]) const noexcept
+{
+	if (!IsAdditionalHeaderStreamID(m_Header.StreamID) || !m_Header.ExtensionFlag)
+		return false;
+
+	const size_t HeaderEnd = 9 + static_cast<size_t>(m_Header.HeaderDataLength);
+	if (m_DataSize < HeaderEnd)
+		return false;
+
+	size_t Pos = 9;
+	if (m_Header.PTSDTSFlags == 2)
+		Pos += 5;
+	else if (m_Header.PTSDTSFlags == 3)
+		Pos += 10;
+	if (m_Header.ESCRFlag)
+		Pos += 6;
+	if (m_Header.ESRateFlag)
+		Pos += 3;
+	if (m_Header.DSMTrickModeFlag)
+		Pos += 1;
+	if (m_Header.AdditionalCopyInfoFlag)
+		Pos += 1;
+	if (m_Header.CRCFlag)
+		Pos += 2;
+
+	if (Pos >= HeaderEnd)
+		return false;
+
+	const uint8_t ExtFlags = m_pData[Pos++];
+	if ((ExtFlags & 0x80) == 0) // PES_private_data_flag
+		return false;
+	if (Pos + 16 > HeaderEnd)
+		return false;
+
+	std::memcpy(Data, &m_pData[Pos], 16);
+	return true;
+}
+
+
 const uint8_t * PESPacket::GetPayloadData() const
 {
 	const size_t PayloadPos =

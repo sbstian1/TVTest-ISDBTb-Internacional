@@ -1360,6 +1360,7 @@ LRESULT CMainWindow::OnMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 			delete pInfo;
 
 			m_App.Panel.InfoPanel.UpdateItem(CInformationPanel::ITEM_SERVICE);
+			m_App.Panel.InfoPanel.UpdateItem(CInformationPanel::ITEM_SIGNALINFO);
 
 			if (wParam != 0)
 				m_App.AppEventManager.OnServiceListUpdated();
@@ -1374,6 +1375,7 @@ LRESULT CMainWindow::OnMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 		m_pCore->UpdateTitle();
 		m_App.StatusView.UpdateItem(STATUS_ITEM_CHANNEL);
 		m_App.Panel.InfoPanel.UpdateItem(CInformationPanel::ITEM_SERVICE);
+		m_App.Panel.InfoPanel.UpdateItem(CInformationPanel::ITEM_SIGNALINFO);
 		if (m_App.Panel.Form.GetCurPageID() == PANEL_ID_INFORMATION)
 			m_App.Panel.InfoPanel.UpdateItem(CInformationPanel::ITEM_PROGRAMINFO);
 
@@ -1533,6 +1535,29 @@ LRESULT CMainWindow::OnMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 
 	case WM_APP_CAPTURECOMPLETE:
 		m_App.AppCommand.OnCaptureComplete();
+		return 0;
+
+	case WM_APP_EWBSSWITCHSERVICE:
+		if (wParam != 0
+				&& !m_App.Core.IsChannelScanning()
+				&& !m_App.EpgCaptureManager.IsCapturing()) {
+			const uint16_t TargetServiceID = static_cast<uint16_t>(wParam);
+			if (TargetServiceID != m_App.CoreEngine.GetServiceID()) {
+				m_App.AddLog(
+					TEXT("EWBS: cambiando automáticamente al servicio SID {:#04x}."),
+					TargetServiceID);
+				m_App.Core.SetServiceByID(TargetServiceID);
+			}
+		}
+		return 0;
+
+	case WM_APP_VIDEOAFDCHANGED:
+		{
+			LibISDB::ViewerFilter *pViewer = m_App.CoreEngine.GetFilter<LibISDB::ViewerFilter>();
+			if (pViewer != nullptr && pViewer->GetAutoAFD())
+				pViewer->UpdateVideoPosition();
+			m_App.Panel.InfoPanel.UpdateItem(CInformationPanel::ITEM_SIGNALINFO);
+		}
 		return 0;
 
 	case WM_ACTIVATEAPP:
@@ -2867,6 +2892,7 @@ void CMainWindow::OnTimer(HWND hwnd, UINT id)
 					}
 
 					m_App.Panel.InfoPanel.UpdateItem(CInformationPanel::ITEM_MEDIABITRATE);
+					m_App.Panel.InfoPanel.UpdateItem(CInformationPanel::ITEM_SIGNALINFO);
 
 					if (!!(UpdateStatistics &
 							(CCoreEngine::StatisticsFlag::ErrorPacketCount |
@@ -3670,6 +3696,7 @@ void CMainWindow::OnTunerChanged()
 	m_App.Panel.ProgramListPanel.ClearProgramList();
 	m_App.Panel.ProgramListPanel.ShowRetrievingMessage(false);
 	m_App.Panel.InfoPanel.ResetItem(CInformationPanel::ITEM_SERVICE);
+	m_App.Panel.InfoPanel.ResetItem(CInformationPanel::ITEM_SIGNALINFO);
 	m_App.Panel.InfoPanel.ResetItem(CInformationPanel::ITEM_PROGRAMINFO);
 
 	const bool fNoSignalLevel = m_App.DriverOptions.IsNoSignalLevel(m_App.CoreEngine.GetDriverFileName());
@@ -3788,6 +3815,7 @@ void CMainWindow::OnChannelChanged(AppEvent::ChannelChangeStatus Status)
 	m_Timer.BeginTimer(TIMER_ID_PROGRAMLISTUPDATE, 10000);
 	m_ProgramListUpdateTimerCount = 0;
 	m_App.Panel.InfoPanel.UpdateItem(CInformationPanel::ITEM_SERVICE);
+	m_App.Panel.InfoPanel.UpdateItem(CInformationPanel::ITEM_SIGNALINFO);
 	m_App.Panel.InfoPanel.UpdateItem(CInformationPanel::ITEM_PROGRAMINFO);
 
 	const CChannelInfo *pProgramListChannel = nullptr;

@@ -882,6 +882,13 @@ void CCoreEngine::OnSDTUpdated(LibISDB::AnalyzerFilter *pAnalyzer)
 }
 
 
+void CCoreEngine::OnNITUpdated(LibISDB::AnalyzerFilter *pAnalyzer)
+{
+	ViewerEngine::OnNITUpdated(pAnalyzer);
+	m_EventListenerList.CallEventListener(&CCoreEngine::EventListener::OnNITUpdated, pAnalyzer);
+}
+
+
 void CCoreEngine::OnEITUpdated(LibISDB::AnalyzerFilter *pAnalyzer)
 {
 	ViewerEngine::OnEITUpdated(pAnalyzer);
@@ -898,6 +905,12 @@ void CCoreEngine::OnTOTUpdated(LibISDB::AnalyzerFilter *pAnalyzer)
 void CCoreEngine::OnVideoSizeChanged(LibISDB::ViewerFilter *pViewer, const LibISDB::DirectShow::VideoParser::VideoInfo &Info)
 {
 	m_EventListenerList.CallEventListener(&CCoreEngine::EventListener::OnVideoSizeChanged, pViewer);
+}
+
+
+void CCoreEngine::OnVideoActiveFormatChanged(LibISDB::ViewerFilter *pViewer, uint8_t ActiveFormat)
+{
+	m_EventListenerList.CallEventListener(&CCoreEngine::EventListener::OnVideoActiveFormatChanged, pViewer, ActiveFormat);
 }
 
 

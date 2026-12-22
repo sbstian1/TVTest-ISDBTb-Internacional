@@ -43,6 +43,33 @@ constexpr UINT GetTooltipID(int Item, int Button)
 	return ((Item + 1) << 8) | Button;
 }
 
+int GetItemCommandID(int Item)
+{
+	switch (Item) {
+	case CInformationPanel::ITEM_VIDEOINFO:     return CM_INFORMATIONPANEL_ITEM_VIDEO;
+	case CInformationPanel::ITEM_VIDEODECODER:  return CM_INFORMATIONPANEL_ITEM_VIDEODECODER;
+	case CInformationPanel::ITEM_VIDEORENDERER: return CM_INFORMATIONPANEL_ITEM_VIDEORENDERER;
+	case CInformationPanel::ITEM_AUDIODEVICE:   return CM_INFORMATIONPANEL_ITEM_AUDIODEVICE;
+	case CInformationPanel::ITEM_SIGNALLEVEL:   return CM_INFORMATIONPANEL_ITEM_SIGNALLEVEL;
+	case CInformationPanel::ITEM_MEDIABITRATE:  return CM_INFORMATIONPANEL_ITEM_MEDIABITRATE;
+	case CInformationPanel::ITEM_ERROR:         return CM_INFORMATIONPANEL_ITEM_ERROR;
+	case CInformationPanel::ITEM_RECORD:        return CM_INFORMATIONPANEL_ITEM_RECORD;
+	case CInformationPanel::ITEM_SERVICE:       return CM_INFORMATIONPANEL_ITEM_SERVICE;
+	case CInformationPanel::ITEM_SIGNALINFO:    return CM_INFORMATIONPANEL_ITEM_SIGNALINFO;
+	case CInformationPanel::ITEM_PROGRAMINFO:   return CM_INFORMATIONPANEL_ITEM_PROGRAMINFO;
+	default:                                    return 0;
+	}
+}
+
+int GetCommandItemID(int CommandID)
+{
+	for (int i = 0; i < CInformationPanel::NUM_ITEMS; i++) {
+		if (GetItemCommandID(i) == CommandID)
+			return i;
+	}
+	return -1;
+}
+
 }
 
 
@@ -89,6 +116,7 @@ CInformationPanel::CInformationPanel()
 	RegisterItem<CErrorItem>();
 	RegisterItem<CRecordItem>();
 	RegisterItem<CServiceItem>(false);
+	RegisterItem<CSignalInfoItem>(true);
 	RegisterItem<CProgramInfoItem>();
 }
 
@@ -507,7 +535,9 @@ LRESULT CInformationPanel::OnMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM
 			CPopupMenu Menu(m_hinst, IDM_INFORMATIONPANEL);
 
 			for (int i = 0; i < NUM_ITEMS; i++) {
-				Menu.CheckItem(CM_INFORMATIONPANEL_ITEM_FIRST + i, IsItemVisible(i));
+				const int CmdID = GetItemCommandID(i);
+				if (CmdID != 0)
+					Menu.CheckItem(CmdID, IsItemVisible(i));
 			}
 
 			POINT pt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
@@ -643,10 +673,8 @@ void CInformationPanel::RealizeStyle()
 
 void CInformationPanel::OnCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify)
 {
-	if (id >= CM_INFORMATIONPANEL_ITEM_FIRST
-			&& id < CM_INFORMATIONPANEL_ITEM_FIRST + NUM_ITEMS) {
-		const int Item = id - CM_INFORMATIONPANEL_ITEM_FIRST;
-
+	const int Item = GetCommandItemID(id);
+	if (Item >= 0) {
 		SetItemVisible(Item, !IsItemVisible(Item));
 		return;
 	}
@@ -656,19 +684,22 @@ void CInformationPanel::OnCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNoti
 void CInformationPanel::GetItemRect(int Item, RECT *pRect) const
 {
 	GetClientRect(pRect);
-	int VisibleItemCount = 0;
+	int VisibleRows = 0;
 	for (int i = 0; i < Item; i++) {
 		if (IsItemVisible(i))
-			VisibleItemCount++;
+			VisibleRows += m_ItemList[i]->GetRowCount();
 	}
-	pRect->top = (m_FontHeight + m_Style.LineSpacing) * VisibleItemCount;
+	const int RowHeight = m_FontHeight + m_Style.LineSpacing;
+	pRect->top = RowHeight * VisibleRows;
 	if (!IsItemVisible(Item)) {
 		pRect->bottom = pRect->top;
 	} else {
 		if (Item == ITEM_PROGRAMINFO)
 			pRect->bottom -= m_Style.ButtonSize.Height;
-		if (Item != ITEM_PROGRAMINFO || pRect->top >= pRect->bottom)
-			pRect->bottom = pRect->top + m_FontHeight;
+		if (Item != ITEM_PROGRAMINFO || pRect->top >= pRect->bottom) {
+			const int Rows = m_ItemList[Item]->GetRowCount();
+			pRect->bottom = pRect->top + m_FontHeight * Rows + m_Style.LineSpacing * (Rows - 1);
+		}
 	}
 }
 
@@ -1518,6 +1549,173 @@ bool CInformationPanel::CServiceItem::Update()
 void CInformationPanel::CServiceItem::Draw(HDC hdc, const RECT &Rect)
 {
 	DrawItem(hdc, Rect, m_ServiceName.c_str());
+}
+
+
+
+
+CInformationPanel::CSignalInfoItem::CSignalInfoItem(CInformationPanel *pPanel, bool fVisible)
+	: CItemTemplate(pPanel, fVisible)
+{
+}
+
+
+void CInformationPanel::CSignalInfoItem::Reset()
+{
+	m_RFText.clear();
+	m_CodecText.clear();
+}
+
+
+bool CInformationPanel::CSignalInfoItem::Update()
+{
+	const CAppMain &App = GetAppClass();
+	const CCoreEngine &CoreEngine = App.CoreEngine;
+	const LibISDB::AnalyzerFilter *pAnalyzer = CoreEngine.GetFilter<LibISDB::AnalyzerFilter>();
+	const LibISDB::ViewerFilter *pViewer = CoreEngine.GetFilter<LibISDB::ViewerFilter>();
+
+	String NewRFText;
+	String NewCodecText;
+
+	if (pAnalyzer != nullptr) {
+		// Line 1: RF frequency & OFDM parameters from NIT terrestrial_delivery_system_descriptor
+		LibISDB::AnalyzerFilter::TerrestrialDeliverySystemList TerrestrialList;
+		if (pAnalyzer->GetTerrestrialDeliverySystemList(&TerrestrialList) && !TerrestrialList.empty()) {
+			const uint16_t CurTSID = pAnalyzer->GetTransportStreamID();
+			const LibISDB::AnalyzerFilter::TerrestrialDeliverySystemInfo *pInfo = &TerrestrialList[0];
+			for (const auto &Entry : TerrestrialList) {
+				if (Entry.TransportStreamID == CurTSID) {
+					pInfo = &Entry;
+					break;
+				}
+			}
+			TCHAR szRF[96];
+			CStaticStringFormatter RFFmt(szRF, lengthof(szRF));
+			if (!pInfo->Frequency.empty()) {
+				const double FreqMHz = pInfo->Frequency[0] / 7.0;
+				RFFmt.AppendFormat(TEXT("{:.2f} MHz"), FreqMHz);
+			}
+			LPCTSTR pszMode =
+				pInfo->TransmissionMode == 0 ? TEXT("M1") :
+				pInfo->TransmissionMode == 1 ? TEXT("M2") :
+				pInfo->TransmissionMode == 2 ? TEXT("M3") : nullptr;
+			LPCTSTR pszGI =
+				pInfo->GuardInterval == 0 ? TEXT("1/32") :
+				pInfo->GuardInterval == 1 ? TEXT("1/16") :
+				pInfo->GuardInterval == 2 ? TEXT("1/8") :
+				pInfo->GuardInterval == 3 ? TEXT("1/4") : nullptr;
+			if (pszMode != nullptr) {
+				if (!RFFmt.IsEmpty())
+					RFFmt.Append(TEXT(" / "));
+				RFFmt.Append(pszMode);
+			}
+			if (pszGI != nullptr) {
+				if (!RFFmt.IsEmpty())
+					RFFmt.Append(TEXT(" / "));
+				RFFmt.AppendFormat(TEXT("GI {}"), pszGI);
+			}
+			NewRFText = RFFmt.GetString();
+		}
+
+		// Line 2: Video codec (+ AFD if present) / Audio codec + channels
+		auto AppendCodec = [&NewCodecText](LPCTSTR pszPart) {
+			if (pszPart == nullptr || pszPart[0] == '\0')
+				return;
+			if (!NewCodecText.empty())
+				NewCodecText += TEXT(" / ");
+			NewCodecText += pszPart;
+		};
+
+		const int ServiceIndex = CoreEngine.GetServiceIndex();
+		if (ServiceIndex >= 0) {
+			LibISDB::AnalyzerFilter::ESInfo VideoES;
+			if (pAnalyzer->GetVideoESInfo(ServiceIndex, 0, &VideoES)) {
+				LPCTSTR pszVideo = nullptr;
+				switch (VideoES.StreamType) {
+				case LibISDB::STREAM_TYPE_MPEG2_VIDEO: pszVideo = TEXT("MPEG-2"); break;
+				case LibISDB::STREAM_TYPE_H264:        pszVideo = TEXT("H.264"); break;
+				case LibISDB::STREAM_TYPE_H265:        pszVideo = TEXT("HEVC"); break;
+				default:                               pszVideo = LibISDB::GetStreamTypeText(VideoES.StreamType); break;
+				}
+				if (pszVideo != nullptr) {
+					TCHAR szVideo[48];
+					const uint8_t AFD = pViewer != nullptr ? pViewer->GetVideoActiveFormat() : 0xFF;
+					if (AFD <= 0x0F && AFD != 0x00 && AFD != 0x08) {
+						StringFormat(szVideo, TEXT("{} (AFD:{:X})"), pszVideo, AFD);
+						AppendCodec(szVideo);
+					} else {
+						AppendCodec(pszVideo);
+					}
+				}
+			}
+
+			LibISDB::AnalyzerFilter::ESInfo AudioES;
+			const int AudioIndex = CoreEngine.GetAudioStream();
+			const bool fHasAudio =
+				(AudioIndex >= 0 && pAnalyzer->GetAudioESInfo(ServiceIndex, AudioIndex, &AudioES))
+				|| pAnalyzer->GetAudioESInfo(ServiceIndex, 0, &AudioES);
+			if (fHasAudio) {
+				LPCTSTR pszAudio = nullptr;
+				if (AudioES.AACProfileAndLevel != 0xFF) {
+					if ((AudioES.AACProfileAndLevel >= 0x30 && AudioES.AACProfileAndLevel <= 0x33)
+							|| (AudioES.AACProfileAndLevel >= 0x60 && AudioES.AACProfileAndLevel <= 0x63))
+						pszAudio = TEXT("HE-AAC v2");
+					else if ((AudioES.AACProfileAndLevel >= 0x2C && AudioES.AACProfileAndLevel <= 0x2F)
+							|| (AudioES.AACProfileAndLevel >= 0x58 && AudioES.AACProfileAndLevel <= 0x5B))
+						pszAudio = TEXT("HE-AAC");
+					else
+						pszAudio = TEXT("AAC-LC");
+				} else {
+					switch (AudioES.StreamType) {
+					case LibISDB::STREAM_TYPE_MPEG4_AUDIO: pszAudio = TEXT("LATM-AAC"); break;
+					case LibISDB::STREAM_TYPE_AAC:         pszAudio = TEXT("ADTS-AAC"); break;
+					case LibISDB::STREAM_TYPE_AC3:         pszAudio = TEXT("AC-3"); break;
+					default:                               pszAudio = LibISDB::GetStreamTypeText(AudioES.StreamType); break;
+					}
+				}
+				if (pszAudio != nullptr) {
+					TCHAR szAudio[48];
+					const int Channels = pViewer != nullptr
+						? pViewer->GetAudioChannelCount()
+						: LibISDB::ViewerFilter::AudioChannelCount_Invalid;
+					LPCTSTR pszCh = nullptr;
+					switch (Channels) {
+					case 1: pszCh = TEXT("1.0"); break;
+					case 2: pszCh = TEXT("2.0"); break;
+					case 6: pszCh = TEXT("5.1"); break;
+					case LibISDB::ViewerFilter::AudioChannelCount_DualMono: pszCh = TEXT("Dual"); break;
+					}
+					if (pszCh != nullptr) {
+						StringFormat(szAudio, TEXT("{} {}"), pszAudio, pszCh);
+						AppendCodec(szAudio);
+					} else {
+						AppendCodec(pszAudio);
+					}
+				}
+			}
+		}
+	}
+
+	if (m_RFText == NewRFText && m_CodecText == NewCodecText)
+		return false;
+
+	m_RFText = std::move(NewRFText);
+	m_CodecText = std::move(NewCodecText);
+	return true;
+}
+
+
+void CInformationPanel::CSignalInfoItem::Draw(HDC hdc, const RECT &Rect)
+{
+	const int RowHeight = m_pPanel->m_FontHeight + m_pPanel->m_Style.LineSpacing;
+	RECT rcLine1 = Rect;
+	rcLine1.bottom = rcLine1.top + RowHeight;
+	DrawItem(hdc, rcLine1, m_RFText.c_str());
+
+	RECT rcLine2 = Rect;
+	rcLine2.top = rcLine1.bottom;
+	rcLine2.bottom = Rect.bottom;
+	DrawItem(hdc, rcLine2, m_CodecText.c_str());
 }
 
 

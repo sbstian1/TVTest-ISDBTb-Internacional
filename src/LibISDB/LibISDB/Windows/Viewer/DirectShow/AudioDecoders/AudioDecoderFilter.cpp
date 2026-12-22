@@ -34,6 +34,8 @@
 #include "MPEGAudioDecoder.hpp"
 #include "AC3Decoder.hpp"
 #include <mmreg.h>
+#include <algorithm>
+#include <cmath>
 #include <vector>
 #include "../../../../Base/DebugDef.hpp"
 
@@ -278,6 +280,7 @@ HRESULT AudioDecoderFilter::StartStreaming()
 	}
 
 	ResetSync();
+	ResetAudioDescription();
 
 	m_PassthroughError = false;
 
@@ -291,6 +294,13 @@ HRESULT AudioDecoderFilter::StopStreaming()
 
 	if (m_Decoder) {
 		m_Decoder->Close();
+	}
+
+	ResetAudioDescription();
+	if (m_ADDecoder) {
+		m_ADDecoder->Close();
+		m_ADDecoder.reset();
+		m_ADOpenDecoderType = DecoderType::Invalid;
 	}
 
 	return S_OK;
@@ -308,6 +318,7 @@ void AudioDecoderFilter::Reset()
 	}
 
 	ResetSync();
+	ResetAudioDescription();
 }
 HRESULT AudioDecoderFilter::BeginFlush()
 {
@@ -320,6 +331,7 @@ HRESULT AudioDecoderFilter::BeginFlush()
 	}
 
 	ResetSync();
+	ResetAudioDescription();
 
 	return hr;
 }
@@ -1057,6 +1069,11 @@ HRESULT AudioDecoderFilter::ProcessPCM(
 			OutSize = OutSamples * OutChannels * sizeof(int16_t);
 		}
 
+		if (m_ADEnabled.load(std::memory_order_acquire) && !m_Passthrough && OutSamples > 0) {
+			MixAudioDescription(
+				reinterpret_cast<int16_t *>(pOutBuff), OutSamples, OutChannels);
+		}
+
 		if (m_GainControl && (Info.ChannelCount < 6 || Surround)) {
 			GainControl(
 				reinterpret_cast<int16_t *>(pOutBuff), OutSize / sizeof(int16_t),
@@ -1598,6 +1615,271 @@ bool AudioDecoderFilter::GetDecoderVersion(DecoderType Type, std::string *pVersi
 	pVersion->clear();
 
 	return false;
+}
+
+
+void AudioDecoderFilter::SetAudioDescriptionEnabled(bool Enable)
+{
+	const bool Prev = m_ADEnabled.exchange(Enable, std::memory_order_acq_rel);
+	if (Prev != Enable)
+		ResetAudioDescription();
+}
+
+
+void AudioDecoderFilter::SetAudioDescriptionDecoderType(DecoderType Type)
+{
+	const DecoderType Prev = m_ADDecoderType.exchange(Type, std::memory_order_acq_rel);
+	if (Prev != Type)
+		ResetAudioDescription();
+}
+
+
+void AudioDecoderFilter::ResetAudioDescription()
+{
+	{
+		BlockLock Lock(m_ADQueueLock);
+		m_ADPESParser.Reset();
+		m_ADPESQueue.clear();
+	}
+	m_ADDecoderResetPending.store(true, std::memory_order_release);
+}
+
+
+void AudioDecoderFilter::InputADTSPacket(const uint8_t *pPacketData)
+{
+	if (!m_ADEnabled.load(std::memory_order_acquire) || pPacketData == nullptr)
+		return;
+
+	BlockLock Lock(m_ADQueueLock);
+	if (m_ADTSPacket.SetData(pPacketData, TS_PACKET_SIZE) == TS_PACKET_SIZE
+			&& m_ADTSPacket.ParsePacket() == TSPacket::ParseResult::OK) {
+		m_ADPESParser.StorePacket(&m_ADTSPacket);
+	}
+}
+
+
+void AudioDecoderFilter::ADPESHandler::OnPESPacket(const PESParser *pParser, const PESPacket *pPacket)
+{
+	if (pPacket == nullptr)
+		return;
+
+	const uint8_t *pPayload = pPacket->GetPayloadData();
+	const size_t PayloadSize = pPacket->GetPayloadSize();
+	if (pPayload == nullptr || PayloadSize == 0)
+		return;
+
+	ADPESItem Item;
+	Item.Payload.assign(pPayload, pPayload + PayloadSize);
+
+	uint8_t PrivData[16];
+	if (pPacket->GetPrivateData(PrivData)) {
+		// ABNT NBR 15602-3 / ETSI TS 101 154 Annex E AD_descriptor
+		// byte 0: 0xF0 | AD_descriptor_length (>= 7)
+		// bytes 1..5: 'D','T','G','A','D' (0x4454474144)
+		// byte 6: version ('1' = 0x31 or '2' = 0x32)
+		// byte 7: AD_fade_byte (0x00=0dB, 0.3dB/step, 0xFF=mute)
+		// byte 8: AD_pan_byte (signed int8, -128..+127; 0xFF/omitted = center)
+		const uint8_t DescLen = PrivData[0] & 0x0F;
+		if ((PrivData[0] & 0xF0) == 0xF0
+				&& DescLen >= 7
+				&& PrivData[1] == 0x44 && PrivData[2] == 0x54
+				&& PrivData[3] == 0x47 && PrivData[4] == 0x41 && PrivData[5] == 0x44
+				&& (PrivData[6] == 0x31 || PrivData[6] == 0x32)) {
+			Item.HasADDesc = true;
+			Item.FadeByte = PrivData[7];
+			if (DescLen >= 8 || PrivData[8] != 0xFF)
+				Item.PanByte = static_cast<int8_t>(PrivData[8]);
+			else
+				Item.PanByte = 0;
+		}
+	}
+
+	constexpr size_t MAX_AD_PES_QUEUE = 24;
+	if (m_pOwner->m_ADPESQueue.size() >= MAX_AD_PES_QUEUE)
+		m_pOwner->m_ADPESQueue.pop_front();
+	m_pOwner->m_ADPESQueue.push_back(std::move(Item));
+}
+
+
+void AudioDecoderFilter::MixAudioDescription(int16_t *pMainPCM, size_t OutSamples, int OutChannels)
+{
+	if (m_ADDecoderResetPending.exchange(false, std::memory_order_acq_rel)) {
+		if (m_ADDecoder) {
+			m_ADDecoder->Close();
+			m_ADDecoder.reset();
+		}
+		m_ADOpenDecoderType = DecoderType::Invalid;
+		m_ADPCMFIFO.clear();
+		m_ADHasDescriptor = false;
+		m_ADTargetFadeGain = 1.0f;
+		m_ADTargetPan = 0.0f;
+	}
+
+	std::deque<ADPESItem> LocalQueue;
+	{
+		BlockLock Lock(m_ADQueueLock);
+		if (!m_ADPESQueue.empty())
+			LocalQueue.swap(m_ADPESQueue);
+	}
+
+	if (!LocalQueue.empty()) {
+		const DecoderType WantedType = m_ADDecoderType.load(std::memory_order_acquire);
+		if (!m_ADDecoder || m_ADOpenDecoderType != WantedType) {
+			if (m_ADDecoder) {
+				m_ADDecoder->Close();
+				m_ADDecoder.reset();
+			}
+			m_ADDecoder.reset(CreateDecoder(WantedType));
+			if (m_ADDecoder) {
+				m_ADDecoder->SetDownmixToStereo(true);
+				if (m_ADDecoder->Open()) {
+					m_ADOpenDecoderType = WantedType;
+				} else {
+					m_ADDecoder.reset();
+					m_ADOpenDecoderType = DecoderType::Invalid;
+				}
+			}
+		}
+
+		if (m_ADDecoder) {
+			constexpr size_t MAX_AD_FIFO_SAMPLES = FREQUENCY; // 0.5s of stereo (24000 frames * 2 ch)
+			thread_local std::vector<int16_t> ADStereoBuf;
+
+			for (const ADPESItem &Item : LocalQueue) {
+				if (Item.HasADDesc) {
+					m_ADHasDescriptor = true;
+					m_ADTargetFadeGain = (Item.FadeByte == 0xFF)
+						? 0.0f
+						: std::pow(10.0f, -0.3f * static_cast<float>(Item.FadeByte) / 20.0f);
+					m_ADTargetPan = std::clamp(static_cast<float>(Item.PanByte) / 127.0f, -1.0f, 1.0f);
+				}
+
+				size_t Pos = 0;
+				const size_t TotalSize = Item.Payload.size();
+				for (int Loop = 0; Loop < 16 && Pos < TotalSize; Loop++) {
+					size_t Consume = TotalSize - Pos;
+					AudioDecoder::DecodeFrameInfo FrameInfo;
+					if (!m_ADDecoder->Decode(&Item.Payload[Pos], &Consume, &FrameInfo)) {
+						if (Consume > 0 && Consume < TotalSize - Pos) {
+							Pos += Consume;
+							continue;
+						}
+						break;
+					}
+					Pos += Consume;
+					if (FrameInfo.SampleCount == 0 || FrameInfo.pData == nullptr) {
+						if (Consume == 0)
+							break;
+						continue;
+					}
+
+					const size_t InSamples = FrameInfo.SampleCount;
+					const int InCh = FrameInfo.Info.ChannelCount;
+					const int InFreq = FrameInfo.Info.Frequency > 0 ? FrameInfo.Info.Frequency : FREQUENCY;
+					const int16_t *pSrc = reinterpret_cast<const int16_t *>(FrameInfo.pData);
+
+					ADStereoBuf.resize(InSamples * 2);
+					if (InCh == 1) {
+						for (size_t s = 0; s < InSamples; s++) {
+							ADStereoBuf[s * 2]     = pSrc[s];
+							ADStereoBuf[s * 2 + 1] = pSrc[s];
+						}
+					} else if (InCh == 2) {
+						std::memcpy(ADStereoBuf.data(), pSrc, InSamples * 2 * sizeof(int16_t));
+					} else if (InCh >= 6) {
+						for (size_t s = 0; s < InSamples; s++) {
+							const int32_t c = static_cast<int32_t>(pSrc[s * InCh + 2] * 0.707f);
+							ADStereoBuf[s * 2]     = ClampSample16(static_cast<int32_t>(pSrc[s * InCh]) + c);
+							ADStereoBuf[s * 2 + 1] = ClampSample16(static_cast<int32_t>(pSrc[s * InCh + 1]) + c);
+						}
+					} else {
+						continue;
+					}
+
+					if (InFreq == FREQUENCY) {
+						m_ADPCMFIFO.insert(m_ADPCMFIFO.end(), ADStereoBuf.begin(), ADStereoBuf.end());
+					} else {
+						const size_t ResampSamples = static_cast<size_t>(
+							(static_cast<uint64_t>(InSamples) * FREQUENCY + InFreq / 2) / InFreq);
+						for (size_t s = 0; s < ResampSamples; s++) {
+							const uint64_t PosFP = (static_cast<uint64_t>(s) * InSamples << 16) / std::max<size_t>(ResampSamples, 1);
+							size_t Idx0 = static_cast<size_t>(PosFP >> 16);
+							if (Idx0 >= InSamples)
+								Idx0 = InSamples - 1;
+							const size_t Idx1 = (Idx0 + 1 < InSamples) ? (Idx0 + 1) : Idx0;
+							const int32_t Frac = static_cast<int32_t>(PosFP & 0xFFFF);
+							const int32_t l0 = ADStereoBuf[Idx0 * 2];
+							const int32_t l1 = ADStereoBuf[Idx1 * 2];
+							const int32_t r0 = ADStereoBuf[Idx0 * 2 + 1];
+							const int32_t r1 = ADStereoBuf[Idx1 * 2 + 1];
+							m_ADPCMFIFO.push_back(static_cast<int16_t>(l0 + (((l1 - l0) * Frac) >> 16)));
+							m_ADPCMFIFO.push_back(static_cast<int16_t>(r0 + (((r1 - r0) * Frac) >> 16)));
+						}
+					}
+
+					while (m_ADPCMFIFO.size() > MAX_AD_FIFO_SAMPLES) {
+						m_ADPCMFIFO.pop_front();
+						m_ADPCMFIFO.pop_front();
+					}
+				}
+			}
+		}
+	}
+
+	if (m_ADPCMFIFO.size() < 2 && m_ADCurFadeGain >= 0.9999f)
+		return;
+
+	float TargetFade = 1.0f;
+	if (m_ADPCMFIFO.size() >= 2) {
+		if (m_ADHasDescriptor) {
+			TargetFade = m_ADTargetFadeGain;
+		} else {
+			// Fallback ducking (-6 dB) when broadcaster omits AD_descriptor and AD narration is active
+			const size_t ProbeCount = std::min<size_t>(m_ADPCMFIFO.size(), OutSamples * 2);
+			int32_t Peak = 0;
+			for (size_t k = 0; k < ProbeCount; k++) {
+				const int32_t v = std::abs(static_cast<int32_t>(m_ADPCMFIFO[k]));
+				if (v > Peak)
+					Peak = v;
+			}
+			TargetFade = (Peak > 256) ? 0.5f : 1.0f;
+		}
+	}
+
+	const float PanGainL = std::clamp(1.0f - m_ADTargetPan, 0.0f, 1.0f);
+	const float PanGainR = std::clamp(1.0f + m_ADTargetPan, 0.0f, 1.0f);
+	constexpr float RAMP_STEP = 1.0f / 384.0f; // ~8 ms smooth ramp at 48 kHz
+
+	for (size_t i = 0; i < OutSamples; i++) {
+		if (m_ADPCMFIFO.size() < 2)
+			TargetFade = 1.0f;
+
+		if (m_ADCurFadeGain < TargetFade)
+			m_ADCurFadeGain = std::min(TargetFade, m_ADCurFadeGain + RAMP_STEP);
+		else if (m_ADCurFadeGain > TargetFade)
+			m_ADCurFadeGain = std::max(TargetFade, m_ADCurFadeGain - RAMP_STEP);
+
+		float adL = 0.0f;
+		float adR = 0.0f;
+		if (m_ADPCMFIFO.size() >= 2) {
+			adL = static_cast<float>(m_ADPCMFIFO.front()) * PanGainL;
+			m_ADPCMFIFO.pop_front();
+			adR = static_cast<float>(m_ADPCMFIFO.front()) * PanGainR;
+			m_ADPCMFIFO.pop_front();
+		}
+
+		if (OutChannels == 2) {
+			const size_t idx = i * 2;
+			pMainPCM[idx]     = ClampSample16(static_cast<int32_t>(pMainPCM[idx]     * m_ADCurFadeGain + adL));
+			pMainPCM[idx + 1] = ClampSample16(static_cast<int32_t>(pMainPCM[idx + 1] * m_ADCurFadeGain + adR));
+		} else if (OutChannels == 6) {
+			const size_t idx = i * 6;
+			pMainPCM[idx]     = ClampSample16(static_cast<int32_t>(pMainPCM[idx]     * m_ADCurFadeGain + adL));
+			pMainPCM[idx + 1] = ClampSample16(static_cast<int32_t>(pMainPCM[idx + 1] * m_ADCurFadeGain + adR));
+			for (int ch = 2; ch < 6; ch++)
+				pMainPCM[idx + ch] = ClampSample16(static_cast<int32_t>(pMainPCM[idx + ch] * m_ADCurFadeGain));
+		}
+	}
 }
 
 

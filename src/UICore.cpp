@@ -491,7 +491,40 @@ bool CUICore::SelectAudio(const CAudioManager::AudioSelectInfo &Info, bool fUpda
 	if (fUpdate)
 		m_App.AudioManager.SetSelectedID(Info.ID);
 
+	UpdateAudioDescription();
+
 	return true;
+}
+
+
+void CUICore::UpdateAudioDescription()
+{
+	LibISDB::ViewerFilter *pViewer =
+		m_App.CoreEngine.GetFilter<LibISDB::ViewerFilter>();
+	if (pViewer == nullptr)
+		return;
+
+	uint16_t ADPID = LibISDB::PID_INVALID;
+	uint8_t ADStreamType = LibISDB::STREAM_TYPE_MPEG4_AUDIO;
+	if (m_App.AudioOptions.GetEnableAudioDescription()) {
+		m_App.AudioManager.FindPureAudioDescription(&ADPID, &ADStreamType);
+	}
+	pViewer->SetAudioDescriptionPID(ADPID, ADStreamType);
+}
+
+
+void CUICore::UpdateChannelLogos()
+{
+	m_App.Panel.ChannelPanel.UpdateChannelLogos();
+	if (m_App.Panel.ProgramListPanel.IsCreated())
+		m_App.Panel.ProgramListPanel.Invalidate();
+	if (m_App.Epg.ProgramGuide.IsCreated())
+		m_App.Epg.ProgramGuide.Invalidate();
+	if (m_App.SideBar.IsCreated())
+		m_App.SideBar.Invalidate();
+	if (m_App.StatusView.IsCreated())
+		m_App.StatusView.Invalidate();
+	UpdateIcon();
 }
 
 
@@ -501,6 +534,7 @@ bool CUICore::SelectAudioStream(int Stream)
 		if (!m_App.CoreEngine.SetAudioStream(Stream))
 			return false;
 		m_App.AppEventManager.OnAudioStreamChanged(Stream);
+		UpdateAudioDescription();
 	}
 
 	return true;

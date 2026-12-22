@@ -65,6 +65,8 @@ namespace LibISDB::DirectShow
 		bool EnableSync(bool bEnable, bool b1Seg=false);
 		bool IsSyncEnabled() const;
 		void SetVideoPID(uint16_t PID);
+		void SetAudioDescriptionPID(uint16_t PID);
+		void SetSidebandPacketCallback(TSSidebandPacketCallback *pCallback);
 		void SetAudioPID(uint16_t PID);
 		void SetPCRPID(uint16_t PID);
 		void SetServiceInfo(uint16_t ServiceID, uint16_t PMTPID);

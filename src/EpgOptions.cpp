@@ -22,6 +22,7 @@
 #include "TVTest.h"
 #include "AppMain.h"
 #include "EpgOptions.h"
+#include "XmltvLoader.h"
 #include "DialogUtil.h"
 #include "DrawUtil.h"
 #include "StyleUtil.h"
@@ -78,6 +79,8 @@ bool CEpgOptions::ReadSettings(CSettings &Settings)
 	Settings.Read(TEXT("EpgUpdateCSExtended"), &m_fUpdateCSExtended);
 	Settings.Read(TEXT("UseEpgData"), &m_fUseEDCBData);
 	Settings.Read(TEXT("EpgDataFolder"), &m_EDCBDataFolder);
+	Settings.Read(TEXT("UseXmltvData"), &m_fUseXmltvData);
+	Settings.Read(TEXT("XmltvPath"), &m_XmltvPath);
 
 	int Value;
 	if (Settings.Read(TEXT("EpgTimeMode"), &Value)
@@ -128,6 +131,8 @@ bool CEpgOptions::WriteSettings(CSettings &Settings)
 	Settings.Write(TEXT("EpgUpdateCSExtended"), m_fUpdateCSExtended);
 	Settings.Write(TEXT("UseEpgData"), m_fUseEDCBData);
 	Settings.Write(TEXT("EpgDataFolder"), m_EDCBDataFolder);
+	Settings.Write(TEXT("UseXmltvData"), m_fUseXmltvData);
+	Settings.Write(TEXT("XmltvPath"), m_XmltvPath);
 	Settings.Write(TEXT("EpgTimeMode"), static_cast<int>(m_EpgTimeMode));
 
 	Settings.Write(TEXT("SaveLogoData"), m_fSaveLogoFile);
@@ -178,7 +183,18 @@ bool CEpgOptions::LoadEpgFile(
 		}
 	}
 
-	if ((pEpgDataStore == nullptr) && !fLoadEdcbData)
+	String XmltvSource;
+	if (!!(Flags & EpgFileLoadFlag::XmltvData) && m_fUseXmltvData && !m_XmltvPath.empty()) {
+		if (CXmltvLoader::IsHttpUrl(m_XmltvPath.c_str())) {
+			XmltvSource = m_XmltvPath;
+		} else {
+			String AbsPath;
+			if (GetAbsolutePath(m_XmltvPath, &AbsPath) && ::PathFileExists(AbsPath.c_str()))
+				XmltvSource = std::move(AbsPath);
+		}
+	}
+
+	if ((pEpgDataStore == nullptr) && !fLoadEdcbData && XmltvSource.empty())
 		return true;
 
 	// 前回の読み込みが終わってからローダーを作り直す
@@ -209,6 +225,7 @@ bool CEpgOptions::LoadEpgFile(
 				pEPGDatabase,
 				pEpgDataStore, EpgDataPath,
 				pEdcbDataLoader, EdcbDataFolder,
+				XmltvSource,
 				pEventHandler)) {
 		return false;
 	}
@@ -396,6 +413,13 @@ INT_PTR CEpgOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam)
 			m_CurEventInfoFont = m_EventInfoFont;
 			StyleUtil::SetFontInfoItem(hDlg, IDC_EVENTINFOOPTIONS_FONT_INFO, m_CurEventInfoFont);
 
+			DlgCheckBox_Check(hDlg, IDC_EPGOPTIONS_USEXMLTV, m_fUseXmltvData);
+			::SendDlgItemMessage(hDlg, IDC_EPGOPTIONS_XMLTVPATH, EM_LIMITTEXT, 1023, 0);
+			::SetDlgItemText(hDlg, IDC_EPGOPTIONS_XMLTVPATH, m_XmltvPath.c_str());
+			EnableDlgItems(
+				hDlg, IDC_EPGOPTIONS_XMLTVPATH_LABEL, IDC_EPGOPTIONS_XMLTV_IMPORT,
+				m_fUseXmltvData);
+
 			AddControls({
 				{IDC_EPGOPTIONS_GROUP,                AlignFlag::Horz},
 				{IDC_EPGOPTIONS_EPGFILENAME,          AlignFlag::Horz},
@@ -407,6 +431,10 @@ INT_PTR CEpgOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam)
 				{IDC_LOGOOPTIONS_DATAFILENAME_BROWSE, AlignFlag::Right},
 				{IDC_LOGOOPTIONS_LOGOFOLDER,          AlignFlag::Horz},
 				{IDC_LOGOOPTIONS_LOGOFOLDER_BROWSE,   AlignFlag::Right},
+				{IDC_EPGOPTIONS_XMLTV_GROUP,          AlignFlag::Horz},
+				{IDC_EPGOPTIONS_XMLTVPATH,            AlignFlag::Horz},
+				{IDC_EPGOPTIONS_XMLTVPATH_BROWSE,     AlignFlag::Right},
+				{IDC_EPGOPTIONS_XMLTV_IMPORT,         AlignFlag::Right},
 			});
 		}
 		return TRUE;
@@ -511,6 +539,67 @@ INT_PTR CEpgOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam)
 			if (StyleUtil::ChooseStyleFont(hDlg, &m_CurEventInfoFont))
 				StyleUtil::SetFontInfoItem(hDlg, IDC_EVENTINFOOPTIONS_FONT_INFO, m_CurEventInfoFont);
 			return TRUE;
+
+		case IDC_EPGOPTIONS_USEXMLTV:
+			EnableDlgItemsSyncCheckBox(
+				hDlg,
+				IDC_EPGOPTIONS_XMLTVPATH_LABEL,
+				IDC_EPGOPTIONS_XMLTV_IMPORT,
+				IDC_EPGOPTIONS_USEXMLTV);
+			return TRUE;
+
+		case IDC_EPGOPTIONS_XMLTVPATH_BROWSE:
+			{
+				OPENFILENAME ofn;
+				TCHAR szFileName[MAX_PATH] = {};
+				::GetDlgItemText(hDlg, IDC_EPGOPTIONS_XMLTVPATH, szFileName, lengthof(szFileName));
+				if (CXmltvLoader::IsHttpUrl(szFileName))
+					szFileName[0] = '\0';
+				InitOpenFileName(&ofn);
+				ofn.hwndOwner = hDlg;
+				ofn.lpstrFilter =
+					TEXT("XMLTV (*.xml)\0*.xml\0")
+					TEXT("Todos los archivos\0*.*\0");
+				ofn.lpstrFile = szFileName;
+				ofn.nMaxFile = lengthof(szFileName);
+				ofn.lpstrTitle = GetAppClass().LanguageManager.Translate(TEXT("Seleccionar archivo XMLTV"));
+				ofn.Flags = OFN_EXPLORER | OFN_HIDEREADONLY | OFN_FILEMUSTEXIST;
+				if (FileOpenDialog(&ofn))
+					::SetDlgItemText(hDlg, IDC_EPGOPTIONS_XMLTVPATH, szFileName);
+			}
+			return TRUE;
+
+		case IDC_EPGOPTIONS_XMLTV_IMPORT:
+			{
+				String Source;
+				GetDlgItemString(hDlg, IDC_EPGOPTIONS_XMLTVPATH, &Source);
+				if (Source.empty())
+					return TRUE;
+				const HCURSOR hOldCur = ::SetCursor(::LoadCursor(nullptr, IDC_WAIT));
+				CAppMain &App = GetAppClass();
+				CXmltvLoader::LoadResult Res;
+				String Resolved = Source;
+				if (!CXmltvLoader::IsHttpUrl(Source.c_str()))
+					GetAbsolutePath(Source, &Resolved);
+				const bool fOK = CXmltvLoader::LoadAndMerge(Resolved.c_str(), &App.EPGDatabase, nullptr, &Res);
+				::SetCursor(hOldCur);
+				if (fOK) {
+					App.MainWindow.PostMessage(WM_APP_EPGLOADED, 0, 0);
+					String Msg;
+					StringVFormat(
+						&Msg,
+						App.LanguageManager.Translate(TEXT("Importación XMLTV completada: {} canales coincidentes, {} eventos procesados.")),
+						Res.ChannelsMatched, Res.EventsAdded);
+					::MessageBox(hDlg, Msg.c_str(), TEXT("XMLTV"), MB_OK | MB_ICONINFORMATION);
+				} else {
+					::MessageBox(
+						hDlg,
+						App.LanguageManager.Translate(TEXT("No se pudieron importar eventos XMLTV. Verifique la ruta/URL y los nombres de canales.")),
+						TEXT("XMLTV"),
+						MB_OK | MB_ICONEXCLAMATION);
+				}
+			}
+			return TRUE;
 		}
 		return TRUE;
 
@@ -554,6 +643,21 @@ INT_PTR CEpgOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam)
 				if (m_EventInfoFont != m_CurEventInfoFont) {
 					m_EventInfoFont = m_CurEventInfoFont;
 					SetGeneralUpdateFlag(UPDATE_GENERAL_EVENTINFOFONT);
+				}
+
+				const bool fUseXmltv = DlgCheckBox_IsChecked(hDlg, IDC_EPGOPTIONS_USEXMLTV);
+				String NewXmltvPath;
+				GetDlgItemString(hDlg, IDC_EPGOPTIONS_XMLTVPATH, &NewXmltvPath);
+				const bool fTriggerXmltv = fUseXmltv && !NewXmltvPath.empty()
+					&& (!m_fUseXmltvData || m_XmltvPath != NewXmltvPath);
+				m_fUseXmltvData = fUseXmltv;
+				m_XmltvPath = std::move(NewXmltvPath);
+				if (fTriggerXmltv) {
+					CAppMain &App = GetAppClass();
+					LoadEpgFile(
+						&App.EPGDatabase,
+						&App.EpgLoadEventHandler,
+						EpgFileLoadFlag::XmltvData);
 				}
 
 				m_fChanged = true;
@@ -600,6 +704,7 @@ bool CEpgOptions::CEpgFileLoader::StartLoading(
 	LibISDB::EPGDatabase *pEPGDatabase,
 	CEpgDataStore *pEpgDataStore, const String &EpgDataPath,
 	CEpgDataLoader *pEdcbDataLoader, const String &EdcbDataFolder,
+	const String &XmltvSource,
 	CEpgFileLoadEventHandler *pEventHandler)
 {
 	if (m_hThread != nullptr) {
@@ -620,6 +725,7 @@ bool CEpgOptions::CEpgFileLoader::StartLoading(
 	m_pEpgDataStore = pEpgDataStore;
 	m_EdcbDataFolder = EdcbDataFolder;
 	m_pEdcbDataLoader = pEdcbDataLoader;
+	m_XmltvSource = XmltvSource;
 	m_pEventHandler = pEventHandler;
 
 	m_hAbortEvent = ::CreateEvent(nullptr, TRUE, FALSE, nullptr);
@@ -731,6 +837,20 @@ void CEpgOptions::CEpgFileLoader::LoadMain()
 		GetAppClass().AddLog(TEXT("Cargando datos EPG de EDCB desde \"{}\"..."), m_EdcbDataFolder);
 
 		m_pEdcbDataLoader->Load(m_EdcbDataFolder.c_str(), m_hAbortEvent, this);
+	}
+
+	if (::WaitForSingleObject(m_hAbortEvent, 0) == WAIT_OBJECT_0)
+		return;
+
+	if (!m_XmltvSource.empty() && m_pEPGDatabase != nullptr) {
+		GetAppClass().AddLog(TEXT("Cargando respaldo EPG XMLTV desde \"{}\"..."), m_XmltvSource);
+		CXmltvLoader::LoadResult Res;
+		if (CXmltvLoader::LoadAndMerge(m_XmltvSource.c_str(), m_pEPGDatabase, m_hAbortEvent, &Res)) {
+			GetAppClass().AddLog(
+				TEXT("Respaldo XMLTV cargado: {} canales coincidentes, {} eventos."),
+				Res.ChannelsMatched, Res.EventsAdded);
+			GetAppClass().MainWindow.PostMessage(WM_APP_EPGLOADED, 0, 0);
+		}
 	}
 }
 

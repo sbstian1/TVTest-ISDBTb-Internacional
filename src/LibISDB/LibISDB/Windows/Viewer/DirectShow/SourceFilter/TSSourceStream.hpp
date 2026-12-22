@@ -45,6 +45,14 @@ namespace LibISDB
 namespace LibISDB::DirectShow
 {
 
+	/** TS サイドバンドパケットコールバック */
+	class TSSidebandPacketCallback
+	{
+	public:
+		virtual ~TSSidebandPacketCallback() = default;
+		virtual void OnSidebandTSPacket(const uint8_t *pPacketData) = 0;
+	};
+
 	/** TS ソースストリームクラス */
 	class TSSourceStream
 	{
@@ -70,6 +78,7 @@ namespace LibISDB::DirectShow
 		bool IsSyncEnabled() const noexcept { return m_EnableSync.load(std::memory_order_acquire); }
 		bool IsSyncFor1Seg() const noexcept { return m_SyncFor1Seg.load(std::memory_order_acquire); }
 		void SetVideoPID(uint16_t PID);
+		void SetAudioDescriptionPID(uint16_t PID);
 		void SetAudioPID(uint16_t PID);
 		void SetPCRPID(uint16_t PID);
 		void SetServiceInfo(uint16_t ServiceID, uint16_t PMTPID);
@@ -113,6 +122,7 @@ namespace LibISDB::DirectShow
 		long long m_AudioPTSPrev;
 		std::atomic<long long> m_PTSDuration;
 		uint16_t m_VideoPID;
+		uint16_t m_ADPID;
 		uint16_t m_AudioPID;
 		uint16_t m_MapAudioPID;
 		uint16_t m_PCRPID;

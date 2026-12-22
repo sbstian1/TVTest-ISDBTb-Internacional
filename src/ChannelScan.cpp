@@ -26,6 +26,8 @@
 #include "MessageDialog.h"
 #include "resource.h"
 #include "Help/HelpID.h"
+#include <algorithm>
+#include <map>
 #include "Common/DebugDef.h"
 
 
@@ -127,6 +129,15 @@ INT_PTR CChannelPropDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM 
 
 	case WM_COMMAND:
 		switch (LOWORD(wParam)) {
+		case IDC_CHANNELPROP_LOGO_ASSIGN:
+			GetAppClass().LogoManager.BrowseAndAssignChannelLogo(hDlg, *m_pChannelInfo);
+			return TRUE;
+
+		case IDC_CHANNELPROP_LOGO_REMOVE:
+			if (GetAppClass().LogoManager.RemoveChannelLogo(*m_pChannelInfo))
+				GetAppClass().UICore.UpdateChannelLogos();
+			return TRUE;
+
 		case IDOK:
 			{
 				bool fModified = false;
@@ -1039,6 +1050,91 @@ INT_PTR CChannelScan::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam
 
 					if (ScanDialog.Show(::GetParent(hDlg))) {
 						if (ListView_GetItemCount(hwndList) > 0) {
+							// MFN smart deduplication: if the exact same real broadcast (NID, TSID, SID)
+							// was received on multiple physical RF channels, keep the strongest RF channel
+							// enabled and disable the weaker duplicate(s). Generic LATAM IDs (NID<=1, TSID<=1)
+							// are excluded so distinct local broadcasters are never merged.
+							{
+								struct MfnKey {
+									WORD NetworkID;
+									WORD TransportStreamID;
+									WORD ServiceID;
+									bool operator<(const MfnKey &rhs) const noexcept {
+										if (NetworkID != rhs.NetworkID) return NetworkID < rhs.NetworkID;
+										if (TransportStreamID != rhs.TransportStreamID) return TransportStreamID < rhs.TransportStreamID;
+										return ServiceID < rhs.ServiceID;
+									}
+								};
+								std::map<MfnKey, std::vector<CChannelInfo*>> MfnGroups;
+								for (int i = 0; i < m_ScanningChannelList.NumChannels(); i++) {
+									CChannelInfo *pCh = m_ScanningChannelList.GetChannelInfo(i);
+									if (!pCh->IsEnabled())
+										continue;
+									const WORD NID = pCh->GetNetworkID();
+									const WORD TSID = pCh->GetTransportStreamID();
+									const WORD SID = pCh->GetServiceID();
+									if (SID == 0 || NID == 0 || (NID <= 1 && TSID <= 1))
+										continue;
+									MfnGroups[{NID, TSID, SID}].push_back(pCh);
+								}
+								auto GetChannelSignal = [this](int ChIndex) -> float {
+									if (ChIndex >= 0 && static_cast<size_t>(ChIndex) < m_ChannelSignalLevel.size())
+										return m_ChannelSignalLevel[ChIndex];
+									return -1.0f;
+								};
+								std::vector<const CChannelInfo*> DisabledDups;
+								for (auto &[Key, Group] : MfnGroups) {
+									if (Group.size() <= 1)
+										continue;
+									// Only deduplicate across distinct physical RF channels
+									const int FirstChIdx = Group[0]->GetChannelIndex();
+									bool fDifferentRF = false;
+									for (size_t k = 1; k < Group.size(); k++) {
+										if (Group[k]->GetChannelIndex() != FirstChIdx) {
+											fDifferentRF = true;
+											break;
+										}
+									}
+									if (!fDifferentRF)
+										continue;
+									CChannelInfo *pBest = Group[0];
+									float BestSignal = GetChannelSignal(pBest->GetChannelIndex());
+									for (size_t k = 1; k < Group.size(); k++) {
+										const float Sig = GetChannelSignal(Group[k]->GetChannelIndex());
+										if (Sig > BestSignal) {
+											BestSignal = Sig;
+											pBest = Group[k];
+										}
+									}
+									const int BestChIdx = pBest->GetChannelIndex();
+									for (CChannelInfo *pCh : Group) {
+										if (pCh->GetChannelIndex() != BestChIdx) {
+											pCh->Enable(false);
+											DisabledDups.push_back(pCh);
+										}
+									}
+								}
+								if (!DisabledDups.empty()) {
+									m_fChanging = true;
+									const int ItemCount = ListView_GetItemCount(hwndList);
+									LVITEM lvi;
+									lvi.mask = LVIF_PARAM;
+									lvi.iSubItem = 0;
+									for (int i = 0; i < ItemCount; i++) {
+										lvi.iItem = i;
+										if (ListView_GetItem(hwndList, &lvi)) {
+											const auto *pItemCh = reinterpret_cast<const CChannelInfo*>(lvi.lParam);
+											if (std::ranges::find(DisabledDups, pItemCh) != DisabledDups.end())
+												ListView_SetCheckState(hwndList, i, FALSE);
+										}
+									}
+									m_fChanging = false;
+									GetAppClass().AddLog(
+										TEXT("Escaneo MFN: se deshabilitaron {} duplicados con señal más débil."),
+										static_cast<int>(DisabledDups.size()));
+								}
+							}
+
 							// 元あったチャンネルで検出されなかったものがある場合、残すか問い合わせる
 							CChannelList *pChannelList = m_TuningSpaceList.GetChannelList(Space);
 							std::vector<const CChannelInfo*> MissingChannels;

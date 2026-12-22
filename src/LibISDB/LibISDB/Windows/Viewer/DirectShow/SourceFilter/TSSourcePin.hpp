@@ -66,6 +66,8 @@ namespace LibISDB::DirectShow
 		bool EnableSync(bool bEnable, bool b1Seg = false);
 		bool IsSyncEnabled() const;
 		void SetVideoPID(uint16_t PID);
+		void SetAudioDescriptionPID(uint16_t PID);
+		void SetSidebandPacketCallback(TSSidebandPacketCallback *pCallback);
 		void SetAudioPID(uint16_t PID);
 		void SetPCRPID(uint16_t PID);
 		void SetServiceInfo(uint16_t ServiceID, uint16_t PMTPID);
@@ -98,6 +100,9 @@ namespace LibISDB::DirectShow
 		MutexLock m_DeliverLock;
 		/** 次に送るサンプルに Discontinuity を付けるか (ストリーミングスレッドのみ使用) */
 		bool m_PendingDiscontinuity;
+		std::atomic<uint16_t> m_ADPID{PID_INVALID};
+		MutexLock m_SidebandLock;
+		TSSidebandPacketCallback *m_pSidebandCallback = nullptr;
 	};
 
 } // namespace LibISDB::DirectShow

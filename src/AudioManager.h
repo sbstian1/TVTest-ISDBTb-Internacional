@@ -94,6 +94,7 @@ namespace TVTest
 		IDType GetSelectedID() const;
 		bool SetSelectedDualMonoMode(DualMonoMode Mode);
 		DualMonoMode GetSelectedDualMonoMode() const;
+		bool FindPureAudioDescription(uint16_t *pPID, uint8_t *pStreamType) const;
 		void Reset();
 		bool OnServiceUpdated();
 		bool OnEventUpdated();

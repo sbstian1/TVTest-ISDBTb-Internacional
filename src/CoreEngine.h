@@ -80,9 +80,11 @@ namespace TVTest
 			virtual void OnPATUpdated(LibISDB::AnalyzerFilter *pAnalyzer, bool StreamChanged) {}
 			virtual void OnPMTUpdated(LibISDB::AnalyzerFilter *pAnalyzer, uint16_t ServiceID) {}
 			virtual void OnSDTUpdated(LibISDB::AnalyzerFilter *pAnalyzer) {}
+			virtual void OnNITUpdated(LibISDB::AnalyzerFilter *pAnalyzer) {}
 			virtual void OnWriteError(LibISDB::RecorderFilter *pRecorder) {}
 			virtual void OnVideoStreamTypeChanged(uint8_t VideoStreamType) {}
 			virtual void OnVideoSizeChanged(LibISDB::ViewerFilter *pViewer) {}
+			virtual void OnVideoActiveFormatChanged(LibISDB::ViewerFilter *pViewer, uint8_t ActiveFormat) {}
 			virtual void OnEventChanged(LibISDB::AnalyzerFilter *pAnalyzer, uint16_t EventID) {}
 			virtual void OnEventUpdated(LibISDB::AnalyzerFilter *pAnalyzer) {}
 			virtual void OnTOTUpdated(LibISDB::AnalyzerFilter *pAnalyzer) {}
@@ -284,10 +286,12 @@ namespace TVTest
 		void OnPMTUpdated(LibISDB::AnalyzerFilter *pAnalyzer, uint16_t ServiceID) override;
 		void OnEITUpdated(LibISDB::AnalyzerFilter *pAnalyzer) override;
 		void OnSDTUpdated(LibISDB::AnalyzerFilter *pAnalyzer) override;
+		void OnNITUpdated(LibISDB::AnalyzerFilter *pAnalyzer) override;
 		void OnTOTUpdated(LibISDB::AnalyzerFilter *pAnalyzer) override;
 
 	// ViewerFilter::EventListener
 		void OnVideoSizeChanged(LibISDB::ViewerFilter *pViewer, const LibISDB::DirectShow::VideoParser::VideoInfo &Info) override;
+		void OnVideoActiveFormatChanged(LibISDB::ViewerFilter *pViewer, uint8_t ActiveFormat) override;
 		void OnFilterGraphInitialize(LibISDB::ViewerFilter *pViewer, IGraphBuilder *pGraphBuilder) override;
 		void OnFilterGraphInitialized(LibISDB::ViewerFilter *pViewer, IGraphBuilder *pGraphBuilder) override;
 		void OnFilterGraphFinalize(LibISDB::ViewerFilter *pViewer, IGraphBuilder *pGraphBuilder) override;

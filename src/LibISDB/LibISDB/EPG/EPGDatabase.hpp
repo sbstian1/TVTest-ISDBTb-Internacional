@@ -123,6 +123,7 @@ namespace LibISDB
 			Database           = 0x0004U,
 			MergeBasicExtended = 0x0008U,
 			SetServiceUpdated  = 0x0010U,
+			NoOverwrite        = 0x0020U,
 			LIBISDB_ENUM_FLAGS_TRAILER
 		};
 

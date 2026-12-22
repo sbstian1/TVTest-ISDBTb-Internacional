@@ -162,6 +162,7 @@ bool CAudioOptions::ReadSettings(CSettings &Settings)
 	}
 
 	Settings.Read(TEXT("ResetAudioDelayOnChannelChange"), &m_fResetAudioDelayOnChannelChange);
+	Settings.Read(TEXT("EnableAudioDescription"), &m_fEnableAudioDescription);
 
 	return true;
 }
@@ -223,6 +224,7 @@ bool CAudioOptions::WriteSettings(CSettings &Settings)
 	}
 
 	Settings.Write(TEXT("ResetAudioDelayOnChannelChange"), m_fResetAudioDelayOnChannelChange);
+	Settings.Write(TEXT("EnableAudioDescription"), m_fEnableAudioDescription);
 
 	return true;
 }
@@ -255,6 +257,8 @@ bool CAudioOptions::ApplyMediaViewerOptions()
 		AudioFilter->SetDownMixMatrix(
 			m_fUseCustomDownMixMatrix ? &m_DownMixMatrix : nullptr);
 	}
+
+	GetAppClass().UICore.UpdateAudioDescription();
 
 	return true;
 }
@@ -377,6 +381,7 @@ INT_PTR CAudioOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lPara
 			DlgCheckBox_Check(hDlg, IDC_OPTIONS_DOWNMIXSURROUND, m_fDownMixSurround);
 
 			DlgCheckBox_Check(hDlg, IDC_OPTIONS_ENABLEAUDIOLANGUAGEPRIORITY, m_fEnableLanguagePriority);
+			DlgCheckBox_Check(hDlg, IDC_OPTIONS_ENABLEAUDIODESCRIPTION, m_fEnableAudioDescription);
 
 			for (size_t i = 0; i < m_LanguagePriority.size(); i++) {
 				const AudioLanguageInfo &Info = m_LanguagePriority[i];
@@ -573,6 +578,8 @@ INT_PTR CAudioOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lPara
 
 				m_fEnableLanguagePriority =
 					DlgCheckBox_IsChecked(hDlg, IDC_OPTIONS_ENABLEAUDIOLANGUAGEPRIORITY);
+				m_fEnableAudioDescription =
+					DlgCheckBox_IsChecked(hDlg, IDC_OPTIONS_ENABLEAUDIODESCRIPTION);
 
 				const int LangCount = static_cast<int>(DlgListBox_GetCount(hDlg, IDC_OPTIONS_AUDIOLANGUAGEPRIORITY));
 				m_LanguagePriority.resize(LangCount);

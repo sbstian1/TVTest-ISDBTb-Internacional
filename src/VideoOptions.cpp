@@ -82,6 +82,10 @@ bool CVideoOptions::Apply(DWORD Flags)
 		pViewer->SetClipToDevice(m_fClipToDevice);
 	}
 
+	if ((Flags & UPDATE_AUTOAFD) != 0) {
+		pViewer->SetAutoAFD(m_fAutoAFD);
+	}
+
 	return true;
 }
 
@@ -132,6 +136,7 @@ bool CVideoOptions::ReadSettings(CSettings &Settings)
 
 	Settings.Read(TEXT("IgnoreDisplayExtension"), &m_fIgnoreDisplayExtension);
 	Settings.Read(TEXT("ClipToDevice"), &m_fClipToDevice);
+	Settings.Read(TEXT("AutoAFD"), &m_fAutoAFD);
 
 	return true;
 }
@@ -150,6 +155,7 @@ bool CVideoOptions::WriteSettings(CSettings &Settings)
 	Settings.Write(TEXT("MaximizeStretchMode"), static_cast<int>(m_MaximizeStretchMode));
 	Settings.Write(TEXT("IgnoreDisplayExtension"), m_fIgnoreDisplayExtension);
 	Settings.Write(TEXT("ClipToDevice"), m_fClipToDevice);
+	Settings.Write(TEXT("AutoAFD"), m_fAutoAFD);
 
 	return true;
 }
@@ -277,6 +283,9 @@ INT_PTR CVideoOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lPara
 			DlgCheckBox_Check(
 				hDlg, IDC_OPTIONS_CLIPTODEVICE,
 				m_fClipToDevice);
+			DlgCheckBox_Check(
+				hDlg, IDC_OPTIONS_AUTOAFD,
+				m_fAutoAFD);
 		}
 		return TRUE;
 
@@ -347,6 +356,11 @@ INT_PTR CVideoOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lPara
 				if (m_fClipToDevice != f) {
 					m_fClipToDevice = f;
 					SetUpdateFlag(UPDATE_CLIPTODEVICE);
+				}
+				f = DlgCheckBox_IsChecked(hDlg, IDC_OPTIONS_AUTOAFD);
+				if (m_fAutoAFD != f) {
+					m_fAutoAFD = f;
+					SetUpdateFlag(UPDATE_AUTOAFD);
 				}
 
 				m_fChanged = true;

@@ -95,6 +95,7 @@ TSSourceStream::TSSourceStream()
 	, m_SyncFor1Seg(false)
 	, m_VideoPID(PID_INVALID)
 	, m_AudioPID(PID_INVALID)
+	, m_ADPID(PID_INVALID)
 	, m_MapAudioPID(PID_INVALID)
 	, m_PCRPID(PID_INVALID)
 	, m_ServiceID(SERVICE_ID_INVALID)
@@ -174,6 +175,28 @@ bool TSSourceStream::InputData(DataBuffer *pData)
 	}
 
 	if (PID != m_VideoPID && PID != m_AudioPID) {
+		if (PID == m_ADPID && m_ADPID != PID_INVALID) {
+			// Keep receiver-mixed Audio Description aligned with the main audio sync pool
+			if (m_EnableSync.load(std::memory_order_relaxed)
+					&& !m_SyncFor1Seg.load(std::memory_order_relaxed)
+					&& m_PacketPool.GetCapacity() > 0
+					&& m_AudioPTS >= 0) {
+				long long ADPTS = m_AudioPTS;
+				if (pPacket->GetPayloadUnitStartIndicator()) {
+					const long long ParsedPTS = GetPacketPTS(pPacket);
+					if (ParsedPTS >= 0)
+						ADPTS = ParsedPTS;
+				}
+				if (m_PacketPool.IsFull())
+					AddPoolPacket();
+				PacketPTSData *pPacketData = m_PacketPool.Push();
+				std::memcpy(pPacketData->Data, pBytes, TS_PACKET_SIZE);
+				pPacketData->PTS = ADPTS;
+			} else {
+				AddData(pBytes);
+			}
+			return true;
+		}
 		if (PID != m_MapAudioPID) {
 			if (PID == m_PMTPID && m_PMTPID != PID_INVALID && m_OverridePCRPID != PID_INVALID) {
 				if (!m_PMTPacketBuf.empty()) {
@@ -749,6 +772,14 @@ void TSSourceStream::SetVideoPID(uint16_t PID)
 	if (m_VideoPID != PID && (m_OverridePCRPID == m_VideoPID || m_VideoPCRCount > 0))
 		ResetPCRFallback();
 	m_VideoPID = PID;
+}
+
+
+void TSSourceStream::SetAudioDescriptionPID(uint16_t PID)
+{
+	BlockLock Lock(m_Lock);
+
+	m_ADPID = PID;
 }
 
 

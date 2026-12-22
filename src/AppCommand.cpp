@@ -929,7 +929,10 @@ bool CAppCommand::CaptureCopySave(CCommandManager::InvokeParameters &Params)
 			&& (pbmih->biBitCount == 24 || pbmih->biBitCount == 32)
 			&& (pbmih->biCompression == BI_RGB || pbmih->biCompression == BI_BITFIELDS)) {
 		int AspectX = 0, AspectY = 0;
-		if (pViewer->GetEffectiveAspectRatio(&AspectX, &AspectY) && AspectX > 0 && AspectY > 0) {
+		const bool fGotAspect = pViewer->GetAutoAFD()
+			? pViewer->GetVideoAspectRatio(&AspectX, &AspectY)
+			: pViewer->GetEffectiveAspectRatio(&AspectX, &AspectY);
+		if (fGotAspect && AspectX > 0 && AspectY > 0) {
 			const std::int64_t AspectDiff =
 				static_cast<std::int64_t>(OrigWidth) * AspectY -
 				static_cast<std::int64_t>(OrigHeight) * AspectX;

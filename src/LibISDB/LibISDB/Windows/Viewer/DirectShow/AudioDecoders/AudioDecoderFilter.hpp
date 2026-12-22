@@ -33,6 +33,11 @@
 #include "../../../../Base/DataBuffer.hpp"
 #include "../../../../Base/SIMD.hpp"
 #include "../../../../Base/EventListener.hpp"
+#include "../../../../TS/PESPacket.hpp"
+#include "../../../../Utilities/Lock.hpp"
+#include <atomic>
+#include <deque>
+#include <vector>
 #include <memory>
 
 
@@ -159,6 +164,12 @@ namespace LibISDB::DirectShow
 		bool RemoveEventListener(EventListener *pEventListener);
 		bool SetSampleCallback(SampleCallback *pCallback);
 
+		void SetAudioDescriptionEnabled(bool Enable);
+		bool IsAudioDescriptionEnabled() const noexcept { return m_ADEnabled.load(std::memory_order_acquire); }
+		void SetAudioDescriptionDecoderType(DecoderType Type);
+		void InputADTSPacket(const uint8_t *pPacketData);
+		void ResetAudioDescription();
+
 		static bool GetDecoderVersion(DecoderType Type, std::string *pVersion);
 		static void GainControl(int16_t *pBuffer, size_t Samples, float Gain);
 
@@ -197,6 +208,23 @@ namespace LibISDB::DirectShow
 		size_t MapSurroundChannels(int16_t *pDst, const int16_t *pSrc, size_t Samples);
 		void SelectDualMonoStereoMode();
 		AudioDecoder * CreateDecoder(DecoderType Type);
+		void MixAudioDescription(int16_t *pMainPCM, size_t OutSamples, int OutChannels);
+
+		struct ADPESItem {
+			std::vector<uint8_t> Payload;
+			bool HasADDesc = false;
+			uint8_t FadeByte = 0;
+			int8_t PanByte = 0;
+		};
+
+		class ADPESHandler : public PESParser::PacketHandler
+		{
+		public:
+			explicit ADPESHandler(AudioDecoderFilter *pOwner) noexcept : m_pOwner(pOwner) {}
+			void OnPESPacket(const PESParser *pParser, const PESPacket *pPacket) override;
+		private:
+			AudioDecoderFilter *m_pOwner;
+		};
 
 		DecoderType m_DecoderType;
 		std::unique_ptr<AudioDecoder> m_Decoder;
@@ -240,6 +268,23 @@ namespace LibISDB::DirectShow
 		uint32_t m_PrevResampleFreq = 0;
 		uint64_t m_ResampleNumeratorRem = 0;
 		int16_t m_PrevResamplePCM[6] = {};
+
+		// Receiver-mixed Audio Description (ABNT NBR 15602-2 / 15602-3 AD_descriptor)
+		std::atomic<bool> m_ADEnabled{false};
+		std::atomic<bool> m_ADDecoderResetPending{false};
+		std::atomic<DecoderType> m_ADDecoderType{DecoderType::AAC_LATM};
+		MutexLock m_ADQueueLock;
+		ADPESHandler m_ADPESHandler{this};
+		PESParser m_ADPESParser{&m_ADPESHandler};
+		TSPacket m_ADTSPacket;
+		std::deque<ADPESItem> m_ADPESQueue;
+		std::unique_ptr<AudioDecoder> m_ADDecoder;
+		DecoderType m_ADOpenDecoderType = DecoderType::Invalid;
+		std::deque<int16_t> m_ADPCMFIFO;
+		bool m_ADHasDescriptor = false;
+		float m_ADTargetFadeGain = 1.0f;
+		float m_ADCurFadeGain = 1.0f;
+		float m_ADTargetPan = 0.0f;
 	};
 
 } // namespace LibISDB::DirectShow

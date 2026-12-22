@@ -238,6 +238,20 @@ void TSSourcePin::SetVideoPID(uint16_t PID)
 }
 
 
+void TSSourcePin::SetAudioDescriptionPID(uint16_t PID)
+{
+	m_ADPID.store(PID, std::memory_order_release);
+	m_SrcStream.SetAudioDescriptionPID(PID);
+}
+
+
+void TSSourcePin::SetSidebandPacketCallback(TSSidebandPacketCallback *pCallback)
+{
+	BlockLock Lock(m_SidebandLock);
+	m_pSidebandCallback = pCallback;
+}
+
+
 void TSSourcePin::SetAudioPID(uint16_t PID)
 {
 	m_SrcStream.SetAudioPID(PID);
@@ -348,6 +362,19 @@ bool TSSourcePin::ProcessStream()
 			if (SUCCEEDED(hr)) {
 				const size_t Size = m_SrcStream.GetData(pSampleData, SAMPLE_PACKETS);
 				if (Size != 0) {
+					const uint16_t ADPID = m_ADPID.load(std::memory_order_acquire);
+					if (ADPID != PID_INVALID) {
+						BlockLock SidebandLock(m_SidebandLock);
+						if (m_pSidebandCallback != nullptr) {
+							for (size_t i = 0; i < Size; i++) {
+								const uint8_t *pPkt = pSampleData + i * TS_PACKET_SIZE;
+								if (pPkt[0] == 0x47
+										&& (static_cast<uint16_t>(((pPkt[1] & 0x1F) << 8) | pPkt[2]) == ADPID)) {
+									m_pSidebandCallback->OnSidebandTSPacket(pPkt);
+								}
+							}
+						}
+					}
 					pSample->SetActualDataLength(static_cast<long>(Size * TS_PACKET_SIZE));
 					pSample->SetDiscontinuity(m_PendingDiscontinuity);
 					Deliver(pSample);

@@ -64,6 +64,7 @@ namespace TVTest
 		bool GetNoMonitorLowPower() const { return m_fNoMonitorLowPower; }
 		bool GetNoMonitorLowPowerActiveOnly() const { return m_fNoMonitorLowPowerActiveOnly; }
 		bool GetPropertyPageDarkMode() const { return m_fPropertyPageDarkMode; }
+		bool GetEWBSAutoSwitch() const { return m_fEWBSAutoSwitch; }
 		LPCTSTR GetLanguage() const { return m_Language.c_str(); }
 		void SetLanguage(LPCTSTR pszLanguage) { StringUtility::Assign(m_Language, pszLanguage); SetChanged(); }
 
@@ -85,6 +86,7 @@ namespace TVTest
 		bool m_fKeepSingleTask = false;
 		bool m_fStandaloneProgramGuide = false;
 		bool m_fEnable1SegFallback = true;
+		bool m_fEWBSAutoSwitch = false;
 
 		bool m_fNoScreenSaver = false;
 		bool m_fNoMonitorLowPower = false;

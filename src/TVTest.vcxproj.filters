@@ -96,6 +96,12 @@
     <ClCompile Include="EpgDataLoader.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="BdaTunerDialog.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="XmltvLoader.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="EpgOptions.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -522,6 +528,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="EpgDataLoader.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="BdaTunerDialog.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="XmltvLoader.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="EpgOptions.h">

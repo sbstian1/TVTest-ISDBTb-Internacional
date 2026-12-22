@@ -266,6 +266,7 @@ void ViewerFilter::Reset()
 
 	SetActiveVideoPID(PID_INVALID, false);
 	SetActiveAudioPID(PID_INVALID, false);
+	SetAudioDescriptionPID(PID_INVALID);
 	SetActivePCRPID(PID_INVALID, false);
 	SetActivePMTPID(SERVICE_ID_INVALID, PID_INVALID);
 
@@ -621,6 +622,45 @@ bool ViewerFilter::OpenViewer(const OpenSettings &Settings)
 
 			SetAudioDecoderType(m_AudioStreamType);
 
+			// Wire receiver-mixed Audio Description sideband tap (zero graph topology impact)
+			class ADSidebandBridge : public DirectShow::TSSidebandPacketCallback
+			{
+			public:
+				explicit ADSidebandBridge(DirectShow::AudioDecoderFilter *pDecoder) noexcept
+					: m_pDecoder(pDecoder) {}
+				void OnSidebandTSPacket(const uint8_t *pPacketData) override
+				{
+					if (m_pDecoder != nullptr)
+						m_pDecoder->InputADTSPacket(pPacketData);
+				}
+			private:
+				DirectShow::AudioDecoderFilter *m_pDecoder;
+			};
+			m_ADSidebandCallback = std::make_unique<ADSidebandBridge>(m_AudioDecoder.Get());
+			if (m_SourceFilter)
+				m_SourceFilter->SetSidebandPacketCallback(m_ADSidebandCallback.get());
+			if (m_ADPID != PID_INVALID) {
+				m_AudioDecoder->SetAudioDescriptionDecoderType(
+					m_ADStreamType == STREAM_TYPE_AAC ?
+#ifdef LIBISDB_HAS_FDK_AAC
+						(m_AACDecoderType == AACDecoderType::FDK_AAC ?
+							DirectShow::AudioDecoderFilter::DecoderType::FDK_AAC :
+							DirectShow::AudioDecoderFilter::DecoderType::AAC) :
+#else
+						DirectShow::AudioDecoderFilter::DecoderType::AAC :
+#endif
+					m_ADStreamType == STREAM_TYPE_MPEG4_AUDIO ?
+						DirectShow::AudioDecoderFilter::DecoderType::AAC_LATM :
+					m_ADStreamType == STREAM_TYPE_MPEG1_AUDIO || m_ADStreamType == STREAM_TYPE_MPEG2_AUDIO ?
+						DirectShow::AudioDecoderFilter::DecoderType::MPEGAudio :
+					m_ADStreamType == STREAM_TYPE_AC3 ?
+						DirectShow::AudioDecoderFilter::DecoderType::AC3 :
+						DirectShow::AudioDecoderFilter::DecoderType::AAC_LATM);
+				m_AudioDecoder->SetAudioDescriptionEnabled(true);
+				if (m_SourceFilter)
+					m_SourceFilter->SetAudioDescriptionPID(m_ADPID);
+			}
+
 			// AudioDecoderFilterは音声形式の設定後に出力ピンが確定する場合があり、
 			// AppendFilterAndConnect()で取得できないことがあるため取得し直す
 			if (!OutputAudioPin)
@@ -922,7 +962,12 @@ void ViewerFilter::CloseViewer()
 
 	m_ImageMixer.reset();
 
+	if (m_SourceFilter) {
+		m_SourceFilter->SetAudioDescriptionPID(PID_INVALID);
+		m_SourceFilter->SetSidebandPacketCallback(nullptr);
+	}
 	m_SourceFilter.Release();
+	m_ADSidebandCallback.reset();
 
 	m_VideoDecoderFilter.Release();
 	if (m_AudioDecoder) {
@@ -1153,6 +1198,11 @@ bool ViewerFilter::AdjustVideoPosition()
 					AspectX = AspectX * 3 * m_VideoInfo.OriginalWidth / m_VideoInfo.DisplayWidth;
 					AspectY = AspectY * 3 * m_VideoInfo.OriginalHeight / m_VideoInfo.DisplayHeight;
 				}
+				int AFDAspectX = 0, AFDAspectY = 0;
+				if (CalcAFDAdjust(&AFDAspectX, &AFDAspectY, nullptr)) {
+					AspectX = AFDAspectX;
+					AspectY = AFDAspectY;
+				}
 			} else {
 				// アスペクト比不明
 				if (m_VideoInfo.DisplayHeight == 1080) {
@@ -1346,11 +1396,17 @@ bool ViewerFilter::CalcSourceRect(ReturnArg<RECT> Rect) const
 		return false;
 
 	long SrcX, SrcY, SrcWidth, SrcHeight;
+	ClippingInfo EffectiveClip = m_Clipping;
+	if (EffectiveClip.HorzFactor == 0 && EffectiveClip.VertFactor == 0) {
+		ClippingInfo AFDClip;
+		if (CalcAFDAdjust(nullptr, nullptr, &AFDClip))
+			EffectiveClip = AFDClip;
+	}
 
-	if (m_Clipping.HorzFactor != 0) {
+	if (EffectiveClip.HorzFactor != 0) {
 		long ClipLeft, ClipRight;
-		ClipLeft = ::MulDiv(m_VideoInfo.OriginalWidth, m_Clipping.Left, m_Clipping.HorzFactor);
-		ClipRight = ::MulDiv(m_VideoInfo.OriginalWidth, m_Clipping.Right, m_Clipping.HorzFactor);
+		ClipLeft = ::MulDiv(m_VideoInfo.OriginalWidth, EffectiveClip.Left, EffectiveClip.HorzFactor);
+		ClipRight = ::MulDiv(m_VideoInfo.OriginalWidth, EffectiveClip.Right, EffectiveClip.HorzFactor);
 		SrcWidth = m_VideoInfo.OriginalWidth - (ClipLeft + ClipRight);
 		SrcX = ClipLeft;
 	} else if (m_IgnoreDisplayExtension) {
@@ -1361,10 +1417,10 @@ bool ViewerFilter::CalcSourceRect(ReturnArg<RECT> Rect) const
 		SrcX = m_VideoInfo.DisplayPosX;
 	}
 
-	if (m_Clipping.VertFactor != 0) {
+	if (EffectiveClip.VertFactor != 0) {
 		long ClipTop, ClipBottom;
-		ClipTop = ::MulDiv(m_VideoInfo.OriginalHeight, m_Clipping.Top, m_Clipping.VertFactor);
-		ClipBottom = ::MulDiv(m_VideoInfo.OriginalHeight, m_Clipping.Bottom, m_Clipping.VertFactor);
+		ClipTop = ::MulDiv(m_VideoInfo.OriginalHeight, EffectiveClip.Top, EffectiveClip.VertFactor);
+		ClipBottom = ::MulDiv(m_VideoInfo.OriginalHeight, EffectiveClip.Bottom, EffectiveClip.VertFactor);
 		SrcHeight = m_VideoInfo.OriginalHeight - (ClipTop + ClipBottom);
 		SrcY = ClipTop;
 	} else if (m_IgnoreDisplayExtension) {
@@ -1474,6 +1530,13 @@ bool ViewerFilter::GetEffectiveAspectRatio(ReturnArg<int> AspectX, ReturnArg<int
 		}
 	}
 
+	int AFDAspectX = 0, AFDAspectY = 0;
+	if (CalcAFDAdjust(&AFDAspectX, &AFDAspectY, nullptr)) {
+		AspectX = AFDAspectX;
+		AspectY = AFDAspectY;
+		return true;
+	}
+
 	AspectX = X;
 	AspectY = Y;
 
@@ -1552,6 +1615,91 @@ bool ViewerFilter::SetIgnoreDisplayExtension(bool Ignore)
 			AdjustVideoPosition();
 	}
 
+	return true;
+}
+
+
+bool ViewerFilter::SetAutoAFD(bool AutoAFD)
+{
+	if (AutoAFD != m_AutoAFD) {
+		BlockLock Lock(m_ResizeLock);
+
+		m_AutoAFD = AutoAFD;
+		AdjustVideoPosition();
+	}
+
+	return true;
+}
+
+
+bool ViewerFilter::UpdateVideoPosition()
+{
+	BlockLock Lock(m_ResizeLock);
+	return AdjustVideoPosition();
+}
+
+
+bool ViewerFilter::CalcAFDAdjust(int *pAspectX, int *pAspectY, ClippingInfo *pClipping) const
+{
+	if (!m_AutoAFD
+			|| (m_ForcedAspectX > 0 && m_ForcedAspectY > 0)
+			|| m_Clipping.HorzFactor != 0 || m_Clipping.VertFactor != 0
+			|| m_VideoInfo.AspectRatioX <= 0 || m_VideoInfo.AspectRatioY <= 0)
+		return false;
+
+	const uint8_t AFD = m_VideoInfo.ActiveFormat;
+	if (AFD > 0x0F || AFD == 0x00 || AFD == 0x08)
+		return false;
+
+	const double CodedRatio =
+		static_cast<double>(m_VideoInfo.AspectRatioX) / static_cast<double>(m_VideoInfo.AspectRatioY);
+	int ActiveX = 0, ActiveY = 0;
+	ClippingInfo Clip;
+
+	if (CodedRatio > 1.55) {
+		// 16:9 coded frame (ABNT NBR 15602-1 Clause 10)
+		if (AFD == 0x09 || AFD == 0x0D) {
+			// 4:3 pillarbox centered in 16:9 (12.5% crop left & right)
+			ActiveX = 4; ActiveY = 3;
+			Clip.Left = 1; Clip.Right = 1; Clip.HorzFactor = 8;
+		} else if (AFD == 0x0B) {
+			// 14:9 pillarbox centered in 16:9 (6.25% crop left & right)
+			ActiveX = 14; ActiveY = 9;
+			Clip.Left = 1; Clip.Right = 1; Clip.HorzFactor = 16;
+		} else {
+			return false;
+		}
+	} else if (CodedRatio < 1.50) {
+		// 4:3 coded frame (ABNT NBR 15602-1 Clause 10)
+		if (AFD == 0x0A || AFD == 0x0E || AFD == 0x0F) {
+			// 16:9 letterbox centered in 4:3 (12.5% crop top & bottom)
+			ActiveX = 16; ActiveY = 9;
+			Clip.Top = 1; Clip.Bottom = 1; Clip.VertFactor = 8;
+		} else if (AFD == 0x02) {
+			// 16:9 top-aligned in 4:3 (25% crop bottom)
+			ActiveX = 16; ActiveY = 9;
+			Clip.Top = 0; Clip.Bottom = 1; Clip.VertFactor = 4;
+		} else if (AFD == 0x0B) {
+			// 14:9 letterbox centered in 4:3 (1/14 crop top & bottom)
+			ActiveX = 14; ActiveY = 9;
+			Clip.Top = 1; Clip.Bottom = 1; Clip.VertFactor = 14;
+		} else if (AFD == 0x03) {
+			// 14:9 top-aligned in 4:3 (1/7 crop bottom)
+			ActiveX = 14; ActiveY = 9;
+			Clip.Top = 0; Clip.Bottom = 1; Clip.VertFactor = 7;
+		} else {
+			return false;
+		}
+	} else {
+		return false;
+	}
+
+	if (pAspectX != nullptr)
+		*pAspectX = ActiveX;
+	if (pAspectY != nullptr)
+		*pAspectY = ActiveY;
+	if (pClipping != nullptr)
+		*pClipping = Clip;
 	return true;
 }
 
@@ -1731,6 +1879,53 @@ bool ViewerFilter::SetAudioStreamType(uint8_t StreamType)
 
 	if (m_AudioDecoder) {
 		SetAudioDecoderType(m_AudioStreamType);
+	}
+
+	return true;
+}
+
+
+bool ViewerFilter::SetAudioDescriptionPID(uint16_t PID, uint8_t StreamType)
+{
+	TryBlockLock Lock(m_FilterLock);
+	if (!Lock.TryLock(LOCK_TIMEOUT))
+		return false;
+
+	if (PID == m_AudioPID)
+		PID = PID_INVALID;
+
+	const bool Changed = (m_ADPID != PID || m_ADStreamType != StreamType);
+	m_ADPID = PID;
+	m_ADStreamType = StreamType;
+
+	if (!Changed)
+		return true;
+
+	if (m_SourceFilter)
+		m_SourceFilter->SetAudioDescriptionPID(m_ADPID);
+
+	if (m_AudioDecoder) {
+		if (m_ADPID != PID_INVALID) {
+			m_AudioDecoder->SetAudioDescriptionDecoderType(
+				m_ADStreamType == STREAM_TYPE_AAC ?
+#ifdef LIBISDB_HAS_FDK_AAC
+					(m_AACDecoderType == AACDecoderType::FDK_AAC ?
+						DirectShow::AudioDecoderFilter::DecoderType::FDK_AAC :
+						DirectShow::AudioDecoderFilter::DecoderType::AAC) :
+#else
+					DirectShow::AudioDecoderFilter::DecoderType::AAC :
+#endif
+				m_ADStreamType == STREAM_TYPE_MPEG4_AUDIO ?
+					DirectShow::AudioDecoderFilter::DecoderType::AAC_LATM :
+				m_ADStreamType == STREAM_TYPE_MPEG1_AUDIO || m_ADStreamType == STREAM_TYPE_MPEG2_AUDIO ?
+					DirectShow::AudioDecoderFilter::DecoderType::MPEGAudio :
+				m_ADStreamType == STREAM_TYPE_AC3 ?
+					DirectShow::AudioDecoderFilter::DecoderType::AC3 :
+					DirectShow::AudioDecoderFilter::DecoderType::AAC_LATM);
+			m_AudioDecoder->SetAudioDescriptionEnabled(true);
+		} else {
+			m_AudioDecoder->SetAudioDescriptionEnabled(false);
+		}
 	}
 
 	return true;
@@ -2312,6 +2507,26 @@ void ViewerFilter::OnVideoInfoUpdated(const DirectShow::VideoParser::VideoInfo &
 	}
 
 	m_EventListenerList.CallEventListener(&ViewerFilter::EventListener::OnVideoSizeChanged, this, VideoInfo);
+}
+
+
+void ViewerFilter::OnActiveFormatChanged(uint8_t ActiveFormat)
+{
+	bool Notify = false;
+	{
+		BlockLock Lock(m_ResizeLock);
+		if (m_VideoInfo.ActiveFormat != ActiveFormat) {
+			m_VideoInfo.ActiveFormat = ActiveFormat;
+			if (m_AutoAFD
+					&& m_ForcedAspectX == 0 && m_ForcedAspectY == 0
+					&& m_Clipping.HorzFactor == 0 && m_Clipping.VertFactor == 0) {
+				Notify = true;
+			}
+		}
+	}
+
+	if (Notify)
+		m_EventListenerList.CallEventListener(&ViewerFilter::EventListener::OnVideoActiveFormatChanged, this, ActiveFormat);
 }
 
 

@@ -68,6 +68,7 @@ namespace TVTest
 		bool GetEnableLanguagePriority() const { return m_fEnableLanguagePriority; }
 		const AudioLanguageList &GetLanguagePriority() const { return m_LanguagePriority; }
 		bool GetResetAudioDelayOnChannelChange() const { return m_fResetAudioDelayOnChannelChange; }
+		bool GetEnableAudioDescription() const { return m_fEnableAudioDescription; }
 
 	private:
 		class CSurroundOptionsDialog
@@ -106,6 +107,7 @@ namespace TVTest
 		bool m_fEnableLanguagePriority = false;
 		AudioLanguageList m_LanguagePriority;
 		bool m_fResetAudioDelayOnChannelChange = true;
+		bool m_fEnableAudioDescription = false;
 
 		std::vector<FilterInfo> m_AudioDeviceList;
 

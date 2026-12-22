@@ -83,6 +83,7 @@ bool CGeneralOptions::ReadSettings(CSettings &Settings)
 	Settings.Read(TEXT("KeepSingleTask"), &m_fKeepSingleTask);
 	Settings.Read(TEXT("StandaloneProgramGuide"), &m_fStandaloneProgramGuide);
 	Settings.Read(TEXT("Enable1SegFallback"), &m_fEnable1SegFallback);
+	Settings.Read(TEXT("EWBSAutoSwitch"), &m_fEWBSAutoSwitch);
 	Settings.Read(TEXT("NoScreenSaver"), &m_fNoScreenSaver);
 	Settings.Read(TEXT("NoMonitorLowPower"), &m_fNoMonitorLowPower);
 	Settings.Read(TEXT("NoMonitorLowPowerActiveOnly"), &m_fNoMonitorLowPowerActiveOnly);
@@ -103,6 +104,7 @@ bool CGeneralOptions::WriteSettings(CSettings &Settings)
 	Settings.Write(TEXT("KeepSingleTask"), m_fKeepSingleTask);
 	Settings.Write(TEXT("StandaloneProgramGuide"), m_fStandaloneProgramGuide);
 	Settings.Write(TEXT("Enable1SegFallback"), m_fEnable1SegFallback);
+	Settings.Write(TEXT("EWBSAutoSwitch"), m_fEWBSAutoSwitch);
 	Settings.Write(TEXT("NoScreenSaver"), m_fNoScreenSaver);
 	Settings.Write(TEXT("NoMonitorLowPower"), m_fNoMonitorLowPower);
 	Settings.Write(TEXT("NoMonitorLowPowerActiveOnly"), m_fNoMonitorLowPowerActiveOnly);
@@ -207,6 +209,7 @@ INT_PTR CGeneralOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lPa
 			DlgCheckBox_Check(hDlg, IDC_OPTIONS_KEEPSINGLETASK, m_fKeepSingleTask);
 			DlgCheckBox_Check(hDlg, IDC_OPTIONS_STANDALONEPROGRAMGUIDE, m_fStandaloneProgramGuide);
 			DlgCheckBox_Check(hDlg, IDC_OPTIONS_ENABLE1SEGFALLBACK, m_fEnable1SegFallback);
+			DlgCheckBox_Check(hDlg, IDC_OPTIONS_EWBSAUTOSWITCH, m_fEWBSAutoSwitch);
 
 			DlgCheckBox_Check(
 				hDlg, IDC_OPTIONS_USEUNIQUEAPPID,
@@ -364,6 +367,9 @@ INT_PTR CGeneralOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lPa
 					m_fEnable1SegFallback = fEnable1SegFallback;
 					SetUpdateFlag(UPDATE_1SEGFALLBACK);
 				}
+
+				m_fEWBSAutoSwitch =
+					DlgCheckBox_IsChecked(hDlg, IDC_OPTIONS_EWBSAUTOSWITCH);
 
 				CTaskbarOptions &TaskbarOptions = GetAppClass().TaskbarOptions;
 

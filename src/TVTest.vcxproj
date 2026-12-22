@@ -564,6 +564,8 @@
     <ClCompile Include="DriverOptions.cpp" />
     <ClCompile Include="EpgChannelSettings.cpp" />
     <ClCompile Include="EpgDataLoader.cpp" />
+    <ClCompile Include="BdaTunerDialog.cpp" />
+    <ClCompile Include="XmltvLoader.cpp" />
     <ClCompile Include="EpgOptions.cpp" />
     <ClCompile Include="EpgUtil.cpp" />
     <ClCompile Include="EventInfoPopup.cpp" />
@@ -713,6 +715,8 @@
     <ClInclude Include="DriverOptions.h" />
     <ClInclude Include="EpgChannelSettings.h" />
     <ClInclude Include="EpgDataLoader.h" />
+    <ClInclude Include="BdaTunerDialog.h" />
+    <ClInclude Include="XmltvLoader.h" />
     <ClInclude Include="EpgOptions.h" />
     <ClInclude Include="EpgUtil.h" />
     <ClInclude Include="EventInfoPopup.h" />
