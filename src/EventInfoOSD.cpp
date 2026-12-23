@@ -159,8 +159,10 @@ bool CEventInfoOSD::AdjustPosition(RECT *pRect) const
 		const int Margin = std::max(12, static_cast<int>(24.0f * Scale));
 		const int ShadowPad = std::max(8, static_cast<int>(12.0f * Scale));
 		const int ShadowOffY = std::max(2, static_cast<int>(4.0f * Scale));
-		const int CardW = std::clamp(static_cast<int>(540.0f * Scale), 300, std::max(Width - Margin * 2, 300));
-		const int CardH = std::clamp(static_cast<int>(142.0f * Scale), 104, std::max(Height * 32 / 100, 104));
+		const int BaseW = m_fSmartStyle ? 680 : 540;
+		const int BaseH = m_fSmartStyle ? 158 : 142;
+		const int CardW = std::clamp(static_cast<int>(BaseW * Scale), 300, std::max(Width - Margin * 2, 300));
+		const int CardH = std::clamp(static_cast<int>(BaseH * Scale), 104, std::max(Height * 34 / 100, 104));
 		const int CardLeft = pRect->left + (Width - CardW) / 2;
 		const int CardBottom = pRect->bottom - Margin;
 		const int CardTop = CardBottom - CardH;
@@ -257,7 +259,10 @@ bool CEventInfoOSD::CreateBitmap(int Width, int Height)
 void CEventInfoOSD::Draw(Graphics::CCanvas &Canvas, const RECT &Rect) const
 {
 	if (m_fModernStyle) {
-		DrawModern(Canvas, Rect);
+		if (m_fSmartStyle)
+			DrawSmart(Canvas, Rect);
+		else
+			DrawModern(Canvas, Rect);
 		return;
 	}
 
@@ -793,6 +798,482 @@ void CEventInfoOSD::DrawModern(Graphics::CCanvas &Canvas, const RECT &Rect) cons
 			const RECT rcDesc = {Content.left, CurY, Content.right, Content.bottom};
 			Graphics::CBrush DescBrush(
 				m_fModernLight ? Graphics::CColor(38, 44, 54, 252) : Graphics::CColor(226, 230, 236, 250));
+			Canvas.DrawText(
+				DescText.c_str(), DescFont, rcDesc, &DescBrush,
+				Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting |
+				Graphics::TextFlag::Format_EndEllipsis | Graphics::TextFlag::Format_ClipLastLine);
+		}
+	}
+}
+
+
+void CEventInfoOSD::DrawSmart(Graphics::CCanvas &Canvas, const RECT &Rect) const
+{
+	Canvas.Clear(0, 0, 0, 0);
+
+	const int TotalW = Rect.right - Rect.left;
+	const int TotalH = Rect.bottom - Rect.top;
+	if (TotalW <= 24 || TotalH <= 24)
+		return;
+
+	const float Scale = std::clamp(static_cast<float>(TotalW) / 704.0f, 0.65f, 3.20f);
+	const int ShadowPad = std::max(8, static_cast<int>(12.0f * Scale));
+	const int ShadowOffY = std::max(2, static_cast<int>(4.0f * Scale));
+	const RECT CardRect = {
+		Rect.left + ShadowPad,
+		Rect.top + ShadowPad,
+		Rect.right - ShadowPad,
+		Rect.bottom - ShadowPad - ShadowOffY
+	};
+	const int CardW = CardRect.right - CardRect.left;
+	const int CardH = CardRect.bottom - CardRect.top;
+	if (CardW <= 32 || CardH <= 32)
+		return;
+
+	const float Radius = 20.0f * Scale;
+
+	// 1. Soft drop shadow + iconic Smart TV translucent deep navy/blue capsule + crisp 1px white border
+	if (Gdiplus::Graphics *pGfx = Canvas.GetNativeGraphics()) {
+		const Gdiplus::SmoothingMode OldMode = pGfx->GetSmoothingMode();
+		pGfx->SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+
+		const float x = static_cast<float>(CardRect.left);
+		const float y = static_cast<float>(CardRect.top);
+		const float w = static_cast<float>(CardW);
+		const float h = static_cast<float>(CardH);
+
+		auto MakeRoundPath = [](Gdiplus::GraphicsPath *pPath, float rx, float ry, float rw, float rh, float rad) {
+			const float maxR = std::min(rw, rh) * 0.5f;
+			const float r = std::clamp(rad, 0.0f, maxR);
+			const float d = r * 2.0f;
+			pPath->Reset();
+			if (d <= 0.01f) {
+				pPath->AddRectangle(Gdiplus::RectF(rx, ry, rw, rh));
+			} else {
+				pPath->AddArc(rx, ry, d, d, 180.0f, 90.0f);
+				pPath->AddArc(rx + rw - d, ry, d, d, 270.0f, 90.0f);
+				pPath->AddArc(rx + rw - d, ry + rh - d, d, d, 0.0f, 90.0f);
+				pPath->AddArc(rx, ry + rh - d, d, d, 90.0f, 90.0f);
+				pPath->CloseFigure();
+			}
+		};
+
+		// Soft multi-pass outer shadow
+		const float MaxSpread = std::max(6.0f, 10.0f * Scale);
+		const float OffY = std::max(2.0f, 4.0f * Scale);
+		for (int i = 5; i >= 1; --i) {
+			const float t = static_cast<float>(i) / 5.0f;
+			const float s = MaxSpread * t;
+			const BYTE sa = static_cast<BYTE>(std::clamp<int>(static_cast<int>(20.0f * (1.0f - t * 0.78f)), 2, 22));
+			Gdiplus::GraphicsPath sp;
+			MakeRoundPath(&sp, x - s, y - s * 0.6f + OffY, w + s * 2.0f, h + s * 1.6f, Radius + s * 0.6f);
+			Gdiplus::SolidBrush sb(Gdiplus::Color(sa, 0, 6, 18));
+			pGfx->FillPath(&sb, &sp);
+		}
+
+		// Translucent deep cobalt-slate capsule body (subtle cool blue glow toward right side like Smart TV)
+		Gdiplus::GraphicsPath CardPath;
+		MakeRoundPath(&CardPath, x, y, w, h, Radius);
+		{
+			Gdiplus::LinearGradientBrush bgBrush(
+				Gdiplus::PointF(x, y),
+				Gdiplus::PointF(x + w, y),
+				Gdiplus::Color(208, 14, 22, 38),
+				Gdiplus::Color(204, 16, 46, 86));
+			Gdiplus::Color cols[3] = {
+				Gdiplus::Color(214, 14, 22, 38),
+				Gdiplus::Color(208, 16, 32, 62),
+				Gdiplus::Color(204, 16, 54, 96)
+			};
+			Gdiplus::REAL pos[3] = {0.0f, 0.62f, 1.0f};
+			bgBrush.SetInterpolationColors(cols, pos, 3);
+			bgBrush.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
+			pGfx->FillPath(&bgBrush, &CardPath);
+		}
+
+		// Delicate top sheen inside capsule
+		{
+			const Gdiplus::GraphicsState st = pGfx->Save();
+			pGfx->SetClip(&CardPath, Gdiplus::CombineModeIntersect);
+			const float sheenH = std::max(h * 0.35f, 8.0f);
+			Gdiplus::LinearGradientBrush sheen(
+				Gdiplus::PointF(x, y),
+				Gdiplus::PointF(x, y + sheenH),
+				Gdiplus::Color(30, 220, 240, 255),
+				Gdiplus::Color(0, 220, 240, 255));
+			sheen.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
+			pGfx->FillRectangle(&sheen, x, y, w, sheenH);
+			pGfx->Restore(st);
+		}
+
+		// Crisp 1px luminous white outline (signature Samsung Tizen banner frame)
+		const float bw = std::max(1.1f, 1.25f * Scale);
+		const float ins = bw * 0.5f;
+		Gdiplus::GraphicsPath BorderPath;
+		MakeRoundPath(&BorderPath, x + ins, y + ins, w - bw, h - bw, std::max(0.0f, Radius - ins));
+		Gdiplus::Pen BorderPen(Gdiplus::Color(185, 240, 248, 255), bw);
+		pGfx->DrawPath(&BorderPen, &BorderPath);
+
+		pGfx->SetSmoothingMode(OldMode);
+	}
+
+	// Prepare description text early so we know whether to show the bottom synopsis section
+	String DescText = m_EventInfo.EventText;
+	StringUtility::Trim(DescText, TEXT(" \t\r\n"));
+	if (DescText.empty() && !m_EventInfo.ExtendedText.empty()) {
+		for (const auto &Ext : m_EventInfo.ExtendedText) {
+			String t = Ext.Text;
+			StringUtility::Trim(t, TEXT(" \t\r\n"));
+			if (!t.empty()) {
+				DescText = std::move(t);
+				break;
+			}
+		}
+	}
+
+	const int PadX = std::max(14, static_cast<int>(22.0f * Scale));
+	const int PadY = std::max(10, static_cast<int>(13.0f * Scale));
+	const RECT Content = {CardRect.left + PadX, CardRect.top + PadY, CardRect.right - PadX, CardRect.bottom - PadY};
+	const int ContentW = Content.right - Content.left;
+	const int ContentH = Content.bottom - Content.top;
+	if (ContentW <= 20 || ContentH <= 20)
+		return;
+
+	const int TopSecH = DescText.empty() ? ContentH : (ContentH * 62 / 100);
+	const int DividerX = Content.left + ContentW * 63 / 100;
+
+	// Fonts
+	const int CircleFontSize = std::max(11, static_cast<int>(14.5f * Scale));
+	const int TitleFontSize  = std::max(14, static_cast<int>(21.5f * Scale));
+	const int SubFontSize    = std::max(10, static_cast<int>(13.5f * Scale));
+	const int TimeFontSize   = std::max(10, static_cast<int>(12.5f * Scale));
+	const int RightFontSize  = std::max(10, static_cast<int>(12.5f * Scale));
+	const int DescFontSize   = std::max(10, static_cast<int>(12.8f * Scale));
+
+	LOGFONT lf = m_TitleFont;
+	lf.lfWidth = 0;
+
+	lf.lfHeight = -CircleFontSize; lf.lfWeight = FW_BOLD;
+	Graphics::CFont CircleFont(lf);
+
+	lf.lfHeight = -TitleFontSize; lf.lfWeight = FW_BOLD;
+	Graphics::CFont TitleFont(lf);
+
+	lf = m_Font; lf.lfWidth = 0;
+	lf.lfHeight = -SubFontSize; lf.lfWeight = FW_SEMIBOLD;
+	Graphics::CFont SubFont(lf);
+
+	lf.lfHeight = -TimeFontSize; lf.lfWeight = FW_NORMAL;
+	Graphics::CFont TimeFont(lf);
+
+	lf.lfHeight = -RightFontSize; lf.lfWeight = FW_SEMIBOLD;
+	Graphics::CFont RightFont(lf);
+
+	lf.lfHeight = -DescFontSize; lf.lfWeight = FW_NORMAL;
+	Graphics::CFont DescFont(lf);
+
+	const Graphics::TextFlag SingleFlags =
+		Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting |
+		Graphics::TextFlag::Format_VertCenter | Graphics::TextFlag::Format_NoWrap |
+		Graphics::TextFlag::Format_EndEllipsis;
+
+	const CChannelInfo *pCurCh = GetAppClass().ChannelManager.GetCurrentChannelInfo();
+	const bool fMatchesCurCh = (pCurCh != nullptr
+		&& pCurCh->GetNetworkID() == m_EventInfo.NetworkID
+		&& pCurCh->GetServiceID() == m_EventInfo.ServiceID);
+
+	// Format channel number ("09.1") and major number ("09")
+	String FullChNo, MajorChNo;
+	if (fMatchesCurCh && pCurCh->GetChannelNo() > 0) {
+		TCHAR szNo[32] = {};
+		pCurCh->FormatChannelNo(szNo, lengthof(szNo));
+		FullChNo = szNo;
+		const size_t dotPos = FullChNo.find(_T('.'));
+		MajorChNo = (dotPos != String::npos) ? FullChNo.substr(0, dotPos) : FullChNo;
+		if (MajorChNo.size() == 1 && MajorChNo[0] >= _T('0') && MajorChNo[0] <= _T('9')) {
+			MajorChNo.insert(0, 1, _T('0'));
+			FullChNo.insert(0, 1, _T('0'));
+		}
+	}
+
+	// ==================== LEFT COLUMN ====================
+	int LeftTextX = Content.left;
+	const int LeftRight = DividerX - std::max(10, static_cast<int>(14.0f * Scale));
+
+	// Circular icy-blue channel number badge (like "09" circle in Smart TV banner)
+	if (!MajorChNo.empty()) {
+		const int CircleD = std::clamp(static_cast<int>(38.0f * Scale), 26, std::max(26, TopSecH - 8));
+		const int CircleY = Content.top + (TopSecH - CircleD) / 2;
+		if (Gdiplus::Graphics *pGfx = Canvas.GetNativeGraphics()) {
+			const Gdiplus::SmoothingMode OldMode = pGfx->GetSmoothingMode();
+			pGfx->SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+			Gdiplus::LinearGradientBrush cBrush(
+				Gdiplus::PointF(static_cast<float>(LeftTextX), static_cast<float>(CircleY)),
+				Gdiplus::PointF(static_cast<float>(LeftTextX), static_cast<float>(CircleY + CircleD)),
+				Gdiplus::Color(235, 198, 228, 246),
+				Gdiplus::Color(225, 148, 196, 232));
+			pGfx->FillEllipse(&cBrush, LeftTextX, CircleY, CircleD, CircleD);
+			pGfx->SetSmoothingMode(OldMode);
+		}
+		const RECT rcCircle = {LeftTextX, CircleY, LeftTextX + CircleD, CircleY + CircleD};
+		Graphics::CBrush CircleTextBrush(Graphics::CColor(255, 255, 255, 255));
+		Canvas.DrawText(
+			MajorChNo.c_str(), CircleFont, rcCircle, &CircleTextBrush,
+			Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting |
+			Graphics::TextFlag::Format_HorzCenter | Graphics::TextFlag::Format_VertCenter |
+			Graphics::TextFlag::Format_NoWrap | Graphics::TextFlag::Format_NoClip);
+		LeftTextX += CircleD + std::max(10, static_cast<int>(14.0f * Scale));
+	}
+
+	// Row 1: Large bold white program title
+	int CurY = Content.top;
+	const int TitleH = TitleFontSize + std::max(4, static_cast<int>(5.0f * Scale));
+	if (!m_EventInfo.EventName.empty() && LeftTextX < LeftRight) {
+		const RECT rcTitle = {LeftTextX, CurY, LeftRight, CurY + TitleH};
+		Graphics::CBrush WhiteBrush(Graphics::CColor(252, 254, 255, 255));
+		Canvas.DrawText(m_EventInfo.EventName.c_str(), TitleFont, rcTitle, &WhiteBrush, SingleFlags);
+	}
+	CurY += TitleH + std::max(2, static_cast<int>(3.0f * Scale));
+
+	// Row 2: Channel number + name ("09.1 MEGA HD")
+	const int SubH = SubFontSize + std::max(3, static_cast<int>(4.0f * Scale));
+	if (fMatchesCurCh && LeftTextX < LeftRight) {
+		String ChLine;
+		if (!FullChNo.empty()) {
+			ChLine = FullChNo;
+			ChLine += TEXT(" ");
+		}
+		ChLine += pCurCh->GetName();
+		const RECT rcCh = {LeftTextX, CurY, LeftRight, CurY + SubH};
+		Graphics::CBrush SubBrush(Graphics::CColor(225, 236, 248, 242));
+		Canvas.DrawText(ChLine.c_str(), SubFont, rcCh, &SubBrush, SingleFlags);
+	}
+	CurY += SubH + std::max(4, static_cast<int>(5.0f * Scale));
+
+	// Row 3: Event time + thin sleek cyan progress line right beside it
+	const int TimeH = TimeFontSize + std::max(3, static_cast<int>(4.0f * Scale));
+	int BarLeft = LeftTextX;
+	TCHAR szTimeText[EpgUtil::MAX_EVENT_TIME_LENGTH] = {};
+	if (EpgUtil::FormatEventTime(
+				m_EventInfo, szTimeText, lengthof(szTimeText),
+				EpgUtil::FormatEventTimeFlag::UndecidedText) > 0) {
+		SIZE TimeSz = {LeftRight - LeftTextX, TimeH * 2};
+		Canvas.GetTextSize(szTimeText, TimeFont, SingleFlags, &TimeSz);
+		const int TimeW = std::min<int>(TimeSz.cx + static_cast<int>(6.0f * Scale), (LeftRight - LeftTextX) * 55 / 100);
+		const RECT rcTime = {LeftTextX, CurY, LeftTextX + TimeW, CurY + TimeH};
+		Graphics::CBrush TimeBrush(Graphics::CColor(204, 220, 238, 238));
+		Canvas.DrawText(szTimeText, TimeFont, rcTime, &TimeBrush, SingleFlags);
+		BarLeft = LeftTextX + TimeW + std::max(8, static_cast<int>(12.0f * Scale));
+	}
+
+	if (m_EventInfo.StartTime.IsValid() && m_EventInfo.Duration > 0 && BarLeft + 24 < LeftRight) {
+		LibISDB::DateTime CurTime;
+		if (LibISDB::GetCurrentEPGTime(&CurTime)) {
+			const long long Elapsed = CurTime.DiffSeconds(m_EventInfo.StartTime);
+			if (Elapsed >= 0 && Elapsed <= static_cast<long long>(m_EventInfo.Duration)) {
+				const int BarH = std::max(3, static_cast<int>(3.5f * Scale));
+				const int BarY = CurY + (TimeH - BarH) / 2;
+				const float BarR = static_cast<float>(BarH) * 0.5f;
+				const RECT rcTrack = {BarLeft, BarY, LeftRight, BarY + BarH};
+				Graphics::CBrush TrackBrush(Graphics::CColor(255, 255, 255, 85));
+				Canvas.FillRoundRect(&TrackBrush, rcTrack, BarR);
+
+				const int TrackW = rcTrack.right - rcTrack.left;
+				const int FillW = static_cast<int>(
+					(static_cast<long long>(TrackW) * Elapsed) / m_EventInfo.Duration);
+				if (FillW > 0) {
+					const RECT rcFill = {rcTrack.left, BarY, std::min(rcTrack.left + std::max(FillW, BarH), rcTrack.right), BarY + BarH};
+					Canvas.DrawCapsuleGlow(rcFill, BarR, Graphics::CColor(73, 198, 255, 56), 2.5f * Scale);
+					Canvas.FillRoundRectGradient(
+						Graphics::CColor(73, 198, 255, 255),
+						Graphics::CColor(125, 224, 255, 255),
+						rcFill, BarR, Graphics::GradientDirection::Horz);
+				}
+			}
+		}
+	}
+
+	// Vertical subtle hairline divider between Left and Right columns
+	if (Gdiplus::Graphics *pGfx = Canvas.GetNativeGraphics()) {
+		Gdiplus::Pen DivPen(Gdiplus::Color(60, 220, 236, 255), std::max(1.0f, 1.0f * Scale));
+		pGfx->DrawLine(&DivPen, DividerX, Content.top + 4, DividerX, Content.top + TopSecH - 4);
+	}
+
+	// ==================== RIGHT COLUMN ====================
+	const int RightX = DividerX + std::max(10, static_cast<int>(14.0f * Scale));
+	const int RightW = Content.right - RightX;
+	if (RightW > 40) {
+		int RY = Content.top + std::max(2, static_cast<int>(2.0f * Scale));
+
+		// Line 1: Broadcast & Audio codec ("Aire DTV | HE-AAC")
+		String TechLine = TEXT("Aire DTV");
+		String AudioCodec;
+		const auto *pAnalyzer = GetAppClass().CoreEngine.GetFilter<LibISDB::AnalyzerFilter>();
+		const int ServiceIndex = GetAppClass().CoreEngine.GetServiceIndex();
+		if (fMatchesCurCh && pAnalyzer != nullptr && ServiceIndex >= 0
+				&& pAnalyzer->GetServiceID(ServiceIndex) == m_EventInfo.ServiceID) {
+			LibISDB::AnalyzerFilter::ESInfo AudioES;
+			const int AudioIdx = GetAppClass().CoreEngine.GetAudioStream();
+			if ((AudioIdx >= 0 && pAnalyzer->GetAudioESInfo(ServiceIndex, AudioIdx, &AudioES))
+					|| pAnalyzer->GetAudioESInfo(ServiceIndex, 0, &AudioES)) {
+				if (AudioES.AACProfileAndLevel != 0xFF) {
+					if ((AudioES.AACProfileAndLevel >= 0x30 && AudioES.AACProfileAndLevel <= 0x33)
+							|| (AudioES.AACProfileAndLevel >= 0x60 && AudioES.AACProfileAndLevel <= 0x63))
+						AudioCodec = TEXT("HE-AAC v2");
+					else if ((AudioES.AACProfileAndLevel >= 0x2C && AudioES.AACProfileAndLevel <= 0x2F)
+							|| (AudioES.AACProfileAndLevel >= 0x58 && AudioES.AACProfileAndLevel <= 0x5B))
+						AudioCodec = TEXT("HE-AAC");
+					else
+						AudioCodec = TEXT("AAC-LC");
+				} else if (AudioES.StreamType == LibISDB::STREAM_TYPE_MPEG4_AUDIO) {
+					AudioCodec = TEXT("AAC-LATM");
+				} else if (AudioES.StreamType == LibISDB::STREAM_TYPE_AAC) {
+					AudioCodec = TEXT("AAC");
+				} else if (AudioES.StreamType == LibISDB::STREAM_TYPE_AC3) {
+					AudioCodec = TEXT("AC-3");
+				}
+			}
+		}
+		if (AudioCodec.empty() && !m_EventInfo.AudioList.empty()) {
+			const auto *pMainAudio = m_EventInfo.GetMainAudioInfo();
+			if (pMainAudio != nullptr && pMainAudio->StreamContent == 0x06) {
+				const uint8_t AType = pMainAudio->ComponentType;
+				if (AType == 0x43 || AType == 0x44)
+					AudioCodec = TEXT("HE-AAC v2");
+				else if ((AType >= 0x01 && AType <= 0x09) || (AType >= 0x40 && AType <= 0x47))
+					AudioCodec = TEXT("HE-AAC");
+				else if ((AType >= 0x51 && AType <= 0x59) || (AType >= 0x9F && AType <= 0xA1))
+					AudioCodec = TEXT("AAC-LC");
+			}
+		}
+		if (!AudioCodec.empty()) {
+			TechLine += TEXT(" | ");
+			TechLine += AudioCodec;
+		}
+		const int RightLineH = RightFontSize + std::max(4, static_cast<int>(4.0f * Scale));
+		const RECT rcTech = {RightX, RY, Content.right, RY + RightLineH};
+		Graphics::CBrush RightTextBrush(Graphics::CColor(242, 248, 255, 250));
+		Canvas.DrawText(TechLine.c_str(), RightFont, rcTech, &RightTextBrush, SingleFlags);
+		RY += RightLineH + std::max(4, static_cast<int>(5.0f * Scale));
+
+		// Line 2: Mini rounded square badges (HD/SD, 1080i/720p, Parental Rating)
+		struct MiniBadge {
+			String Text;
+			Graphics::CColor Bg;
+			Graphics::CColor Fg;
+		};
+		std::vector<MiniBadge> Badges;
+
+		if (!m_EventInfo.VideoList.empty()) {
+			const uint8_t ct = m_EventInfo.VideoList[0].ComponentType;
+			const EpgUtil::VideoType vt = EpgUtil::GetVideoType(ct);
+			if (vt == EpgUtil::VideoType::HD)
+				Badges.push_back({TEXT("HD"), Graphics::CColor(244, 248, 255, 245), Graphics::CColor(12, 24, 44, 255)});
+			else if (vt == EpgUtil::VideoType::SD)
+				Badges.push_back({TEXT("SD"), Graphics::CColor(215, 224, 236, 235), Graphics::CColor(12, 24, 44, 255)});
+
+			LPCTSTR pszRes = nullptr;
+			switch (ct & 0xF0) {
+			case 0x00: if (ct >= 0x01 && ct <= 0x04) pszRes = TEXT("480i"); break;
+			case 0x90: if (ct >= 0x91 && ct <= 0x94) pszRes = TEXT("4K"); break;
+			case 0xA0: if (ct >= 0xA1 && ct <= 0xA4) pszRes = TEXT("480p"); break;
+			case 0xB0: if (ct >= 0xB1 && ct <= 0xB4) pszRes = TEXT("1080i"); break;
+			case 0xC0: if (ct >= 0xC1 && ct <= 0xC4) pszRes = TEXT("720p"); break;
+			case 0xE0: if (ct >= 0xE1 && ct <= 0xE4) pszRes = TEXT("1080p"); break;
+			}
+			if (pszRes != nullptr)
+				Badges.push_back({pszRes, Graphics::CColor(255, 255, 255, 42), Graphics::CColor(244, 248, 255, 255)});
+		}
+
+		if (m_EventInfo.ParentalRating != 0) {
+			const bool fIsJapan = (m_EventInfo.ParentalRatingCountryCode == 0x4A504E);
+			TCHAR szRatingBuf[8] = {};
+			LPCTSTR pszRating = nullptr;
+			Graphics::CColor BackColor(0, 0, 0, 0);
+			Graphics::CColor TextColor(255, 255, 255, 255);
+			if (fIsJapan && m_EventInfo.ParentalRating >= 0x01 && m_EventInfo.ParentalRating <= 0x0F) {
+				const int Age = static_cast<int>(m_EventInfo.ParentalRating) + 3;
+				StringFormat(szRatingBuf, TEXT("{}+"), Age);
+				pszRating = szRatingBuf;
+				BackColor = (Age >= 18) ? Graphics::CColor(30, 30, 34, 245)
+					: (Age >= 15) ? Graphics::CColor(237, 28, 36, 245)
+					: (Age >= 12) ? Graphics::CColor(247, 148, 29, 245)
+					: Graphics::CColor(0, 174, 239, 245);
+			} else if (!fIsJapan) {
+				switch (m_EventInfo.ParentalRating & 0x0F) {
+				case 0x01: pszRating = TEXT("L");  BackColor = Graphics::CColor(0, 166, 81, 245);   break;
+				case 0x02: pszRating = TEXT("10"); BackColor = Graphics::CColor(0, 174, 239, 245);  break;
+				case 0x03: pszRating = TEXT("12"); BackColor = Graphics::CColor(255, 210, 0, 245);  TextColor = Graphics::CColor(20, 20, 20, 255); break;
+				case 0x04: pszRating = TEXT("14"); BackColor = Graphics::CColor(247, 148, 29, 245); break;
+				case 0x05: pszRating = TEXT("16"); BackColor = Graphics::CColor(237, 28, 36, 245);  break;
+				case 0x06: pszRating = TEXT("18"); BackColor = Graphics::CColor(30, 30, 34, 245);   break;
+				}
+			}
+			if (pszRating != nullptr)
+				Badges.push_back({pszRating, BackColor, TextColor});
+		}
+
+		const int BadgeH = std::max(14, static_cast<int>(18.0f * Scale));
+		if (!Badges.empty()) {
+			LOGFONT lfB = m_TitleFont;
+			lfB.lfHeight = -std::max(9, static_cast<int>(11.0f * Scale));
+			lfB.lfWidth = 0;
+			lfB.lfWeight = FW_BOLD;
+			Graphics::CFont BFont(lfB);
+
+			int BX = RightX;
+			const int PadBX = std::max(5, static_cast<int>(6.0f * Scale));
+			const int GapBX = std::max(4, static_cast<int>(6.0f * Scale));
+			for (const auto &b : Badges) {
+				SIZE sz = {Content.right - BX, BadgeH};
+				if (sz.cx <= PadBX * 2)
+					break;
+				Canvas.GetTextSize(b.Text.c_str(), BFont, SingleFlags, &sz);
+				const int BW = std::min<int>(std::max<int>(BadgeH, sz.cx + PadBX * 2), Content.right - BX);
+				const RECT rcB = {BX, RY, BX + BW, RY + BadgeH};
+				Graphics::CBrush bBg(b.Bg);
+				Canvas.FillRoundRect(&bBg, rcB, 3.5f * Scale);
+				Graphics::CBrush bFg(b.Fg);
+				Canvas.DrawText(
+					b.Text.c_str(), BFont, rcB, &bFg,
+					Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Format_HorzCenter |
+					Graphics::TextFlag::Format_VertCenter | Graphics::TextFlag::Format_NoWrap | Graphics::TextFlag::Format_NoClip);
+				BX += BW + GapBX;
+			}
+			RY += BadgeH + std::max(4, static_cast<int>(6.0f * Scale));
+		}
+
+		// Line 3: Current local date & time (localized)
+		SYSTEMTIME stLocal{};
+		::GetLocalTime(&stLocal);
+		TCHAR szDate[64] = {}, szClock[32] = {};
+		::GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &stLocal, TEXT("ddd, d MMM"), szDate, lengthof(szDate), nullptr);
+		::GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &stLocal, nullptr, szClock, lengthof(szClock));
+		if (szDate[0] != _T('\0')) {
+			if (szDate[0] >= _T('a') && szDate[0] <= _T('z'))
+				szDate[0] = static_cast<TCHAR>(szDate[0] - _T('a') + _T('A'));
+			String DateTimeLine = szDate;
+			if (szClock[0] != _T('\0')) {
+				DateTimeLine += TEXT(", ");
+				DateTimeLine += szClock;
+			}
+			const RECT rcClock = {RightX, RY, Content.right, std::min<int>(RY + RightLineH, Content.top + TopSecH)};
+			Graphics::CBrush ClockBrush(Graphics::CColor(208, 224, 242, 240));
+			Canvas.DrawText(DateTimeLine.c_str(), TimeFont, rcClock, &ClockBrush, SingleFlags);
+		}
+	}
+
+	// ==================== BOTTOM SYNOPSIS SECTION ====================
+	if (!DescText.empty()) {
+		const int SepY = Content.top + TopSecH + std::max(2, static_cast<int>(3.0f * Scale));
+		if (Gdiplus::Graphics *pGfx = Canvas.GetNativeGraphics()) {
+			Gdiplus::Pen HDivPen(Gdiplus::Color(44, 220, 236, 255), std::max(1.0f, 1.0f * Scale));
+			pGfx->DrawLine(&HDivPen, Content.left, SepY, Content.right, SepY);
+		}
+		const int DescTop = SepY + std::max(4, static_cast<int>(6.0f * Scale));
+		if (DescTop < Content.bottom) {
+			const RECT rcDesc = {Content.left, DescTop, Content.right, Content.bottom};
+			Graphics::CBrush DescBrush(Graphics::CColor(224, 234, 246, 244));
 			Canvas.DrawText(
 				DescText.c_str(), DescFont, rcDesc, &DescBrush,
 				Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting |

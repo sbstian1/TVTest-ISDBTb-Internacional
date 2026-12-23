@@ -131,6 +131,8 @@ bool COSDManager::ShowOSD(LPCTSTR pszText, ShowFlag Flags)
 	if (!m_pOptions->GetPseudoOSD() && !ClientInfo.fForcePseudoOSD
 			&& pViewer->IsDrawTextSupported()) {
 		CompositeText(pszText, ClientInfo.ClientRect, 0, FadeTime);
+	} else if (m_pOptions->IsSmartOSD() && m_pOptions->GetLayeredWindow()) {
+		ShowSmartTextOSD(pszText, ClientInfo, FadeTime);
 	} else if (m_pOptions->IsModernOSD() && m_pOptions->GetLayeredWindow()) {
 		ShowModernTextOSD(pszText, ClientInfo, FadeTime);
 	} else {
@@ -172,6 +174,8 @@ bool COSDManager::ShowChannelOSD(const CChannelInfo *pInfo, LPCTSTR pszText, boo
 
 	if ((m_pOptions->GetPseudoOSD() || ClientInfo.fForcePseudoOSD || !pViewer->IsDrawTextSupported())
 			&& m_pOptions->IsModernOSD() && m_pOptions->GetLayeredWindow()) {
+		if (m_pOptions->IsSmartOSD())
+			return ShowSmartChannelOSD(pInfo, pszText, fChanging, ClientInfo);
 		return ShowModernChannelOSD(pInfo, pszText, fChanging, ClientInfo);
 	}
 
@@ -261,6 +265,8 @@ bool COSDManager::ShowVolumeOSD(int Volume, bool fMute)
 
 	if ((m_pOptions->GetPseudoOSD() || ClientInfo.fForcePseudoOSD || !pViewer->IsDrawTextSupported())
 			&& m_pOptions->IsModernOSD() && m_pOptions->GetLayeredWindow()) {
+		if (m_pOptions->IsSmartOSD())
+			return ShowSmartVolumeOSD(Volume, fMute, ClientInfo);
 		return ShowModernVolumeOSD(Volume, fMute, ClientInfo);
 	}
 
@@ -395,7 +401,7 @@ bool COSDManager::ShowEventInfoOSD(const LibISDB::EventInfo &EventInfo, EventInf
 	if (!m_pEventHandler->GetOSDClientInfo(&ClientInfo))
 		return false;
 
-	m_EventInfoOSD.SetModernStyle(fModern, m_pOptions->IsModernLightOSD());
+	m_EventInfoOSD.SetModernStyle(fModern, m_pOptions->IsModernLightOSD(), m_pOptions->IsSmartOSD());
 
 	RECT Rect = ClientInfo.ClientRect;
 	if (!m_EventInfoOSD.AdjustPosition(&Rect))
@@ -642,39 +648,27 @@ void DrawModernSpeakerIcon(
 
 void DrawLogoInRoundedBox(
 	Graphics::CCanvas &Canvas, const Graphics::CImage *pLogo,
-	const RECT &rcBox, float Radius, bool fDimmed, bool fLight = false)
+	const RECT &rcBox, float Radius, bool fDimmed, bool /*fLight*/ = false)
 {
 	if (pLogo == nullptr || !pLogo->IsCreated())
 		return;
 
-	const Graphics::CBrush BoxBrush(
-		fDimmed
-			? (fLight ? Graphics::CColor(236, 240, 246, 230) : Graphics::CColor(200, 206, 214, 215))
-			: (fLight ? Graphics::CColor(255, 255, 255, 255) : Graphics::CColor(246, 248, 252, 245)));
-	Canvas.FillRoundRect(&BoxBrush, rcBox, Radius);
-	if (fLight)
-		Canvas.DrawRoundRect(Graphics::CColor(15, 23, 42, 26), 1.0f, rcBox, Radius);
-
 	const int BoxW = rcBox.right - rcBox.left;
 	const int BoxH = rcBox.bottom - rcBox.top;
-	const int Pad = std::max(BoxH / 10, 3);
-	const int AvailW = std::max(BoxW - Pad * 2, 1);
-	const int AvailH = std::max(BoxH - Pad * 2, 1);
 	const int SrcW = pLogo->GetWidth();
 	const int SrcH = pLogo->GetHeight();
-	if (SrcW > 0 && SrcH > 0) {
-		int DrawW = AvailW;
+	if (SrcW > 0 && SrcH > 0 && BoxW > 0 && BoxH > 0) {
+		int DrawW = BoxW;
 		int DrawH = ::MulDiv(DrawW, SrcH, SrcW);
-		if (DrawH > AvailH) {
-			DrawH = AvailH;
+		if (DrawH > BoxH) {
+			DrawH = BoxH;
 			DrawW = ::MulDiv(DrawH, SrcW, SrcH);
 		}
 		const int DrawX = rcBox.left + (BoxW - DrawW) / 2;
 		const int DrawY = rcBox.top + (BoxH - DrawH) / 2;
-		const float InnerRadius = std::max(Radius - static_cast<float>(Pad) * 0.65f, Radius * 0.55f);
 		Canvas.DrawImageRoundRect(
 			DrawX, DrawY, DrawW, DrawH, pLogo, 0, 0, SrcW, SrcH,
-			InnerRadius, fDimmed ? 0.65f : 1.0f);
+			Radius, fDimmed ? 0.65f : 1.0f);
 	}
 }
 
@@ -1286,6 +1280,764 @@ bool COSDManager::ShowModernVolumeOSD(int Volume, bool fMute, const OSDClientInf
 	m_VolumeOSD.SetPosition(
 		ClientInfo.ClientRect.left + Margin - ShadowPad,
 		ClientInfo.ClientRect.bottom - Height - Margin - ShadowPad,
+		BmpW, BmpH);
+	return m_VolumeOSD.Show(m_pOptions->GetFadeTime(), false);
+}
+
+
+namespace
+{
+
+void DrawSmartRibbonBackground(Gdiplus::Graphics *pGfx, const RECT &rcRibbon, float Scale, float FlareCenterXRatio = 0.24f)
+{
+	if (pGfx == nullptr)
+		return;
+
+	const float x = static_cast<float>(rcRibbon.left);
+	const float y = static_cast<float>(rcRibbon.top);
+	const float w = static_cast<float>(rcRibbon.right - rcRibbon.left);
+	const float h = static_cast<float>(rcRibbon.bottom - rcRibbon.top);
+	if (w <= 4.0f || h <= 4.0f)
+		return;
+
+	const Gdiplus::SmoothingMode OldMode = pGfx->GetSmoothingMode();
+	pGfx->SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+
+	// 1. Harmonized deep midnight-navy -> steel-cobalt gradient matching the Smart EPG card
+	{
+		Gdiplus::LinearGradientBrush bgBrush(
+			Gdiplus::PointF(x, y),
+			Gdiplus::PointF(x + w, y),
+			Gdiplus::Color(224, 24, 58, 104),
+			Gdiplus::Color(0, 10, 18, 36));
+		Gdiplus::Color cols[5] = {
+			Gdiplus::Color(224, 24, 58, 104),   // Left solid end: steel-cobalt matching EPG right accent
+			Gdiplus::Color(222, 18, 42, 80),    // Under channel number: rich deep cobalt
+			Gdiplus::Color(214, 15, 29, 54),    // Center: deep midnight-navy matching EPG body
+			Gdiplus::Color(110, 14, 24, 44),    // Smooth mid-tail fade
+			Gdiplus::Color(0,   10, 18, 34)     // Fully transparent right fade-out
+		};
+		Gdiplus::REAL pos[5] = {0.0f, 0.28f, 0.54f, 0.78f, 1.0f};
+		bgBrush.SetInterpolationColors(cols, pos, 5);
+		bgBrush.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
+		pGfx->FillRectangle(&bgBrush, x, y, w, h);
+	}
+
+	// 2. Smooth upper glass sheen fading horizontally to 0% across full width (zero vertical seam!)
+	{
+		const float sheenH = std::max(h * 0.42f, 8.0f);
+		Gdiplus::LinearGradientBrush sheen(
+			Gdiplus::PointF(x, y),
+			Gdiplus::PointF(x + w, y),
+			Gdiplus::Color(26, 220, 240, 255),
+			Gdiplus::Color(0, 220, 240, 255));
+		Gdiplus::Color scols[4] = {
+			Gdiplus::Color(26, 220, 240, 255),
+			Gdiplus::Color(20, 220, 240, 255),
+			Gdiplus::Color(8,  220, 240, 255),
+			Gdiplus::Color(0,  220, 240, 255)
+		};
+		Gdiplus::REAL spos[4] = {0.0f, 0.40f, 0.72f, 1.0f};
+		sheen.SetInterpolationColors(scols, spos, 4);
+		sheen.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
+		pGfx->FillRectangle(&sheen, x, y, w, sheenH);
+	}
+
+	// 3. Crisp pure-white top & bottom horizontal lines ONLY (open left & right ends like original Smart TV!)
+	const float lineW = std::max(1.25f, 1.45f * Scale);
+	{
+		Gdiplus::LinearGradientBrush borderBrush(
+			Gdiplus::PointF(x, y),
+			Gdiplus::PointF(x + w, y),
+			Gdiplus::Color(245, 248, 252, 255),
+			Gdiplus::Color(0, 160, 215, 255));
+		Gdiplus::Color bcols[5] = {
+			Gdiplus::Color(245, 248, 252, 255),
+			Gdiplus::Color(232, 240, 248, 255),
+			Gdiplus::Color(115, 180, 224, 255),
+			Gdiplus::Color(0,   120, 180, 255),
+			Gdiplus::Color(0,   120, 180, 255)
+		};
+		Gdiplus::REAL bpos[5] = {0.0f, 0.42f, 0.74f, 0.96f, 1.0f};
+		borderBrush.SetInterpolationColors(bcols, bpos, 5);
+		borderBrush.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
+
+		Gdiplus::Pen linePen(&borderBrush, lineW);
+		pGfx->DrawLine(&linePen, x, y + lineW * 0.5f, x + w, y + lineW * 0.5f);
+		pGfx->DrawLine(&linePen, x, y + h - lineW * 0.5f, x + w, y + h - lineW * 0.5f);
+	}
+
+	// 4. Signature 3-layer optical cyan-white lens flare right on the top white border!
+	{
+		const float cx = x + w * std::clamp(FlareCenterXRatio, 0.08f, 0.75f);
+		const float cy = y + lineW * 0.5f;
+
+		auto DrawFlareEllipse = [pGfx](float fcx, float fcy, float fw, float fh, Gdiplus::Color centerCol, Gdiplus::Color edgeCol) {
+			Gdiplus::GraphicsPath fp;
+			fp.AddEllipse(fcx - fw * 0.5f, fcy - fh * 0.5f, fw, fh);
+			Gdiplus::PathGradientBrush fb(&fp);
+			fb.SetCenterPoint(Gdiplus::PointF(fcx, fcy));
+			fb.SetCenterColor(centerCol);
+			int cnt = 1;
+			fb.SetSurroundColors(&edgeCol, &cnt);
+			pGfx->FillPath(&fb, &fp);
+		};
+
+		// Outer soft cyan-blue atmospheric halo
+		DrawFlareEllipse(cx, cy, 118.0f * Scale, 24.0f * Scale,
+			Gdiplus::Color(135, 72, 182, 255), Gdiplus::Color(0, 40, 130, 255));
+		// Mid luminous ice-cyan horizontal streak
+		DrawFlareEllipse(cx, cy, 78.0f * Scale, 10.0f * Scale,
+			Gdiplus::Color(215, 176, 234, 255), Gdiplus::Color(0, 80, 195, 255));
+		// Inner blazing white hot core right on the top line
+		DrawFlareEllipse(cx, cy, 38.0f * Scale, 4.5f * Scale,
+			Gdiplus::Color(255, 255, 255, 255), Gdiplus::Color(0, 210, 244, 255));
+	}
+
+	pGfx->SetSmoothingMode(OldMode);
+}
+
+void BuildPillPath(Gdiplus::GraphicsPath *pPath, float x, float y, float w, float h, float r)
+{
+	const float maxR = std::min(w, h) * 0.5f;
+	const float rad = std::clamp(r, 0.0f, maxR);
+	const float d = rad * 2.0f;
+	pPath->Reset();
+	if (d <= 0.01f) {
+		pPath->AddRectangle(Gdiplus::RectF(x, y, w, h));
+	} else {
+		pPath->AddArc(x, y, d, d, 180.0f, 90.0f);
+		pPath->AddArc(x + w - d, y, d, d, 270.0f, 90.0f);
+		pPath->AddArc(x + w - d, y + h - d, d, d, 0.0f, 90.0f);
+		pPath->AddArc(x, y + h - d, d, d, 90.0f, 90.0f);
+		pPath->CloseFigure();
+	}
+}
+
+void DrawSmartSpeakerIcon(
+	Gdiplus::Graphics *pGfx, float x, float y, float Size, int Volume, bool fMute, bool fDarkOnWhite)
+{
+	if (pGfx == nullptr)
+		return;
+
+	const Gdiplus::SmoothingMode OldMode = pGfx->GetSmoothingMode();
+	pGfx->SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+
+	const Gdiplus::Color IconColor = fMute
+		? Gdiplus::Color(255, 248, 113, 113)
+		: (fDarkOnWhite ? Gdiplus::Color(255, 24, 32, 46) : Gdiplus::Color(255, 248, 252, 255));
+	const Gdiplus::SolidBrush FillBrush(IconColor);
+	const Gdiplus::Pen StrokePen(IconColor, std::max(1.5f, Size * 0.085f));
+
+	Gdiplus::PointF Pts[6] = {
+		{ x + Size * 0.10f, y + Size * 0.36f },
+		{ x + Size * 0.32f, y + Size * 0.36f },
+		{ x + Size * 0.56f, y + Size * 0.15f },
+		{ x + Size * 0.56f, y + Size * 0.85f },
+		{ x + Size * 0.32f, y + Size * 0.64f },
+		{ x + Size * 0.10f, y + Size * 0.64f },
+	};
+	pGfx->FillPolygon(&FillBrush, Pts, 6);
+
+	if (fMute) {
+		const float x1 = x + Size * 0.68f;
+		const float x2 = x + Size * 0.94f;
+		const float y1 = y + Size * 0.34f;
+		const float y2 = y + Size * 0.66f;
+		pGfx->DrawLine(&StrokePen, x1, y1, x2, y2);
+		pGfx->DrawLine(&StrokePen, x2, y1, x1, y2);
+	} else {
+		if (Volume > 0) {
+			const float r1 = Size * 0.22f;
+			pGfx->DrawArc(
+				&StrokePen,
+				x + Size * 0.58f - r1 * 0.45f, y + Size * 0.50f - r1,
+				r1 * 2.0f, r1 * 2.0f, -45.0f, 90.0f);
+		}
+		if (Volume > 45) {
+			const float r2 = Size * 0.37f;
+			pGfx->DrawArc(
+				&StrokePen,
+				x + Size * 0.58f - r2 * 0.45f, y + Size * 0.50f - r2,
+				r2 * 2.0f, r2 * 2.0f, -48.0f, 96.0f);
+		}
+	}
+
+	pGfx->SetSmoothingMode(OldMode);
+}
+
+} // namespace
+
+
+bool COSDManager::ShowSmartTextOSD(LPCTSTR pszText, const OSDClientInfo &ClientInfo, DWORD FadeTime)
+{
+	if (IsStringEmpty(pszText))
+		return false;
+
+	const int ClientW = ClientInfo.ClientRect.right - ClientInfo.ClientRect.left;
+	const int ClientH = ClientInfo.ClientRect.bottom - ClientInfo.ClientRect.top;
+	if (ClientW <= 0 || ClientH <= 0)
+		return false;
+
+	const int RefW = std::min(ClientW, ::MulDiv(ClientH, 16, 9));
+	const float Scale = std::clamp(static_cast<float>(RefW) / 1280.0f, 0.65f, 3.20f);
+	const int FontSize = std::max(14, static_cast<int>(20.0f * Scale));
+	const int PadLeft = std::max(14, static_cast<int>(20.0f * Scale));
+	const int PadRight = std::max(32, static_cast<int>(56.0f * Scale));
+	const int PadY = std::max(10, static_cast<int>(13.0f * Scale));
+	const int Margin = std::max(12, static_cast<int>(24.0f * Scale));
+	const int FlarePadY = std::max(12, static_cast<int>(15.0f * Scale));
+
+	LOGFONT lf = *m_pOptions->GetOSDFont();
+	lf.lfHeight = -FontSize;
+	lf.lfWidth = 0;
+	lf.lfWeight = FW_BOLD;
+	Graphics::CFont Font(lf);
+
+	Graphics::CImage MeasureImg;
+	if (!MeasureImg.Create(16, 16, 32))
+		return false;
+	const int MaxTextW = std::max(ClientW * 55 / 100 - PadLeft - PadRight, 160);
+	SIZE TextSize = {MaxTextW, ClientH / 2};
+	{
+		Graphics::CCanvas MC(&MeasureImg);
+		MC.GetTextSize(
+			pszText, Font,
+			Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting,
+			&TextSize);
+	}
+
+	const int MinW = std::max(160, static_cast<int>(200.0f * Scale));
+	const int Width = std::clamp<int>(TextSize.cx + PadLeft + PadRight, MinW, std::max(ClientW - Margin * 2, MinW));
+	const int Height = std::clamp<int>(TextSize.cy + PadY * 2, FontSize + PadY * 2, ClientH / 2);
+	const int BmpH = Height + FlarePadY * 2;
+	const RECT rcRibbon = {0, FlarePadY, Width, FlarePadY + Height};
+
+	Graphics::CImage Image;
+	if (!Image.Create(Width, BmpH, 32))
+		return false;
+
+	{
+		Graphics::CCanvas Canvas(&Image);
+		Canvas.Clear(0, 0, 0, 0);
+		DrawSmartRibbonBackground(Canvas.GetNativeGraphics(), rcRibbon, Scale, 0.24f);
+
+		const RECT rcText = {PadLeft, rcRibbon.top + PadY, Width - PadRight / 2, rcRibbon.bottom - PadY};
+		Graphics::CBrush TextBrush(Graphics::CColor(250, 253, 255, 255));
+		Canvas.DrawText(
+			pszText, Font, rcText, &TextBrush,
+			Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting |
+			Graphics::TextFlag::Format_VertCenter | Graphics::TextFlag::Format_EndEllipsis);
+	}
+
+	HBITMAP hbm = Image.CreateBitmap();
+	if (hbm == nullptr)
+		return false;
+
+	m_OSD.Create(ClientInfo.hwndParent, true);
+	m_OSD.SetImage(nullptr);
+	m_OSDBitmap.Attach(hbm);
+	m_OSD.SetImage(
+		m_OSDBitmap.GetHandle(),
+		CPseudoOSD::ImageEffect::None,
+		CPseudoOSD::ImageFlag::DirectSource);
+	m_OSD.SetPosition(
+		ClientInfo.ClientRect.left + Margin,
+		ClientInfo.ClientRect.top + Margin - FlarePadY,
+		Width, BmpH);
+	return m_OSD.Show(FadeTime, false);
+}
+
+
+bool COSDManager::ShowSmartChannelOSD(
+	const CChannelInfo *pInfo, LPCTSTR pszText, bool fChanging, const OSDClientInfo &ClientInfo)
+{
+	if (pInfo == nullptr)
+		return false;
+
+	const int ClientW = ClientInfo.ClientRect.right - ClientInfo.ClientRect.left;
+	const int ClientH = ClientInfo.ClientRect.bottom - ClientInfo.ClientRect.top;
+	if (ClientW <= 0 || ClientH <= 0)
+		return false;
+
+	CAppMain &App = GetAppClass();
+	const COSDOptions::ChannelChangeType ChangeType = m_pOptions->GetChannelChangeType();
+
+	const Graphics::CImage *pLogo = nullptr;
+	if (ChangeType != COSDOptions::ChannelChangeType::TextOnly)
+		pLogo = App.LogoManager.GetChannelLogoImage(*pInfo, CLogoManager::LOGOTYPE_BIG);
+
+	const int RefW = std::min(ClientW, ::MulDiv(ClientH, 16, 9));
+	const float Scale = std::clamp(static_cast<float>(RefW) / 1280.0f, 0.65f, 3.20f);
+	const int Margin = std::max(12, static_cast<int>(24.0f * Scale));
+	const int FlarePadY = std::max(12, static_cast<int>(15.0f * Scale));
+	const int PadLeft = std::max(14, static_cast<int>(20.0f * Scale));
+	const int PadRight = std::max(56, static_cast<int>(96.0f * Scale));
+	const int PadY = std::max(10, static_cast<int>(14.0f * Scale));
+	const int LogoBoxW = std::max(44, static_cast<int>(58.0f * Scale));
+	const int LogoBoxH = std::max(34, static_cast<int>(44.0f * Scale));
+	const int Gap = std::max(12, static_cast<int>(16.0f * Scale));
+
+	// Zero-padded channel number ("09.1") like Samsung Smart TV
+	String ChNo;
+	if (pInfo->GetChannelNo() > 0) {
+		TCHAR szNo[32] = {};
+		pInfo->FormatChannelNo(szNo, lengthof(szNo));
+		ChNo = szNo;
+		const size_t dotPos = ChNo.find(_T('.'));
+		const size_t majorLen = (dotPos != String::npos) ? dotPos : ChNo.size();
+		if (majorLen == 1 && ChNo[0] >= _T('0') && ChNo[0] <= _T('9'))
+			ChNo.insert(0, 1, _T('0'));
+	}
+
+	String ChannelTitle;
+	if (!IsStringEmpty(pInfo->GetName()))
+		ChannelTitle = pInfo->GetName();
+	else if (!IsStringEmpty(pszText))
+		ChannelTitle = pszText;
+
+	// Technical Video + Audio subtitle
+	String Subtitle;
+	{
+		LibISDB::EventInfo CurEvent;
+		bool fHasEvent = false;
+		if (!fChanging && App.CoreEngine.GetCurrentEventInfo(&CurEvent, false)
+				&& CurEvent.ServiceID == pInfo->GetServiceID()) {
+			fHasEvent = true;
+		} else {
+			LibISDB::DateTime CurTime;
+			if (LibISDB::GetCurrentEPGTime(&CurTime)
+					&& App.EPGDatabase.GetEventInfo(
+						pInfo->GetNetworkID(),
+						pInfo->GetTransportStreamID(),
+						pInfo->GetServiceID(),
+						CurTime, &CurEvent)) {
+				fHasEvent = true;
+			}
+		}
+
+		const auto *pAnalyzer = App.CoreEngine.GetFilter<LibISDB::AnalyzerFilter>();
+		const auto *pViewer = App.CoreEngine.GetFilter<LibISDB::ViewerFilter>();
+		const int ServiceIndex = !fChanging ? App.CoreEngine.GetServiceIndex() : -1;
+		const bool fAnalyzerMatches =
+			pAnalyzer != nullptr && ServiceIndex >= 0
+			&& pAnalyzer->GetServiceID(ServiceIndex) == pInfo->GetServiceID();
+
+		String VideoPart;
+		if (fHasEvent && !CurEvent.VideoList.empty()) {
+			const uint8_t ct = CurEvent.VideoList[0].ComponentType;
+			switch (ct & 0xF0) {
+			case 0x00: if (ct >= 0x01 && ct <= 0x04) VideoPart = TEXT("480i"); break;
+			case 0x90: if (ct >= 0x91 && ct <= 0x94) VideoPart = TEXT("2160p"); break;
+			case 0xA0: if (ct >= 0xA1 && ct <= 0xA4) VideoPart = TEXT("480p"); break;
+			case 0xB0: if (ct >= 0xB1 && ct <= 0xB4) VideoPart = TEXT("1080i"); break;
+			case 0xC0: if (ct >= 0xC1 && ct <= 0xC4) VideoPart = TEXT("720p"); break;
+			case 0xD0: if (ct >= 0xD1 && ct <= 0xD4) VideoPart = TEXT("240p"); break;
+			case 0xE0: if (ct >= 0xE1 && ct <= 0xE4) VideoPart = TEXT("1080p"); break;
+			}
+		}
+		if (VideoPart.empty() && fAnalyzerMatches && pViewer != nullptr) {
+			int VidW = 0, VidH = 0;
+			if (pViewer->GetOriginalVideoSize(&VidW, &VidH) && VidW > 0 && VidH > 0) {
+				TCHAR szRes[32];
+				StringFormat(szRes, TEXT("{}x{}"), VidW, VidH);
+				VideoPart = szRes;
+			}
+		}
+
+		String AudioCodec, AudioMode;
+		const auto &LangMgr = App.LanguageManager;
+		if (fAnalyzerMatches) {
+			LibISDB::AnalyzerFilter::ESInfo AudioES;
+			const int AudioIdx = App.CoreEngine.GetAudioStream();
+			if ((AudioIdx >= 0 && pAnalyzer->GetAudioESInfo(ServiceIndex, AudioIdx, &AudioES))
+					|| pAnalyzer->GetAudioESInfo(ServiceIndex, 0, &AudioES)) {
+				if (AudioES.AACProfileAndLevel != 0xFF) {
+					if ((AudioES.AACProfileAndLevel >= 0x30 && AudioES.AACProfileAndLevel <= 0x33)
+							|| (AudioES.AACProfileAndLevel >= 0x60 && AudioES.AACProfileAndLevel <= 0x63))
+						AudioCodec = TEXT("HE-AAC v2");
+					else if ((AudioES.AACProfileAndLevel >= 0x2C && AudioES.AACProfileAndLevel <= 0x2F)
+							|| (AudioES.AACProfileAndLevel >= 0x58 && AudioES.AACProfileAndLevel <= 0x5B))
+						AudioCodec = TEXT("HE-AAC");
+					else
+						AudioCodec = TEXT("AAC-LC");
+				} else if (AudioES.StreamType == LibISDB::STREAM_TYPE_MPEG4_AUDIO) {
+					AudioCodec = TEXT("AAC-LATM");
+				} else if (AudioES.StreamType == LibISDB::STREAM_TYPE_AAC) {
+					AudioCodec = TEXT("AAC");
+				} else if (AudioES.StreamType == LibISDB::STREAM_TYPE_AC3) {
+					AudioCodec = TEXT("AC-3");
+				}
+			}
+			if (pViewer != nullptr) {
+				switch (pViewer->GetAudioChannelCount()) {
+				case 1: AudioMode = LangMgr.Translate(TEXT("Mono")); break;
+				case 2: AudioMode = LangMgr.Translate(TEXT("Estéreo")); break;
+				case 6: AudioMode = TEXT("5.1ch"); break;
+				case LibISDB::ViewerFilter::AudioChannelCount_DualMono: AudioMode = TEXT("Dual"); break;
+				}
+			}
+		}
+		if (fHasEvent && !CurEvent.AudioList.empty()) {
+			const auto *pMainAudio = CurEvent.GetMainAudioInfo();
+			if (pMainAudio != nullptr) {
+				const uint8_t AType = pMainAudio->ComponentType;
+				if (AudioCodec.empty() && pMainAudio->StreamContent == 0x06) {
+					if (AType == 0x43 || AType == 0x44)
+						AudioCodec = TEXT("HE-AAC v2");
+					else if ((AType >= 0x01 && AType <= 0x09) || (AType >= 0x40 && AType <= 0x47))
+						AudioCodec = TEXT("HE-AAC");
+					else if ((AType >= 0x51 && AType <= 0x59) || (AType >= 0x9F && AType <= 0xA1))
+						AudioCodec = TEXT("AAC-LC");
+				}
+				if (AudioMode.empty()) {
+					if (LibISDB::IsAudioComponentType5_1ch(AType)) AudioMode = TEXT("5.1ch");
+					else if (LibISDB::IsAudioComponentTypeStereo(AType)) AudioMode = LangMgr.Translate(TEXT("Estéreo"));
+					else if (LibISDB::IsAudioComponentTypeDualMono(AType)) AudioMode = TEXT("Dual");
+					else if (LibISDB::IsAudioComponentTypeMono(AType)) AudioMode = LangMgr.Translate(TEXT("Mono"));
+				}
+			}
+		}
+		String AudioPart = AudioCodec;
+		if (!AudioMode.empty()) {
+			if (!AudioPart.empty()) AudioPart += TEXT(" ");
+			AudioPart += AudioMode;
+		}
+		if (!VideoPart.empty() && !AudioPart.empty()) {
+			Subtitle = VideoPart + TEXT("  ·  ") + AudioPart;
+		} else if (!VideoPart.empty()) {
+			Subtitle = VideoPart;
+		} else if (!AudioPart.empty()) {
+			Subtitle = AudioPart;
+		}
+	}
+
+	const int ChNoFontSize  = std::max(22, static_cast<int>(38.0f * Scale));
+	const int TitleFontSize = std::max(15, static_cast<int>(22.0f * Scale));
+	const int SubFontSize   = std::max(12, static_cast<int>(15.5f * Scale));
+
+	LOGFONT lf = *m_pOptions->GetOSDFont();
+	lf.lfWidth = 0;
+
+	lf.lfHeight = -ChNoFontSize; lf.lfWeight = FW_BOLD;
+	Graphics::CFont ChNoFont(lf);
+
+	lf.lfHeight = -TitleFontSize; lf.lfWeight = FW_BOLD;
+	Graphics::CFont TitleFont(lf);
+
+	lf.lfHeight = -SubFontSize; lf.lfWeight = FW_SEMIBOLD;
+	Graphics::CFont SubFont(lf);
+
+	Graphics::CImage MeasureImg;
+	if (!MeasureImg.Create(16, 16, 32))
+		return false;
+
+	const int MaxTextW = std::max(ClientW * 38 / 100, static_cast<int>(240.0f * Scale));
+	int ChNoW = 0, TitleW = 0, TitleH = TitleFontSize + 4, SubW = 0, SubH = 0;
+	{
+		Graphics::CCanvas MC(&MeasureImg);
+		const Graphics::TextFlag Flags =
+			Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting | Graphics::TextFlag::Format_NoWrap;
+		if (!ChNo.empty()) {
+			SIZE sz = {static_cast<int>(220.0f * Scale), ChNoFontSize * 2};
+			MC.GetTextSize(ChNo.c_str(), ChNoFont, Flags, &sz);
+			ChNoW = sz.cx + static_cast<int>(8.0f * Scale);
+		}
+		if (!ChannelTitle.empty()) {
+			SIZE sz = {MaxTextW, TitleFontSize * 2};
+			MC.GetTextSize(ChannelTitle.c_str(), TitleFont, Flags, &sz);
+			TitleW = sz.cx + static_cast<int>(6.0f * Scale);
+			TitleH = std::max<int>(sz.cy, TitleFontSize + 2);
+		}
+		if (!Subtitle.empty()) {
+			SIZE sz = {MaxTextW, SubFontSize * 2};
+			MC.GetTextSize(Subtitle.c_str(), SubFont, Flags, &sz);
+			SubW = std::min<int>(sz.cx + static_cast<int>(6.0f * Scale), MaxTextW);
+			SubH = std::max<int>(sz.cy, SubFontSize + 2);
+		}
+	}
+
+	const int SubGap = !Subtitle.empty() ? std::max(3, static_cast<int>(4.0f * Scale)) : 0;
+	const int TextBlockH = TitleH + SubGap + SubH;
+	const int LogoAreaW = (pLogo != nullptr) ? (LogoBoxW + Gap) : 0;
+	const int ChNoAreaW = (ChNoW > 0) ? (ChNoW + Gap) : 0;
+	const int TextAreaW = std::clamp(std::max(TitleW, SubW), static_cast<int>(130.0f * Scale), MaxTextW);
+
+	const int ContentH = std::max({TextBlockH, (pLogo != nullptr) ? LogoBoxH : 0, ChNoFontSize + 6});
+	const int Height = PadY * 2 + ContentH;
+	const int Width = std::min(PadLeft + LogoAreaW + ChNoAreaW + TextAreaW + PadRight, std::max(ClientW - Margin * 2, 220));
+	const int BmpH = Height + FlarePadY * 2;
+	const RECT rcRibbon = {0, FlarePadY, Width, FlarePadY + Height};
+
+	Graphics::CImage Image;
+	if (!Image.Create(Width, BmpH, 32))
+		return false;
+
+	{
+		Graphics::CCanvas Canvas(&Image);
+		Canvas.Clear(0, 0, 0, 0);
+		const float FlareXRatio = (ChNoW > 0)
+			? static_cast<float>(PadLeft + LogoAreaW + ChNoW / 2) / static_cast<float>(std::max(Width, 1))
+			: 0.22f;
+		DrawSmartRibbonBackground(Canvas.GetNativeGraphics(), rcRibbon, Scale, FlareXRatio);
+
+		int CurX = PadLeft;
+		if (pLogo != nullptr) {
+			const int LogoY = rcRibbon.top + (Height - LogoBoxH) / 2;
+			const RECT rcBox = {CurX, LogoY, CurX + LogoBoxW, LogoY + LogoBoxH};
+			DrawLogoInRoundedBox(Canvas, pLogo, rcBox, 8.0f * Scale, fChanging, false);
+			CurX += LogoBoxW + Gap;
+		}
+
+		if (ChNoW > 0) {
+			const RECT rcChNo = {CurX, rcRibbon.top, CurX + ChNoW, rcRibbon.bottom};
+			Graphics::CBrush ChNoBrush(
+				fChanging ? Graphics::CColor(200, 224, 248, 225) : Graphics::CColor(255, 255, 255, 255));
+			Canvas.DrawText(
+				ChNo.c_str(), ChNoFont, rcChNo, &ChNoBrush,
+				Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting |
+				Graphics::TextFlag::Format_VertCenter | Graphics::TextFlag::Format_NoWrap |
+				Graphics::TextFlag::Format_NoClip);
+			CurX += ChNoW + Gap;
+		}
+
+		const int BlockY = rcRibbon.top + (Height - TextBlockH) / 2;
+		const int TextRight = Width - PadRight / 2;
+		if (!ChannelTitle.empty() && CurX < TextRight) {
+			const RECT rcTitle = {CurX, BlockY, TextRight, BlockY + TitleH};
+			Graphics::CBrush TitleBrush(
+				fChanging ? Graphics::CColor(208, 226, 246, 230) : Graphics::CColor(252, 254, 255, 255));
+			Canvas.DrawText(
+				ChannelTitle.c_str(), TitleFont, rcTitle, &TitleBrush,
+				Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting |
+				Graphics::TextFlag::Format_VertCenter | Graphics::TextFlag::Format_NoWrap |
+				Graphics::TextFlag::Format_EndEllipsis);
+		}
+		if (!Subtitle.empty() && CurX < TextRight) {
+			const RECT rcSub = {CurX, BlockY + TitleH + SubGap, TextRight, BlockY + TextBlockH};
+			Graphics::CBrush SubBrush(Graphics::CColor(242, 248, 255, 250));
+			Canvas.DrawText(
+				Subtitle.c_str(), SubFont, rcSub, &SubBrush,
+				Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting |
+				Graphics::TextFlag::Format_VertCenter | Graphics::TextFlag::Format_NoWrap |
+				Graphics::TextFlag::Format_EndEllipsis);
+		}
+	}
+
+	HBITMAP hbm = Image.CreateBitmap();
+	if (hbm == nullptr)
+		return false;
+
+	m_OSD.Create(ClientInfo.hwndParent, true);
+	m_OSD.SetImage(nullptr);
+	m_OSDBitmap.Attach(hbm);
+	m_OSD.SetImage(
+		m_OSDBitmap.GetHandle(),
+		CPseudoOSD::ImageEffect::None,
+		CPseudoOSD::ImageFlag::DirectSource);
+	m_OSD.SetPosition(
+		ClientInfo.ClientRect.left + Margin,
+		ClientInfo.ClientRect.top + Margin - FlarePadY,
+		Width, BmpH);
+	return m_OSD.Show(m_pOptions->GetFadeTime(), false);
+}
+
+
+bool COSDManager::ShowSmartVolumeOSD(int Volume, bool fMute, const OSDClientInfo &ClientInfo)
+{
+	const int ClientW = ClientInfo.ClientRect.right - ClientInfo.ClientRect.left;
+	const int ClientH = ClientInfo.ClientRect.bottom - ClientInfo.ClientRect.top;
+	if (ClientW <= 0 || ClientH <= 0)
+		return false;
+
+	const int ClampedVol = std::clamp(Volume, 0, 100);
+	const int RefW = std::min(ClientW, ::MulDiv(ClientH, 16, 9));
+	const float Scale = std::clamp(static_cast<float>(RefW) / 1280.0f, 0.65f, 3.20f);
+	const int MarginX = std::max(16, static_cast<int>(30.0f * Scale));
+	// Slender ~5.1:1 vertical pill matching Samsung Tizen volume bar
+	const int PillW = std::max(40, static_cast<int>(48.0f * Scale));
+	const int PillH = std::min(std::max(196, static_cast<int>(246.0f * Scale)), std::max(150, ClientH - 60));
+	const int ShadowPad = std::max(12, static_cast<int>(18.0f * Scale));
+	const int BmpW = PillW + ShadowPad * 2;
+	const int BmpH = PillH + ShadowPad * 2;
+	const float Radius = static_cast<float>(PillW) * 0.5f;
+
+	const RECT rcPill = {ShadowPad, ShadowPad, ShadowPad + PillW, ShadowPad + PillH};
+
+	Graphics::CImage Image;
+	if (!Image.Create(BmpW, BmpH, 32))
+		return false;
+
+	{
+		Graphics::CCanvas Canvas(&Image);
+		Canvas.Clear(0, 0, 0, 0);
+
+		const float px = static_cast<float>(rcPill.left);
+		const float py = static_cast<float>(rcPill.top);
+		const float pw = static_cast<float>(PillW);
+		const float ph = static_cast<float>(PillH);
+
+		if (Gdiplus::Graphics *pGfx = Canvas.GetNativeGraphics()) {
+			const Gdiplus::SmoothingMode OldMode = pGfx->GetSmoothingMode();
+			pGfx->SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+
+			// 1. Soft multi-pass outer shadow around the vertical pill
+			const float maxS = std::max(6.0f, 10.0f * Scale);
+			for (int i = 5; i >= 1; --i) {
+				const float t = static_cast<float>(i) / 5.0f;
+				const float s = maxS * t;
+				const BYTE sa = static_cast<BYTE>(std::clamp<int>(static_cast<int>(20.0f * (1.0f - t * 0.78f)), 2, 22));
+				Gdiplus::GraphicsPath sp;
+				BuildPillPath(&sp, px - s, py - s * 0.7f + 3.0f * Scale, pw + s * 2.0f, ph + s * 1.6f, Radius + s * 0.6f);
+				Gdiplus::SolidBrush sb(Gdiplus::Color(sa, 0, 8, 22));
+				pGfx->FillPath(&sb, &sp);
+			}
+
+			Gdiplus::GraphicsPath PillPath;
+			BuildPillPath(&PillPath, px, py, pw, ph, Radius);
+
+			// 2. Harmonized translucent steel-cobalt -> midnight-navy glass track matching Smart Channel & EPG OSD
+			{
+				Gdiplus::LinearGradientBrush trackBrush(
+					Gdiplus::PointF(px, py),
+					Gdiplus::PointF(px + pw, py + ph),
+					fMute ? Gdiplus::Color(196, 86, 38, 48) : Gdiplus::Color(198, 28, 66, 114),
+					fMute ? Gdiplus::Color(212, 46, 20, 28) : Gdiplus::Color(212, 14, 26, 48));
+				trackBrush.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
+				pGfx->FillPath(&trackBrush, &PillPath);
+			}
+
+			// 3. Subtle frosted grain inside the capsule
+			{
+				static const std::vector<uint32_t> s_VolGrain = []() {
+					std::vector<uint32_t> buf(64 * 64);
+					uint32_t state = 0x7A4D91E3U;
+					for (size_t i = 0; i < buf.size(); ++i) {
+						state = state * 1664525U + 1013904223U;
+						const uint8_t v = (state >> 24) > 128 ? 255 : 120;
+						const uint8_t a = static_cast<uint8_t>(6 + ((state >> 16) % 9));
+						buf[i] = (static_cast<uint32_t>(a) << 24) | (static_cast<uint32_t>(v) << 16) | (static_cast<uint32_t>(v) << 8) | v;
+					}
+					return buf;
+				}();
+				Gdiplus::Bitmap gBmp(64, 64, 64 * 4, PixelFormat32bppARGB,
+					reinterpret_cast<BYTE*>(const_cast<uint32_t*>(s_VolGrain.data())));
+				if (gBmp.GetLastStatus() == Gdiplus::Ok) {
+					Gdiplus::TextureBrush gBrush(&gBmp, Gdiplus::WrapModeTile);
+					pGfx->FillPath(&gBrush, &PillPath);
+				}
+			}
+
+			// 4. Crisp pure white fill rising from the bottom proportionally to volume
+			if (!fMute && ClampedVol > 0) {
+				const Gdiplus::GraphicsState st = pGfx->Save();
+				pGfx->SetClip(&PillPath, Gdiplus::CombineModeIntersect);
+
+				const float fillH = ph * (static_cast<float>(ClampedVol) / 100.0f);
+				const float fillTop = py + ph - fillH;
+				Gdiplus::SolidBrush fillBrush(Gdiplus::Color(250, 255, 255, 255));
+				pGfx->FillRectangle(&fillBrush, px - 1.0f, fillTop, pw + 2.0f, fillH + 2.0f);
+
+				// Subtle thin top divider edge on the white fill
+				Gdiplus::Pen topEdgePen(Gdiplus::Color(92, 96, 138, 182), std::max(1.0f, 1.0f * Scale));
+				pGfx->DrawLine(&topEdgePen, px, fillTop, px + pw, fillTop);
+
+				pGfx->Restore(st);
+			}
+
+			// 5. Crisp bright white outer outline + faint inner depth line (exact match to close-up)
+			const float bw = std::max(1.6f, 2.0f * Scale);
+			const float ins = bw * 0.5f;
+			Gdiplus::GraphicsPath BorderPath;
+			BuildPillPath(&BorderPath, px + ins, py + ins, pw - bw, ph - bw, std::max(0.0f, Radius - ins));
+			Gdiplus::Pen borderPen(
+				fMute ? Gdiplus::Color(225, 252, 185, 185) : Gdiplus::Color(246, 252, 254, 255), bw);
+			pGfx->DrawPath(&borderPen, &BorderPath);
+
+			// 6. Signature holographic iridescent right-edge flare (violet outer -> cyan mid -> blazing white core)
+			if (!fMute) {
+				const float fcx = px + pw - bw * 0.45f;
+				const float fcy = py + ph * 0.52f;
+				auto DrawVertFlare = [pGfx](float cx, float cy, float fw, float fh, Gdiplus::Color cCol, Gdiplus::Color eCol) {
+					Gdiplus::GraphicsPath fp;
+					fp.AddEllipse(cx - fw * 0.5f, cy - fh * 0.5f, fw, fh);
+					Gdiplus::PathGradientBrush fb(&fp);
+					fb.SetCenterPoint(Gdiplus::PointF(cx, cy));
+					fb.SetCenterColor(cCol);
+					int cnt = 1;
+					fb.SetSurroundColors(&eCol, &cnt);
+					pGfx->FillPath(&fb, &fp);
+				};
+				// Outer vertical magenta-violet prism halo
+				DrawVertFlare(fcx, fcy, 18.0f * Scale, 122.0f * Scale,
+					Gdiplus::Color(145, 194, 118, 255), Gdiplus::Color(0, 160, 80, 255));
+				// Mid vertical electric ice-cyan glow
+				DrawVertFlare(fcx, fcy, 12.0f * Scale, 84.0f * Scale,
+					Gdiplus::Color(215, 120, 224, 255), Gdiplus::Color(0, 70, 195, 255));
+				// Inner pure blazing white specular core right along the right border
+				DrawVertFlare(fcx, fcy, 6.0f * Scale, 48.0f * Scale,
+					Gdiplus::Color(255, 255, 255, 255), Gdiplus::Color(0, 200, 240, 255));
+			}
+
+			// 7. Bottom vector speaker icon (dark charcoal on white fill, white on blue when low/0, red+X when muted)
+			const float iconSize = std::max(18.0f, 22.0f * Scale);
+			const float iconX = px + (pw - iconSize) * 0.5f;
+			const float iconY = py + ph - iconSize - std::max(10.0f, 13.0f * Scale);
+			const bool fSpeakerOnWhite = !fMute && (ClampedVol >= 15);
+			DrawSmartSpeakerIcon(pGfx, iconX, iconY, iconSize, ClampedVol, fMute, fSpeakerOnWhite);
+
+			pGfx->SetSmoothingMode(OldMode);
+		}
+
+		// 8. Top bold volume number ("25", "70", "100") with crisp subtle drop shadow for razor legibility
+		TCHAR szNum[16];
+		if (fMute)
+			StringCopy(szNum, TEXT("0"));
+		else
+			StringFormat(szNum, TEXT("{}"), ClampedVol);
+
+		const int NumFontSize = std::max(15, static_cast<int>(21.0f * Scale));
+		LOGFONT lf = *m_pOptions->GetOSDFont();
+		lf.lfHeight = -NumFontSize;
+		lf.lfWidth = 0;
+		lf.lfWeight = FW_BOLD;
+		Graphics::CFont NumFont(lf);
+
+		const int NumTop = rcPill.top + std::max(10, static_cast<int>(13.0f * Scale));
+		const RECT rcNum = {rcPill.left, NumTop, rcPill.right, NumTop + NumFontSize + static_cast<int>(8.0f * Scale)};
+		const bool fNumOnWhite = !fMute && (ClampedVol >= 82);
+		const Graphics::TextFlag NumFlags =
+			Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting |
+			Graphics::TextFlag::Format_HorzCenter | Graphics::TextFlag::Format_VertCenter |
+			Graphics::TextFlag::Format_NoWrap | Graphics::TextFlag::Format_NoClip;
+
+		if (!fNumOnWhite) {
+			const int sh = std::max(1, static_cast<int>(1.2f * Scale));
+			const RECT rcNumShadow = {rcNum.left, rcNum.top + sh, rcNum.right, rcNum.bottom + sh};
+			Graphics::CBrush ShadowBrush(Graphics::CColor(18, 36, 62, 115));
+			Canvas.DrawText(szNum, NumFont, rcNumShadow, &ShadowBrush, NumFlags);
+		}
+		Graphics::CBrush NumBrush(
+			fMute
+				? Graphics::CColor(252, 165, 165, 255)
+				: (fNumOnWhite ? Graphics::CColor(24, 30, 42, 255) : Graphics::CColor(255, 255, 255, 255)));
+		Canvas.DrawText(szNum, NumFont, rcNum, &NumBrush, NumFlags);
+	}
+
+	HBITMAP hbm = Image.CreateBitmap();
+	if (hbm == nullptr)
+		return false;
+
+	m_VolumeOSD.Create(ClientInfo.hwndParent, true);
+	m_VolumeOSD.SetImage(nullptr);
+	m_VolumeOSDBitmap.Attach(hbm);
+	m_VolumeOSD.SetImage(
+		m_VolumeOSDBitmap.GetHandle(),
+		CPseudoOSD::ImageEffect::None,
+		CPseudoOSD::ImageFlag::DirectSource);
+	m_VolumeOSD.SetPosition(
+		ClientInfo.ClientRect.left + MarginX - ShadowPad,
+		ClientInfo.ClientRect.top + (ClientH - PillH) / 2 - ShadowPad,
 		BmpW, BmpH);
 	return m_VolumeOSD.Show(m_pOptions->GetFadeTime(), false);
 }

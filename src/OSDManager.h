@@ -135,6 +135,9 @@ namespace TVTest
 		bool ShowModernTextOSD(LPCTSTR pszText, const OSDClientInfo &ClientInfo, DWORD FadeTime);
 		bool ShowModernChannelOSD(const CChannelInfo *pInfo, LPCTSTR pszText, bool fChanging, const OSDClientInfo &ClientInfo);
 		bool ShowModernVolumeOSD(int Volume, bool fMute, const OSDClientInfo &ClientInfo);
+		bool ShowSmartTextOSD(LPCTSTR pszText, const OSDClientInfo &ClientInfo, DWORD FadeTime);
+		bool ShowSmartChannelOSD(const CChannelInfo *pInfo, LPCTSTR pszText, bool fChanging, const OSDClientInfo &ClientInfo);
+		bool ShowSmartVolumeOSD(int Volume, bool fMute, const OSDClientInfo &ClientInfo);
 
 	// CUIBase
 		void SetStyle(const Style::CStyleManager *pStyleManager) override;

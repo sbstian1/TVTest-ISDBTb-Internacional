@@ -37,6 +37,7 @@ namespace TVTest
 			Classic,
 			ModernDark,
 			ModernLight,
+			Smart,
 			TVTEST_ENUM_CLASS_TRAILER
 		};
 
@@ -70,8 +71,9 @@ namespace TVTest
 		bool GetShowOSD() const { return m_fShowOSD; }
 		bool GetPseudoOSD() const { return m_fPseudoOSD; }
 		OSDStyleType GetOSDStyle() const { return m_OSDStyle; }
-		bool IsModernOSD() const { return m_OSDStyle == OSDStyleType::ModernDark || m_OSDStyle == OSDStyleType::ModernLight; }
+		bool IsModernOSD() const { return m_OSDStyle != OSDStyleType::Classic; }
 		bool IsModernLightOSD() const { return m_OSDStyle == OSDStyleType::ModernLight; }
+		bool IsSmartOSD() const { return m_OSDStyle == OSDStyleType::Smart; }
 		COLORREF GetTextColor() const { return m_TextColor; }
 		int GetOpacity() const { return m_Opacity; }
 		const LOGFONT *GetOSDFont() const { return &m_OSDFont; }
