@@ -4555,7 +4555,7 @@ bool CMainWindow::ShowVolumeOSD()
 {
 	if (m_App.OSDOptions.IsOSDEnabled(COSDOptions::OSDType::Volume)
 			&& GetVisible() && !::IsIconic(m_hwnd)) {
-		m_App.OSDManager.ShowVolumeOSD(m_pCore->GetVolume());
+		m_App.OSDManager.ShowVolumeOSD(m_pCore->GetVolume(), m_pCore->GetMute());
 		return true;
 	}
 	return false;

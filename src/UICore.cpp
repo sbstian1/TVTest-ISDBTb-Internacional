@@ -360,6 +360,8 @@ bool CUICore::SetMute(bool fMute)
 		if (!m_App.CoreEngine.SetMute(fMute))
 			return false;
 		m_App.AppEventManager.OnMuteChanged(fMute);
+		if (m_pSkin != nullptr && m_App.OSDOptions.IsModernOSD())
+			m_pSkin->ShowVolumeOSD();
 	}
 	return true;
 }

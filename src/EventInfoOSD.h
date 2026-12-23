@@ -63,6 +63,12 @@ namespace TVTest
 		const ColorScheme & GetColorScheme() const noexcept { return m_ColorScheme; }
 		void SetFont(const LOGFONT &Font);
 		void SetTitleFont(const LOGFONT &Font);
+		void SetModernStyle(bool fModern, bool fLight = false)
+		{
+			m_fModernStyle = fModern;
+			m_fModernLight = fLight;
+		}
+		bool IsModernStyle() const noexcept { return m_fModernStyle; }
 
 		void OnParentMove();
 
@@ -92,9 +98,12 @@ namespace TVTest
 		LOGFONT m_TitleFont{};
 		DrawUtil::CBitmap m_Bitmap;
 		CPseudoOSD m_OSD;
+		bool m_fModernStyle = false;
+		bool m_fModernLight = false;
 
 		bool CreateBitmap(int Width, int Height);
 		void Draw(Graphics::CCanvas &Canvas, const RECT &Rect) const;
+		void DrawModern(Graphics::CCanvas &Canvas, const RECT &Rect) const;
 	};
 
 } // namespace TVTest

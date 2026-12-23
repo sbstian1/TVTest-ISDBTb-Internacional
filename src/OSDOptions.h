@@ -33,6 +33,13 @@ namespace TVTest
 		: public COptions
 	{
 	public:
+		enum class OSDStyleType {
+			Classic,
+			ModernDark,
+			ModernLight,
+			TVTEST_ENUM_CLASS_TRAILER
+		};
+
 		enum class ChannelChangeType {
 			LogoAndText,
 			TextOnly,
@@ -62,6 +69,9 @@ namespace TVTest
 	// COSDOptions
 		bool GetShowOSD() const { return m_fShowOSD; }
 		bool GetPseudoOSD() const { return m_fPseudoOSD; }
+		OSDStyleType GetOSDStyle() const { return m_OSDStyle; }
+		bool IsModernOSD() const { return m_OSDStyle == OSDStyleType::ModernDark || m_OSDStyle == OSDStyleType::ModernLight; }
+		bool IsModernLightOSD() const { return m_OSDStyle == OSDStyleType::ModernLight; }
 		COLORREF GetTextColor() const { return m_TextColor; }
 		int GetOpacity() const { return m_Opacity; }
 		const LOGFONT *GetOSDFont() const { return &m_OSDFont; }
@@ -88,6 +98,7 @@ namespace TVTest
 
 		bool m_fShowOSD = true;
 		bool m_fPseudoOSD = true;
+		OSDStyleType m_OSDStyle = OSDStyleType::ModernDark;
 		COLORREF m_TextColor = RGB(0, 255, 0);
 		COLORREF m_CurTextColor;
 		int m_Opacity = 80;

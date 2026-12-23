@@ -81,7 +81,7 @@ namespace TVTest
 		void HideOSD();
 		bool ShowChannelOSD(const CChannelInfo *pInfo, LPCTSTR pszText, bool fChanging = false);
 		void HideChannelOSD();
-		bool ShowVolumeOSD(int Volume);
+		bool ShowVolumeOSD(int Volume, bool fMute = false);
 		void HideVolumeOSD();
 		bool ShowEventInfoOSD(const LibISDB::EventInfo &EventInfo, EventInfoOSDFlag Flags);
 		void HideEventInfoOSD();
@@ -121,7 +121,9 @@ namespace TVTest
 		OSDStyle m_Style;
 		CEventHandler *m_pEventHandler = nullptr;
 		CPseudoOSD m_OSD;
+		DrawUtil::CBitmap m_OSDBitmap;
 		CPseudoOSD m_VolumeOSD;
+		DrawUtil::CBitmap m_VolumeOSDBitmap;
 		int m_VolumeOSDMaxWidth = 0;
 		CEventInfoOSD m_EventInfoOSD;
 		EventInfoOSDFlag m_EventInfoOSDFlags = EventInfoOSDFlag::None;
@@ -130,6 +132,9 @@ namespace TVTest
 		bool CreateTextOSD(
 			LPCTSTR pszText, const OSDClientInfo &ClientInfo,
 			int ImageWidth = 0, int ImageHeight = 0);
+		bool ShowModernTextOSD(LPCTSTR pszText, const OSDClientInfo &ClientInfo, DWORD FadeTime);
+		bool ShowModernChannelOSD(const CChannelInfo *pInfo, LPCTSTR pszText, bool fChanging, const OSDClientInfo &ClientInfo);
+		bool ShowModernVolumeOSD(int Volume, bool fMute, const OSDClientInfo &ClientInfo);
 
 	// CUIBase
 		void SetStyle(const Style::CStyleManager *pStyleManager) override;

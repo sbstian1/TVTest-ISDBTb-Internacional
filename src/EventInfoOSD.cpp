@@ -151,6 +151,21 @@ bool CEventInfoOSD::AdjustPosition(RECT *pRect) const
 	const int Width = pRect->right - pRect->left;
 	const int Height = pRect->bottom - pRect->top;
 
+	if (m_fModernStyle) {
+		if (Width <= 0 || Height <= 0)
+			return false;
+		const int RefW = std::min(Width, ::MulDiv(Height, 16, 9));
+		const float Scale = std::clamp(static_cast<float>(RefW) / 1280.0f, 0.65f, 3.20f);
+		const int Margin = std::max(12, static_cast<int>(24.0f * Scale));
+		const int CardW = std::clamp(static_cast<int>(540.0f * Scale), 300, std::max(Width - Margin * 2, 300));
+		const int CardH = std::clamp(static_cast<int>(142.0f * Scale), 104, std::max(Height * 32 / 100, 104));
+		pRect->left = pRect->left + (Width - CardW) / 2;
+		pRect->right = pRect->left + CardW;
+		pRect->bottom -= Margin;
+		pRect->top = pRect->bottom - CardH;
+		return pRect->left < pRect->right && pRect->top < pRect->bottom;
+	}
+
 	pRect->left += ::MulDiv(Width, m_Style.Margin.Left, 100);
 	pRect->top += ::MulDiv(Height, m_Style.Margin.Top, 100);
 	pRect->right -= ::MulDiv(Width, m_Style.Margin.Right, 100);
@@ -236,6 +251,11 @@ bool CEventInfoOSD::CreateBitmap(int Width, int Height)
 
 void CEventInfoOSD::Draw(Graphics::CCanvas &Canvas, const RECT &Rect) const
 {
+	if (m_fModernStyle) {
+		DrawModern(Canvas, Rect);
+		return;
+	}
+
 	Canvas.Clear(m_ColorScheme.Back.Red, m_ColorScheme.Back.Green, m_ColorScheme.Back.Blue, m_ColorScheme.Back.Alpha);
 
 	RECT ContentRect = Rect;
@@ -569,6 +589,209 @@ void CEventInfoOSD::Draw(Graphics::CCanvas &Canvas, const RECT &Rect) const
 			} else {
 				Canvas.DrawText(Text.c_str(), Font, TextRect, &Brush, DrawTextFlags);
 			}
+		}
+	}
+}
+
+
+void CEventInfoOSD::DrawModern(Graphics::CCanvas &Canvas, const RECT &Rect) const
+{
+	Canvas.Clear(0, 0, 0, 0);
+
+	const int CardW = Rect.right - Rect.left;
+	const int CardH = Rect.bottom - Rect.top;
+	if (CardW <= 16 || CardH <= 16)
+		return;
+
+	const float Scale = std::clamp(static_cast<float>(CardW) / 540.0f, 0.65f, 3.20f);
+	const float Radius = 14.0f * Scale;
+	const BYTE Alpha = static_cast<BYTE>(std::clamp<int>(m_ColorScheme.Back.Alpha + 68, 200, 236));
+
+	if (m_fModernLight) {
+		Canvas.FillRoundRectGradient(
+			Graphics::CColor(248, 250, 253, static_cast<BYTE>(std::min<int>(Alpha + 6, 240))),
+			Graphics::CColor(232, 237, 245, static_cast<BYTE>(std::min<int>(Alpha + 14, 246))),
+			Rect, Radius, Graphics::GradientDirection::Vert);
+		Canvas.DrawRoundRect(Graphics::CColor(15, 23, 42, 42), std::max(1.0f, 1.15f * Scale), Rect, Radius);
+	} else {
+		Canvas.FillRoundRectGradient(
+			Graphics::CColor(28, 34, 46, Alpha),
+			Graphics::CColor(16, 20, 28, static_cast<BYTE>(std::min<int>(Alpha + 8, 245))),
+			Rect, Radius, Graphics::GradientDirection::Vert);
+		Canvas.DrawRoundRect(Graphics::CColor(255, 255, 255, 48), std::max(1.0f, 1.15f * Scale), Rect, Radius);
+	}
+
+	const int PadX = std::max(12, static_cast<int>(20.0f * Scale));
+	const int PadY = std::max(10, static_cast<int>(15.0f * Scale));
+	RECT Content = {Rect.left + PadX, Rect.top + PadY, Rect.right - PadX, Rect.bottom - PadY};
+	if (Content.left >= Content.right || Content.top >= Content.bottom)
+		return;
+
+	const int TimeFontSize  = std::max(11, static_cast<int>(15.0f * Scale));
+	const int TitleFontSize = std::max(14, static_cast<int>(21.0f * Scale));
+	const int DescFontSize  = std::max(11, static_cast<int>(14.5f * Scale));
+
+	LOGFONT lfTime = m_Font;
+	lfTime.lfHeight = -TimeFontSize;
+	lfTime.lfWidth = 0;
+	lfTime.lfWeight = FW_SEMIBOLD;
+	Graphics::CFont TimeFont(lfTime);
+
+	LOGFONT lfTitle = m_TitleFont;
+	lfTitle.lfHeight = -TitleFontSize;
+	lfTitle.lfWidth = 0;
+	lfTitle.lfWeight = FW_BOLD;
+	Graphics::CFont TitleFont(lfTitle);
+
+	LOGFONT lfDesc = m_Font;
+	lfDesc.lfHeight = -DescFontSize;
+	lfDesc.lfWidth = 0;
+	lfDesc.lfWeight = FW_NORMAL;
+	Graphics::CFont DescFont(lfDesc);
+
+	const Graphics::TextFlag SingleFlags =
+		Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting |
+		Graphics::TextFlag::Format_VertCenter | Graphics::TextFlag::Format_NoWrap |
+		Graphics::TextFlag::Format_EndEllipsis;
+
+	int CurY = Content.top;
+
+	// 1. Program title row: [Parental Badge] Program Title        [01:00 - 01:30]
+	if (CurY < Content.bottom) {
+		int TitleLeft = Content.left;
+		int TitleRight = Content.right;
+		const int TitleH = TitleFontSize + std::max(6, static_cast<int>(7.0f * Scale));
+
+		// Right-aligned event time
+		TCHAR szTimeText[EpgUtil::MAX_EVENT_TIME_LENGTH] = {};
+		if (EpgUtil::FormatEventTime(
+					m_EventInfo, szTimeText, lengthof(szTimeText),
+					EpgUtil::FormatEventTimeFlag::UndecidedText) > 0) {
+			SIZE TimeSz = {(Content.right - Content.left) / 2, TitleH * 2};
+			Canvas.GetTextSize(szTimeText, TimeFont, SingleFlags, &TimeSz);
+			const int TimeW = std::min<int>(TimeSz.cx + static_cast<int>(6.0f * Scale), (Content.right - Content.left) * 40 / 100);
+			const RECT rcTime = {TitleRight - TimeW, CurY, TitleRight, CurY + TitleH};
+			Graphics::CBrush TimeBrush(
+				m_fModernLight ? Graphics::CColor(71, 85, 105, 245) : Graphics::CColor(184, 198, 216, 240));
+			Canvas.DrawText(
+				szTimeText, TimeFont, rcTime, &TimeBrush,
+				Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting |
+				Graphics::TextFlag::Format_Right | Graphics::TextFlag::Format_VertCenter |
+				Graphics::TextFlag::Format_NoWrap);
+			TitleRight -= TimeW + std::max(10, static_cast<int>(12.0f * Scale));
+		}
+
+		// ISDB-Tb Parental Rating rounded badge
+		if (m_EventInfo.ParentalRating != 0) {
+			const bool fIsJapan = (m_EventInfo.ParentalRatingCountryCode == 0x4A504E);
+			TCHAR szRatingBuf[8] = {};
+			LPCTSTR pszRating = nullptr;
+			Graphics::CColor BackColor(0, 0, 0, 0);
+			Graphics::CColor TextColor(255, 255, 255, 255);
+			if (fIsJapan && m_EventInfo.ParentalRating >= 0x01 && m_EventInfo.ParentalRating <= 0x0F) {
+				const int Age = static_cast<int>(m_EventInfo.ParentalRating) + 3;
+				StringFormat(szRatingBuf, TEXT("{}+"), Age);
+				pszRating = szRatingBuf;
+				BackColor = (Age >= 18) ? Graphics::CColor(30, 30, 34, 240)
+					: (Age >= 15) ? Graphics::CColor(237, 28, 36, 240)
+					: (Age >= 12) ? Graphics::CColor(247, 148, 29, 240)
+					: Graphics::CColor(0, 174, 239, 240);
+			} else if (!fIsJapan) {
+				switch (m_EventInfo.ParentalRating & 0x0F) {
+				case 0x01: pszRating = TEXT("L");  BackColor = Graphics::CColor(0, 166, 81, 240);   break;
+				case 0x02: pszRating = TEXT("10"); BackColor = Graphics::CColor(0, 174, 239, 240);  break;
+				case 0x03: pszRating = TEXT("12"); BackColor = Graphics::CColor(255, 210, 0, 240);  TextColor = Graphics::CColor(20, 20, 20, 255); break;
+				case 0x04: pszRating = TEXT("14"); BackColor = Graphics::CColor(247, 148, 29, 240); break;
+				case 0x05: pszRating = TEXT("16"); BackColor = Graphics::CColor(237, 28, 36, 240);  break;
+				case 0x06: pszRating = TEXT("18"); BackColor = Graphics::CColor(30, 30, 34, 240);   break;
+				}
+			}
+			if (pszRating != nullptr) {
+				const int BadgeH = std::max(TitleFontSize + static_cast<int>(2.0f * Scale), 18);
+				const int BadgeW = BadgeH + std::max(4, static_cast<int>(6.0f * Scale));
+				const RECT rcBadge = {TitleLeft, CurY + (TitleH - BadgeH) / 2, TitleLeft + BadgeW, CurY + (TitleH + BadgeH) / 2};
+				Graphics::CBrush BBrush(BackColor);
+				Canvas.FillRoundRect(&BBrush, rcBadge, 5.5f * Scale);
+				LOGFONT lfB = m_TitleFont;
+				lfB.lfHeight = -std::max(BadgeH * 62 / 100, 10);
+				lfB.lfWidth = 0;
+				lfB.lfWeight = FW_BOLD;
+				Graphics::CFont BFont(lfB);
+				Graphics::CBrush BTBrush(TextColor);
+				Canvas.DrawText(
+					pszRating, BFont, rcBadge, &BTBrush,
+					Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Format_HorzCenter |
+					Graphics::TextFlag::Format_VertCenter | Graphics::TextFlag::Format_NoWrap | Graphics::TextFlag::Format_NoClip);
+				TitleLeft += BadgeW + std::max(8, static_cast<int>(10.0f * Scale));
+			}
+		}
+
+		if (!m_EventInfo.EventName.empty() && TitleLeft < TitleRight) {
+			const RECT rcTitle = {TitleLeft, CurY, TitleRight, CurY + TitleH};
+			Graphics::CBrush TitleBrush(
+				m_fModernLight ? Graphics::CColor(15, 23, 42, 255) : Graphics::CColor(250, 252, 255, 255));
+			Canvas.DrawText(m_EventInfo.EventName.c_str(), TitleFont, rcTitle, &TitleBrush, SingleFlags);
+		}
+		CurY += TitleH + std::max(7, static_cast<int>(10.0f * Scale));
+	}
+
+	// 2. Sleek rounded capsule progress bar
+	if (m_EventInfo.StartTime.IsValid() && m_EventInfo.Duration > 0 && CurY + static_cast<int>(10.0f * Scale) < Content.bottom) {
+		LibISDB::DateTime CurTime;
+		if (LibISDB::GetCurrentEPGTime(&CurTime)) {
+			const long long Elapsed = CurTime.DiffSeconds(m_EventInfo.StartTime);
+			if (Elapsed >= 0 && Elapsed <= static_cast<long long>(m_EventInfo.Duration)) {
+				const int BarH = std::max(5, static_cast<int>(6.5f * Scale));
+				const float BarR = static_cast<float>(BarH) * 0.5f;
+				const RECT rcTrack = {Content.left, CurY, Content.right, CurY + BarH};
+				Graphics::CBrush TrackBrush(
+					m_fModernLight ? Graphics::CColor(15, 23, 42, 34) : Graphics::CColor(255, 255, 255, 44));
+				Canvas.FillRoundRect(&TrackBrush, rcTrack, BarR);
+
+				const int TrackW = rcTrack.right - rcTrack.left;
+				const int FillW = static_cast<int>(
+					(static_cast<long long>(TrackW) * Elapsed) / m_EventInfo.Duration);
+				if (FillW > 0) {
+					const RECT rcFill = {rcTrack.left, CurY, std::min(rcTrack.left + std::max(FillW, BarH), rcTrack.right), CurY + BarH};
+					if (m_fModernLight) {
+						Canvas.FillRoundRectGradient(
+							Graphics::CColor(2, 132, 199, 255),
+							Graphics::CColor(37, 99, 235, 255),
+							rcFill, BarR, Graphics::GradientDirection::Horz);
+					} else {
+						Canvas.FillRoundRectGradient(
+							Graphics::CColor(56, 189, 248, 255),
+							Graphics::CColor(96, 165, 250, 255),
+							rcFill, BarR, Graphics::GradientDirection::Horz);
+					}
+				}
+				CurY += BarH + std::max(8, static_cast<int>(11.0f * Scale));
+			}
+		}
+	}
+
+	// 3. Program description / synopsis (clean soft light gray, no harsh outline)
+	if (CurY < Content.bottom) {
+		String DescText = m_EventInfo.EventText;
+		StringUtility::Trim(DescText, TEXT(" \t\r\n"));
+		if (DescText.empty() && !m_EventInfo.ExtendedText.empty()) {
+			for (const auto &Ext : m_EventInfo.ExtendedText) {
+				String t = Ext.Text;
+				StringUtility::Trim(t, TEXT(" \t\r\n"));
+				if (!t.empty()) {
+					DescText = std::move(t);
+					break;
+				}
+			}
+		}
+		if (!DescText.empty()) {
+			const RECT rcDesc = {Content.left, CurY, Content.right, Content.bottom};
+			Graphics::CBrush DescBrush(
+				m_fModernLight ? Graphics::CColor(51, 65, 85, 245) : Graphics::CColor(198, 210, 226, 242));
+			Canvas.DrawText(
+				DescText.c_str(), DescFont, rcDesc, &DescBrush,
+				Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting |
+				Graphics::TextFlag::Format_EndEllipsis | Graphics::TextFlag::Format_ClipLastLine);
 		}
 	}
 }

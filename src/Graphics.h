@@ -164,10 +164,20 @@ namespace TVTest
 			bool DrawImage(
 				int DstX, int DstY, int DstWidth, int DstHeight,
 				const CImage *pImage, int SrcX, int SrcY, int SrcWidth, int SrcHeight, float Opacity = 1.0f);
+			bool DrawImageRoundRect(
+				int DstX, int DstY, int DstWidth, int DstHeight,
+				const CImage *pImage, int SrcX, int SrcY, int SrcWidth, int SrcHeight,
+				float Radius, float Opacity = 1.0f);
 			bool FillRect(const CBrush *pBrush, const RECT &Rect);
 			bool FillGradient(
 				const CColor &Color1, const CColor &Color2,
 				const RECT &Rect, GradientDirection Direction);
+			bool FillRoundRect(const CBrush *pBrush, const RECT &Rect, float Radius);
+			bool FillRoundRectGradient(
+				const CColor &Color1, const CColor &Color2,
+				const RECT &Rect, float Radius, GradientDirection Direction);
+			bool DrawRoundRect(const CColor &Color, float Width, const RECT &Rect, float Radius);
+			Gdiplus::Graphics *GetNativeGraphics() const { return m_Graphics.get(); }
 			bool DrawText(
 				LPCTSTR pszText, const CFont &Font,
 				const RECT &Rect, const CBrush *pBrush, TextFlag Flags);

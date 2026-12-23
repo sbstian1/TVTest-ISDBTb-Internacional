@@ -117,6 +117,9 @@ bool COSDOptions::ReadSettings(CSettings &Settings)
 
 	Settings.Read(TEXT("UseOSD"), &m_fShowOSD);
 	Settings.Read(TEXT("PseudoOSD"), &m_fPseudoOSD);
+	if (Settings.Read(TEXT("OSDStyle"), &Value)
+			&& CheckEnumRange(static_cast<OSDStyleType>(Value)))
+		m_OSDStyle = static_cast<OSDStyleType>(Value);
 	Settings.ReadColor(TEXT("OSDTextColor"), &m_TextColor);
 	Settings.Read(TEXT("OSDOpacity"), &m_Opacity);
 	Settings.Read(TEXT("OSDFont"), &m_OSDFont);
@@ -162,6 +165,7 @@ bool COSDOptions::WriteSettings(CSettings &Settings)
 {
 	Settings.Write(TEXT("UseOSD"), m_fShowOSD);
 	Settings.Write(TEXT("PseudoOSD"), m_fPseudoOSD);
+	Settings.Write(TEXT("OSDStyle"), static_cast<int>(m_OSDStyle));
 	Settings.WriteColor(TEXT("OSDTextColor"), m_TextColor);
 	Settings.Write(TEXT("OSDOpacity"), m_Opacity);
 	Settings.Write(TEXT("OSDFont"), &m_OSDFont);
@@ -220,6 +224,13 @@ INT_PTR COSDOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam)
 		{
 			DlgCheckBox_Check(hDlg, IDC_OSDOPTIONS_SHOWOSD, m_fShowOSD);
 			DlgCheckBox_Check(hDlg, IDC_OSDOPTIONS_COMPOSITE, !m_fPseudoOSD);
+			{
+				const auto &LangMgr = GetAppClass().LanguageManager;
+				DlgComboBox_AddString(hDlg, IDC_OSDOPTIONS_STYLE, LangMgr.Translate(TEXT("Clásico")));
+				DlgComboBox_AddString(hDlg, IDC_OSDOPTIONS_STYLE, LangMgr.Translate(TEXT("Moderno (Oscuro)")));
+				DlgComboBox_AddString(hDlg, IDC_OSDOPTIONS_STYLE, LangMgr.Translate(TEXT("Moderno (Claro)")));
+				DlgComboBox_SetCurSel(hDlg, IDC_OSDOPTIONS_STYLE, static_cast<int>(m_OSDStyle));
+			}
 			m_CurTextColor = m_TextColor;
 			m_CurOSDFont = m_OSDFont;
 			::SetDlgItemText(hDlg, IDC_OSDOPTIONS_OSDFONT_INFO, m_OSDFont.lfFaceName);
@@ -319,6 +330,16 @@ INT_PTR COSDOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam)
 			{
 				m_fShowOSD = DlgCheckBox_IsChecked(hDlg, IDC_OSDOPTIONS_SHOWOSD);
 				m_fPseudoOSD = !DlgCheckBox_IsChecked(hDlg, IDC_OSDOPTIONS_COMPOSITE);
+				{
+					const int StyleSel = static_cast<int>(DlgComboBox_GetCurSel(hDlg, IDC_OSDOPTIONS_STYLE));
+					if (StyleSel >= 0 && CheckEnumRange(static_cast<OSDStyleType>(StyleSel))) {
+						const OSDStyleType NewStyle = static_cast<OSDStyleType>(StyleSel);
+						if (m_OSDStyle != NewStyle) {
+							m_OSDStyle = NewStyle;
+							GetAppClass().OSDManager.Reset();
+						}
+					}
+				}
 				m_TextColor = m_CurTextColor;
 				if (!CompareLogFont(&m_OSDFont, &m_CurOSDFont)) {
 					m_OSDFont = m_CurOSDFont;

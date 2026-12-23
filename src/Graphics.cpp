@@ -611,6 +611,164 @@ bool CCanvas::FillGradient(
 }
 
 
+static void BuildRoundRectPath(Gdiplus::GraphicsPath *pPath, float x, float y, float w, float h, float Radius)
+{
+	if (w <= 0.0f || h <= 0.0f)
+		return;
+	const float MaxR = std::min(w, h) * 0.5f;
+	const float r = std::clamp(Radius, 0.0f, MaxR);
+	if (r < 0.5f) {
+		pPath->AddRectangle(Gdiplus::RectF(x, y, w, h));
+		return;
+	}
+	const float d = r * 2.0f;
+	pPath->AddArc(x, y, d, d, 180.0f, 90.0f);
+	pPath->AddArc(x + w - d, y, d, d, 270.0f, 90.0f);
+	pPath->AddArc(x + w - d, y + h - d, d, d, 0.0f, 90.0f);
+	pPath->AddArc(x, y + h - d, d, d, 90.0f, 90.0f);
+	pPath->CloseFigure();
+}
+
+
+bool CCanvas::FillRoundRect(const CBrush *pBrush, const RECT &Rect, float Radius)
+{
+	if (!m_Graphics || pBrush == nullptr || !pBrush->m_Brush)
+		return false;
+
+	const float w = static_cast<float>(Rect.right - Rect.left);
+	const float h = static_cast<float>(Rect.bottom - Rect.top);
+	if (w <= 0.0f || h <= 0.0f)
+		return false;
+
+	Gdiplus::GraphicsPath Path;
+	BuildRoundRectPath(&Path, static_cast<float>(Rect.left), static_cast<float>(Rect.top), w, h, Radius);
+	const Gdiplus::SmoothingMode OldMode = m_Graphics->GetSmoothingMode();
+	m_Graphics->SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+	const Gdiplus::Status st = m_Graphics->FillPath(pBrush->m_Brush.get(), &Path);
+	m_Graphics->SetSmoothingMode(OldMode);
+	return st == Gdiplus::Ok;
+}
+
+
+bool CCanvas::FillRoundRectGradient(
+	const CColor &Color1, const CColor &Color2,
+	const RECT &Rect, float Radius, GradientDirection Direction)
+{
+	if (!m_Graphics)
+		return false;
+
+	const float x = static_cast<float>(Rect.left);
+	const float y = static_cast<float>(Rect.top);
+	const float w = static_cast<float>(Rect.right - Rect.left);
+	const float h = static_cast<float>(Rect.bottom - Rect.top);
+	if (w <= 0.0f || h <= 0.0f)
+		return false;
+
+	Gdiplus::GraphicsPath Path;
+	BuildRoundRectPath(&Path, x, y, w, h, Radius);
+	const Gdiplus::RectF BrushRect(x - 0.5f, y - 0.5f, w + 1.0f, h + 1.0f);
+	const Gdiplus::LinearGradientBrush Brush(
+		BrushRect,
+		GdiplusColor(Color1), GdiplusColor(Color2),
+		Direction == GradientDirection::Horz ?
+			Gdiplus::LinearGradientModeHorizontal :
+			Gdiplus::LinearGradientModeVertical);
+	const Gdiplus::SmoothingMode OldMode = m_Graphics->GetSmoothingMode();
+	m_Graphics->SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+	const Gdiplus::Status st = m_Graphics->FillPath(&Brush, &Path);
+	m_Graphics->SetSmoothingMode(OldMode);
+	return st == Gdiplus::Ok;
+}
+
+
+bool CCanvas::DrawRoundRect(const CColor &Color, float Width, const RECT &Rect, float Radius)
+{
+	if (!m_Graphics || Width <= 0.0f)
+		return false;
+
+	const float Inset = Width * 0.5f;
+	const float x = static_cast<float>(Rect.left) + Inset;
+	const float y = static_cast<float>(Rect.top) + Inset;
+	const float w = static_cast<float>(Rect.right - Rect.left) - Width;
+	const float h = static_cast<float>(Rect.bottom - Rect.top) - Width;
+	if (w <= 0.0f || h <= 0.0f)
+		return false;
+
+	Gdiplus::GraphicsPath Path;
+	BuildRoundRectPath(&Path, x, y, w, h, std::max(0.0f, Radius - Inset));
+	const Gdiplus::Pen Pen(GdiplusColor(Color), Width);
+	const Gdiplus::SmoothingMode OldMode = m_Graphics->GetSmoothingMode();
+	m_Graphics->SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+	const Gdiplus::Status st = m_Graphics->DrawPath(&Pen, &Path);
+	m_Graphics->SetSmoothingMode(OldMode);
+	return st == Gdiplus::Ok;
+}
+
+
+bool CCanvas::DrawImageRoundRect(
+	int DstX, int DstY, int DstWidth, int DstHeight,
+	const CImage *pImage, int SrcX, int SrcY, int SrcWidth, int SrcHeight,
+	float Radius, float Opacity)
+{
+	if (!m_Graphics || pImage == nullptr || !pImage->m_Bitmap
+			|| DstWidth <= 0 || DstHeight <= 0 || SrcWidth <= 0 || SrcHeight <= 0)
+		return false;
+
+	if (Radius <= 0.5f)
+		return DrawImage(DstX, DstY, DstWidth, DstHeight, pImage, SrcX, SrcY, SrcWidth, SrcHeight, Opacity);
+
+	// High-quality scale onto a 1:1 temporary ARGB bitmap so TextureBrush FillPath produces
+	// razor-sharp, silky-smooth anti-aliased rounded corners on any PNG/logo.
+	Gdiplus::Bitmap ScaledBmp(DstWidth, DstHeight, PixelFormat32bppARGB);
+	if (ScaledBmp.GetLastStatus() != Gdiplus::Ok)
+		return DrawImage(DstX, DstY, DstWidth, DstHeight, pImage, SrcX, SrcY, SrcWidth, SrcHeight, Opacity);
+
+	{
+		Gdiplus::Graphics TmpGfx(&ScaledBmp);
+		TmpGfx.Clear(Gdiplus::Color(0, 0, 0, 0));
+		TmpGfx.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+		TmpGfx.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+		TmpGfx.SetSmoothingMode(Gdiplus::SmoothingModeHighQuality);
+
+		Gdiplus::ImageAttributes Attributes;
+		Attributes.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
+		if (Opacity < 1.0f) {
+			Gdiplus::ColorMatrix Matrix = {
+				1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+				0.0f, 1.0f, 0.0f, 0.0f, 0.0f,
+				0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
+				0.0f, 0.0f, 0.0f, Opacity, 0.0f,
+				0.0f, 0.0f, 0.0f, 0.0f, 1.0f,
+			};
+			Attributes.SetColorMatrix(&Matrix);
+		}
+		TmpGfx.DrawImage(
+			pImage->m_Bitmap.get(),
+			Gdiplus::Rect(0, 0, DstWidth, DstHeight),
+			SrcX, SrcY, SrcWidth, SrcHeight,
+			Gdiplus::UnitPixel, &Attributes);
+	}
+
+	Gdiplus::TextureBrush TexBrush(&ScaledBmp, Gdiplus::WrapModeClamp);
+	if (TexBrush.GetLastStatus() != Gdiplus::Ok)
+		return DrawImage(DstX, DstY, DstWidth, DstHeight, pImage, SrcX, SrcY, SrcWidth, SrcHeight, Opacity);
+	TexBrush.TranslateTransform(static_cast<Gdiplus::REAL>(DstX), static_cast<Gdiplus::REAL>(DstY));
+
+	Gdiplus::GraphicsPath Path;
+	BuildRoundRectPath(
+		&Path,
+		static_cast<float>(DstX), static_cast<float>(DstY),
+		static_cast<float>(DstWidth), static_cast<float>(DstHeight),
+		Radius);
+
+	const Gdiplus::SmoothingMode OldMode = m_Graphics->GetSmoothingMode();
+	m_Graphics->SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+	const Gdiplus::Status st = m_Graphics->FillPath(&TexBrush, &Path);
+	m_Graphics->SetSmoothingMode(OldMode);
+	return st == Gdiplus::Ok;
+}
+
+
 bool CCanvas::DrawText(
 	LPCTSTR pszText, const CFont &Font,
 	const RECT &Rect, const CBrush *pBrush, TextFlag Flags)
