@@ -769,6 +769,226 @@ bool CCanvas::DrawImageRoundRect(
 }
 
 
+bool CCanvas::DrawLiquidGlassCard(
+	const RECT &CardRect, float Radius, float Scale, bool fLight, BYTE Alpha)
+{
+	if (!m_Graphics)
+		return false;
+
+	const float x = static_cast<float>(CardRect.left);
+	const float y = static_cast<float>(CardRect.top);
+	const float w = static_cast<float>(CardRect.right - CardRect.left);
+	const float h = static_cast<float>(CardRect.bottom - CardRect.top);
+	if (w <= 2.0f || h <= 2.0f)
+		return false;
+
+	const Gdiplus::SmoothingMode OldMode = m_Graphics->GetSmoothingMode();
+	m_Graphics->SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+
+	// 1. Soft multi-pass floating drop shadow (renders into transparent shadow margin around CardRect)
+	const float MaxSpread = std::max(6.0f, 10.5f * Scale);
+	const float OffY = std::max(2.0f, 4.0f * Scale);
+	constexpr int ShadowPasses = 6;
+	for (int i = ShadowPasses; i >= 1; --i) {
+		const float t = static_cast<float>(i) / static_cast<float>(ShadowPasses);
+		const float s = MaxSpread * t;
+		const BYTE ShadowA = static_cast<BYTE>(
+			std::clamp<int>(static_cast<int>((fLight ? 16.0f : 22.0f) * (1.0f - t * 0.78f)), 2, 26));
+		Gdiplus::GraphicsPath ShadowPath;
+		BuildRoundRectPath(&ShadowPath, x - s, y - s * 0.65f + OffY, w + s * 2.0f, h + s * 1.65f, Radius + s * 0.65f);
+		Gdiplus::SolidBrush ShadowBrush(Gdiplus::Color(ShadowA, fLight ? 12 : 0, fLight ? 20 : 4, fLight ? 36 : 12));
+		m_Graphics->FillPath(&ShadowBrush, &ShadowPath);
+	}
+
+	Gdiplus::GraphicsPath CardPath;
+	BuildRoundRectPath(&CardPath, x, y, w, h, Radius);
+
+	// 2. Seamless translucent glass body gradient (neutral smoked graphite gray in dark / frosted pearl in light)
+	const BYTE BaseA = fLight
+		? static_cast<BYTE>(std::clamp<int>(Alpha + 12, 224, 240))
+		: static_cast<BYTE>(std::clamp<int>(Alpha, 214, 230));
+	const BYTE EndA = static_cast<BYTE>(std::min<int>(BaseA + 14, 244));
+	{
+		Gdiplus::LinearGradientBrush BodyBrush(
+			Gdiplus::PointF(x, y),
+			Gdiplus::PointF(x, y + h),
+			fLight ? Gdiplus::Color(BaseA, 250, 251, 253) : Gdiplus::Color(BaseA, 54, 56, 60),
+			fLight ? Gdiplus::Color(EndA, 228, 232, 238)  : Gdiplus::Color(EndA, 24, 26, 30));
+		BodyBrush.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
+		m_Graphics->FillPath(&BodyBrush, &CardPath);
+	}
+
+	// 3. Subtle frosted micro-grain texture (POD static buffer -> zero GDI+ shutdown risk)
+	{
+		static const std::vector<uint32_t> s_DarkGrain = []() {
+			std::vector<uint32_t> buf(64 * 64);
+			uint32_t state = 0x51A7F3C9U;
+			for (size_t i = 0; i < buf.size(); ++i) {
+				state = state * 1664525U + 1013904223U;
+				const uint8_t v = (state >> 24) > 128 ? 255 : 0;
+				const uint8_t a = static_cast<uint8_t>(5 + ((state >> 16) % 7));
+				buf[i] = (static_cast<uint32_t>(a) << 24) | (static_cast<uint32_t>(v) << 16) | (static_cast<uint32_t>(v) << 8) | v;
+			}
+			return buf;
+		}();
+		static const std::vector<uint32_t> s_LightGrain = []() {
+			std::vector<uint32_t> buf(64 * 64);
+			uint32_t state = 0x9E3779B9U;
+			for (size_t i = 0; i < buf.size(); ++i) {
+				state = state * 1664525U + 1013904223U;
+				const uint8_t v = (state >> 24) > 140 ? 255 : 140;
+				const uint8_t a = static_cast<uint8_t>(4 + ((state >> 16) % 8));
+				buf[i] = (static_cast<uint32_t>(a) << 24) | (static_cast<uint32_t>(v) << 16) | (static_cast<uint32_t>(v) << 8) | v;
+			}
+			return buf;
+		}();
+		const auto &Grain = fLight ? s_LightGrain : s_DarkGrain;
+		Gdiplus::Bitmap GrainBmp(
+			64, 64, 64 * 4, PixelFormat32bppARGB,
+			reinterpret_cast<BYTE*>(const_cast<uint32_t*>(Grain.data())));
+		if (GrainBmp.GetLastStatus() == Gdiplus::Ok) {
+			Gdiplus::TextureBrush GrainBrush(&GrainBmp, Gdiplus::WrapModeTile);
+			m_Graphics->FillPath(&GrainBrush, &CardPath);
+		}
+	}
+
+	// 4. Glossy upper glass sheen + top specular catch + bottom convex bounce (clipped to card)
+	{
+		const Gdiplus::GraphicsState SavedState = m_Graphics->Save();
+		m_Graphics->SetClip(&CardPath, Gdiplus::CombineModeIntersect);
+
+		// Upper glossy liquid-glass reflection across top 45% (soft & refined so text stays ultra legible)
+		const float SheenH = std::max(h * 0.45f, 8.0f);
+		Gdiplus::LinearGradientBrush SheenBrush(
+			Gdiplus::PointF(x, y),
+			Gdiplus::PointF(x, y + SheenH),
+			Gdiplus::Color(fLight ? 105 : 44, 255, 255, 255),
+			Gdiplus::Color(0, 255, 255, 255));
+		Gdiplus::Color SheenColors[3] = {
+			Gdiplus::Color(fLight ? 105 : 44, 255, 255, 255),
+			Gdiplus::Color(fLight ? 28  : 14, 245, 247, 250),
+			Gdiplus::Color(0, 255, 255, 255)
+		};
+		Gdiplus::REAL SheenPos[3] = {0.0f, 0.48f, 1.0f};
+		SheenBrush.SetInterpolationColors(SheenColors, SheenPos, 3);
+		SheenBrush.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
+		m_Graphics->FillRectangle(&SheenBrush, x, y, w, SheenH);
+
+		// Subtle upper edge bevel light catch (top ~10%)
+		if (!fLight) {
+			const float TopBandH = std::max(h * 0.10f, 3.0f);
+			Gdiplus::LinearGradientBrush TopBandBrush(
+				Gdiplus::PointF(x, y),
+				Gdiplus::PointF(x, y + TopBandH),
+				Gdiplus::Color(48, 255, 255, 255),
+				Gdiplus::Color(0, 255, 255, 255));
+			TopBandBrush.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
+			m_Graphics->FillRectangle(&TopBandBrush, x, y, w, TopBandH);
+		}
+
+		// Delicate bottom edge bounce highlight (neutral frosted glass curvature)
+		const float BottomH = std::max(h * 0.18f, 4.0f);
+		Gdiplus::LinearGradientBrush BottomBrush(
+			Gdiplus::PointF(x, y + h - BottomH),
+			Gdiplus::PointF(x, y + h),
+			Gdiplus::Color(0, 255, 255, 255),
+			fLight ? Gdiplus::Color(16, 15, 23, 42) : Gdiplus::Color(22, 224, 228, 234));
+		BottomBrush.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
+		m_Graphics->FillRectangle(&BottomBrush, x, y + h - BottomH, w, BottomH);
+
+		m_Graphics->Restore(SavedState);
+	}
+
+	// 5. Dual-bevel specular rim-light border (outer contrast hairline + luminous inner glass edge)
+	const float BorderW = std::max(1.2f, 1.35f * Scale);
+	const float Inset = BorderW * 0.5f;
+	Gdiplus::GraphicsPath BorderPath;
+	BuildRoundRectPath(&BorderPath, x + Inset, y + Inset, w - BorderW, h - BorderW, std::max(0.0f, Radius - Inset));
+
+	const float InnerOff = BorderW * 1.15f;
+	Gdiplus::GraphicsPath InnerPath;
+	BuildRoundRectPath(
+		&InnerPath,
+		x + InnerOff, y + InnerOff,
+		std::max(1.0f, w - InnerOff * 2.0f), std::max(1.0f, h - InnerOff * 2.0f),
+		std::max(0.0f, Radius - InnerOff));
+
+	if (fLight) {
+		// Subtle outer slate hairline for crisp readability on bright scenes
+		Gdiplus::Pen OuterPen(Gdiplus::Color(48, 20, 24, 32), BorderW);
+		m_Graphics->DrawPath(&OuterPen, &BorderPath);
+
+		// Inner luminous white specular glass rim
+		Gdiplus::LinearGradientBrush RimBrush(
+			Gdiplus::PointF(x, y),
+			Gdiplus::PointF(x, y + h),
+			Gdiplus::Color(235, 255, 255, 255),
+			Gdiplus::Color(70, 255, 255, 255));
+		RimBrush.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
+		Gdiplus::Pen InnerPen(&RimBrush, std::max(1.0f, 1.15f * Scale));
+		m_Graphics->DrawPath(&InnerPen, &InnerPath);
+	} else {
+		// Crisp dark outer edge so smoked gray glass separates cleanly over bright banners
+		Gdiplus::Pen OuterPen(Gdiplus::Color(128, 8, 9, 12), BorderW);
+		m_Graphics->DrawPath(&OuterPen, &BorderPath);
+
+		// Neutral crystal-silver inner specular rim (luminous top -> smooth silver sides -> soft bottom catch)
+		Gdiplus::LinearGradientBrush RimBrush(
+			Gdiplus::PointF(x, y),
+			Gdiplus::PointF(x, y + h),
+			Gdiplus::Color(188, 255, 255, 255),
+			Gdiplus::Color(74, 222, 226, 232));
+		Gdiplus::Color RimColors[4] = {
+			Gdiplus::Color(188, 255, 255, 255),
+			Gdiplus::Color(76, 232, 235, 240),
+			Gdiplus::Color(40, 205, 208, 214),
+			Gdiplus::Color(78, 222, 226, 232)
+		};
+		Gdiplus::REAL RimPos[4] = {0.0f, 0.28f, 0.72f, 1.0f};
+		RimBrush.SetInterpolationColors(RimColors, RimPos, 4);
+		RimBrush.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
+		Gdiplus::Pen InnerPen(&RimBrush, std::max(1.1f, 1.25f * Scale));
+		m_Graphics->DrawPath(&InnerPen, &InnerPath);
+	}
+
+	m_Graphics->SetSmoothingMode(OldMode);
+	return true;
+}
+
+
+bool CCanvas::DrawCapsuleGlow(
+	const RECT &Rect, float Radius, const CColor &Color, float Spread)
+{
+	if (!m_Graphics || Spread <= 0.5f)
+		return false;
+
+	const float x = static_cast<float>(Rect.left);
+	const float y = static_cast<float>(Rect.top);
+	const float w = static_cast<float>(Rect.right - Rect.left);
+	const float h = static_cast<float>(Rect.bottom - Rect.top);
+	if (w <= 0.0f || h <= 0.0f)
+		return false;
+
+	const Gdiplus::SmoothingMode OldMode = m_Graphics->GetSmoothingMode();
+	m_Graphics->SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+
+	constexpr int Passes = 3;
+	for (int i = Passes; i >= 1; --i) {
+		const float t = static_cast<float>(i) / static_cast<float>(Passes);
+		const float s = Spread * t;
+		const BYTE a = static_cast<BYTE>(
+			std::clamp<int>(static_cast<int>(Color.Alpha * (1.0f - t * 0.72f)), 3, Color.Alpha));
+		Gdiplus::GraphicsPath Path;
+		BuildRoundRectPath(&Path, x - s, y - s, w + s * 2.0f, h + s * 2.0f, Radius + s);
+		Gdiplus::SolidBrush Brush(Gdiplus::Color(a, Color.Red, Color.Green, Color.Blue));
+		m_Graphics->FillPath(&Brush, &Path);
+	}
+
+	m_Graphics->SetSmoothingMode(OldMode);
+	return true;
+}
+
+
 bool CCanvas::DrawText(
 	LPCTSTR pszText, const CFont &Font,
 	const RECT &Rect, const CBrush *pBrush, TextFlag Flags)

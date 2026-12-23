@@ -580,22 +580,9 @@ namespace
 {
 
 void DrawModernCardBackground(
-	Graphics::CCanvas &Canvas, int Width, int Height, float Radius, float Scale = 1.0f, bool fLight = false, BYTE Alpha = 228)
+	Graphics::CCanvas &Canvas, const RECT &CardRect, float Radius, float Scale = 1.0f, bool fLight = false, BYTE Alpha = 218)
 {
-	const RECT rcCard = {0, 0, Width, Height};
-	if (fLight) {
-		Canvas.FillRoundRectGradient(
-			Graphics::CColor(248, 250, 253, static_cast<BYTE>(std::min<int>(Alpha + 6, 240))),
-			Graphics::CColor(232, 237, 245, static_cast<BYTE>(std::min<int>(Alpha + 14, 246))),
-			rcCard, Radius, Graphics::GradientDirection::Vert);
-		Canvas.DrawRoundRect(Graphics::CColor(15, 23, 42, 42), std::max(1.0f, 1.15f * Scale), rcCard, Radius);
-	} else {
-		Canvas.FillRoundRectGradient(
-			Graphics::CColor(28, 34, 46, Alpha),
-			Graphics::CColor(16, 20, 28, static_cast<BYTE>(std::min<int>(Alpha + 8, 245))),
-			rcCard, Radius, Graphics::GradientDirection::Vert);
-		Canvas.DrawRoundRect(Graphics::CColor(255, 255, 255, 48), std::max(1.0f, 1.15f * Scale), rcCard, Radius);
-	}
+	Canvas.DrawLiquidGlassCard(CardRect, Radius, Scale, fLight, Alpha);
 }
 
 void DrawModernSpeakerIcon(
@@ -734,17 +721,23 @@ bool COSDManager::ShowModernTextOSD(LPCTSTR pszText, const OSDClientInfo &Client
 	const int Width = std::clamp<int>(TextSize.cx + PadX * 2 + static_cast<int>(10.0f * Scale), MinW, std::max(ClientW - Margin * 2, MinW));
 	const int Height = std::clamp<int>(TextSize.cy + PadY * 2, FontSize + PadY * 2, ClientH / 2);
 
+	const int ShadowPad = std::max(8, static_cast<int>(12.0f * Scale));
+	const int ShadowOffY = std::max(2, static_cast<int>(4.0f * Scale));
+	const int BmpW = Width + ShadowPad * 2;
+	const int BmpH = Height + ShadowPad * 2 + ShadowOffY;
+	const RECT rcCard = {ShadowPad, ShadowPad, ShadowPad + Width, ShadowPad + Height};
+
 	Graphics::CImage Image;
-	if (!Image.Create(Width, Height, 32))
+	if (!Image.Create(BmpW, BmpH, 32))
 		return false;
 
 	const bool fLight = m_pOptions->IsModernLightOSD();
 	{
 		Graphics::CCanvas Canvas(&Image);
 		Canvas.Clear(0, 0, 0, 0);
-		DrawModernCardBackground(Canvas, Width, Height, 13.0f * Scale, Scale, fLight);
+		DrawModernCardBackground(Canvas, rcCard, 14.0f * Scale, Scale, fLight);
 
-		const RECT rcText = {PadX, PadY, Width - PadX, Height - PadY};
+		const RECT rcText = {rcCard.left + PadX, rcCard.top + PadY, rcCard.right - PadX, rcCard.bottom - PadY};
 		Graphics::CBrush TextBrush(
 			fLight ? Graphics::CColor(15, 23, 42, 255) : Graphics::CColor(248, 250, 252, 255));
 		Canvas.DrawText(
@@ -765,9 +758,9 @@ bool COSDManager::ShowModernTextOSD(LPCTSTR pszText, const OSDClientInfo &Client
 		CPseudoOSD::ImageEffect::None,
 		CPseudoOSD::ImageFlag::DirectSource);
 	m_OSD.SetPosition(
-		ClientInfo.ClientRect.left + Margin,
-		ClientInfo.ClientRect.top + Margin,
-		Width, Height);
+		ClientInfo.ClientRect.left + Margin - ShadowPad,
+		ClientInfo.ClientRect.top + Margin - ShadowPad,
+		BmpW, BmpH);
 	return m_OSD.Show(FadeTime, false);
 }
 
@@ -801,20 +794,25 @@ bool COSDManager::ShowModernChannelOSD(
 	const int Gap = std::max(8, static_cast<int>(14.0f * Scale));
 
 	const bool fLight = m_pOptions->IsModernLightOSD();
+	const int ShadowPad = std::max(8, static_cast<int>(12.0f * Scale));
+	const int ShadowOffY = std::max(2, static_cast<int>(4.0f * Scale));
 
 	// LogoOnly mode: compact sleek rounded card containing just the logo
 	if (ChangeType == COSDOptions::ChannelChangeType::LogoOnly && pLogo != nullptr) {
 		const int Width = LogoBoxW + PadX * 2;
 		const int Height = LogoBoxH + PadY * 2;
+		const int BmpW = Width + ShadowPad * 2;
+		const int BmpH = Height + ShadowPad * 2 + ShadowOffY;
+		const RECT rcCard = {ShadowPad, ShadowPad, ShadowPad + Width, ShadowPad + Height};
 		Graphics::CImage Image;
-		if (!Image.Create(Width, Height, 32))
+		if (!Image.Create(BmpW, BmpH, 32))
 			return false;
 		{
 			Graphics::CCanvas Canvas(&Image);
 			Canvas.Clear(0, 0, 0, 0);
-			DrawModernCardBackground(Canvas, Width, Height, 13.0f * Scale, Scale, fLight);
-			const RECT rcBox = {PadX, PadY, PadX + LogoBoxW, PadY + LogoBoxH};
-			DrawLogoInRoundedBox(Canvas, pLogo, rcBox, 8.0f * Scale, fChanging, fLight);
+			DrawModernCardBackground(Canvas, rcCard, 14.0f * Scale, Scale, fLight);
+			const RECT rcBox = {rcCard.left + PadX, rcCard.top + PadY, rcCard.left + PadX + LogoBoxW, rcCard.top + PadY + LogoBoxH};
+			DrawLogoInRoundedBox(Canvas, pLogo, rcBox, 8.5f * Scale, fChanging, fLight);
 		}
 		HBITMAP hbm = Image.CreateBitmap();
 		if (hbm == nullptr)
@@ -823,7 +821,10 @@ bool COSDManager::ShowModernChannelOSD(
 		m_OSD.SetImage(nullptr);
 		m_OSDBitmap.Attach(hbm);
 		m_OSD.SetImage(m_OSDBitmap.GetHandle(), CPseudoOSD::ImageEffect::None, CPseudoOSD::ImageFlag::DirectSource);
-		m_OSD.SetPosition(ClientInfo.ClientRect.left + Margin, ClientInfo.ClientRect.top + Margin, Width, Height);
+		m_OSD.SetPosition(
+			ClientInfo.ClientRect.left + Margin - ShadowPad,
+			ClientInfo.ClientRect.top + Margin - ShadowPad,
+			BmpW, BmpH);
 		return m_OSD.Show(m_pOptions->GetFadeTime(), false);
 	}
 
@@ -1058,52 +1059,59 @@ bool COSDManager::ShowModernChannelOSD(
 	const int Width = std::min(PadX * 2 + LogoAreaW + TextAreaW, std::max(ClientW - Margin * 2, 160));
 	const int Height = PadY * 2 + ContentH;
 
+	const int BmpW = Width + ShadowPad * 2;
+	const int BmpH = Height + ShadowPad * 2 + ShadowOffY;
+	const RECT rcCard = {ShadowPad, ShadowPad, ShadowPad + Width, ShadowPad + Height};
+
 	Graphics::CImage Image;
-	if (!Image.Create(Width, Height, 32))
+	if (!Image.Create(BmpW, BmpH, 32))
 		return false;
 
 	{
 		Graphics::CCanvas Canvas(&Image);
 		Canvas.Clear(0, 0, 0, 0);
-		DrawModernCardBackground(Canvas, Width, Height, 14.0f * Scale, Scale, fLight);
+		DrawModernCardBackground(Canvas, rcCard, 15.0f * Scale, Scale, fLight);
 
-		int CurX = PadX;
+		int CurX = rcCard.left + PadX;
 		if (pLogo != nullptr) {
-			const int LogoY = (Height - LogoBoxH) / 2;
+			const int LogoY = rcCard.top + (Height - LogoBoxH) / 2;
 			const RECT rcBox = {CurX, LogoY, CurX + LogoBoxW, LogoY + LogoBoxH};
 			DrawLogoInRoundedBox(Canvas, pLogo, rcBox, 8.5f * Scale, fChanging, fLight);
 			CurX += LogoBoxW + Gap;
 		}
 
-		const int BlockY = (Height - TextBlockH) / 2;
+		const int BlockY = rcCard.top + (Height - TextBlockH) / 2;
 		int RowX = CurX;
 
 		if (BadgeW > 0) {
 			const int BadgeY = BlockY + (TopRowH - BadgeH) / 2;
 			const RECT rcBadge = {RowX, BadgeY, RowX + BadgeW, BadgeY + BadgeH};
+			const float BadgeR = static_cast<float>(BadgeH) * 0.45f;
 			if (fLight) {
 				if (fChanging) {
 					Canvas.FillRoundRectGradient(
 						Graphics::CColor(56, 152, 212, 220),
 						Graphics::CColor(76, 132, 224, 220),
-						rcBadge, 6.0f * Scale, Graphics::GradientDirection::Horz);
+						rcBadge, BadgeR, Graphics::GradientDirection::Horz);
 				} else {
+					Canvas.DrawCapsuleGlow(rcBadge, BadgeR, Graphics::CColor(37, 99, 235, 34), 3.0f * Scale);
 					Canvas.FillRoundRectGradient(
 						Graphics::CColor(2, 132, 199, 255),
 						Graphics::CColor(37, 99, 235, 255),
-						rcBadge, 6.0f * Scale, Graphics::GradientDirection::Horz);
+						rcBadge, BadgeR, Graphics::GradientDirection::Horz);
 				}
 			} else {
 				if (fChanging) {
 					Canvas.FillRoundRectGradient(
 						Graphics::CColor(56, 140, 185, 220),
 						Graphics::CColor(72, 125, 195, 220),
-						rcBadge, 6.0f * Scale, Graphics::GradientDirection::Horz);
+						rcBadge, BadgeR, Graphics::GradientDirection::Horz);
 				} else {
+					Canvas.DrawCapsuleGlow(rcBadge, BadgeR, Graphics::CColor(56, 189, 248, 44), 3.5f * Scale);
 					Canvas.FillRoundRectGradient(
 						Graphics::CColor(56, 189, 248, 255),
 						Graphics::CColor(96, 165, 250, 255),
-						rcBadge, 6.0f * Scale, Graphics::GradientDirection::Horz);
+						rcBadge, BadgeR, Graphics::GradientDirection::Horz);
 				}
 			}
 			Graphics::CBrush BadgeTextBrush(
@@ -1116,8 +1124,8 @@ bool COSDManager::ShowModernChannelOSD(
 			RowX += BadgeW + BadgeGap;
 		}
 
-		if (!ChannelTitle.empty() && RowX < Width - PadX) {
-			const RECT rcTitle = {RowX, BlockY, Width - PadX, BlockY + TopRowH};
+		if (!ChannelTitle.empty() && RowX < rcCard.right - PadX) {
+			const RECT rcTitle = {RowX, BlockY, rcCard.right - PadX, BlockY + TopRowH};
 			Graphics::CBrush TitleBrush(
 				fLight
 					? (fChanging ? Graphics::CColor(71, 85, 105, 225) : Graphics::CColor(15, 23, 42, 255))
@@ -1129,10 +1137,10 @@ bool COSDManager::ShowModernChannelOSD(
 				Graphics::TextFlag::Format_EndEllipsis);
 		}
 
-		if (!Subtitle.empty() && CurX < Width - PadX) {
-			const RECT rcSub = {CurX, BlockY + TopRowH + SubGap, Width - PadX, BlockY + TextBlockH};
+		if (!Subtitle.empty() && CurX < rcCard.right - PadX) {
+			const RECT rcSub = {CurX, BlockY + TopRowH + SubGap, rcCard.right - PadX, BlockY + TextBlockH};
 			Graphics::CBrush SubBrush(
-				fLight ? Graphics::CColor(71, 85, 105, 245) : Graphics::CColor(186, 198, 214, 240));
+				fLight ? Graphics::CColor(58, 66, 78, 250) : Graphics::CColor(218, 222, 228, 248));
 			Canvas.DrawText(
 				Subtitle.c_str(), SubFont, rcSub, &SubBrush,
 				Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting |
@@ -1153,9 +1161,9 @@ bool COSDManager::ShowModernChannelOSD(
 		CPseudoOSD::ImageEffect::None,
 		CPseudoOSD::ImageFlag::DirectSource);
 	m_OSD.SetPosition(
-		ClientInfo.ClientRect.left + Margin,
-		ClientInfo.ClientRect.top + Margin,
-		Width, Height);
+		ClientInfo.ClientRect.left + Margin - ShadowPad,
+		ClientInfo.ClientRect.top + Margin - ShadowPad,
+		BmpW, BmpH);
 	return m_OSD.Show(m_pOptions->GetFadeTime(), false);
 }
 
@@ -1191,15 +1199,21 @@ bool COSDManager::ShowModernVolumeOSD(int Volume, bool fMute, const OSDClientInf
 	lf.lfWeight = FW_BOLD;
 	Graphics::CFont Font(lf);
 
+	const int ShadowPad = std::max(8, static_cast<int>(12.0f * Scale));
+	const int ShadowOffY = std::max(2, static_cast<int>(4.0f * Scale));
+	const int BmpW = Width + ShadowPad * 2;
+	const int BmpH = Height + ShadowPad * 2 + ShadowOffY;
+	const RECT rcCard = {ShadowPad, ShadowPad, ShadowPad + Width, ShadowPad + Height};
+
 	Graphics::CImage Image;
-	if (!Image.Create(Width, Height, 32))
+	if (!Image.Create(BmpW, BmpH, 32))
 		return false;
 
 	const bool fLight = m_pOptions->IsModernLightOSD();
 	{
 		Graphics::CCanvas Canvas(&Image);
 		Canvas.Clear(0, 0, 0, 0);
-		DrawModernCardBackground(Canvas, Width, Height, 15.0f * Scale, Scale, fLight);
+		DrawModernCardBackground(Canvas, rcCard, static_cast<float>(Height) * 0.48f, Scale, fLight);
 
 		// Measure label width so bar fills all remaining horizontal space neatly
 		SIZE LabelSize = {Width / 2, Height};
@@ -1210,15 +1224,15 @@ bool COSDManager::ShowModernVolumeOSD(int Volume, bool fMute, const OSDClientInf
 		const int LabelW = std::max<int>(LabelSize.cx + static_cast<int>(6.0f * Scale), static_cast<int>(56.0f * Scale));
 
 		// 1. Vector speaker icon (left)
-		const float IconX = static_cast<float>(PadX);
-		const float IconY = static_cast<float>(Height - IconSize) * 0.5f;
+		const float IconX = static_cast<float>(rcCard.left + PadX);
+		const float IconY = static_cast<float>(rcCard.top) + static_cast<float>(Height - IconSize) * 0.5f;
 		DrawModernSpeakerIcon(Canvas.GetNativeGraphics(), IconX, IconY, static_cast<float>(IconSize), ClampedVol, fMute, fLight);
 
 		// 2. Continuous rounded progress bar (middle)
 		const int Gap = std::max(8, static_cast<int>(14.0f * Scale));
-		const int BarLeft = PadX + IconSize + Gap;
-		const int BarRight = Width - PadX - LabelW - Gap;
-		const int BarTop = (Height - BarH) / 2;
+		const int BarLeft = rcCard.left + PadX + IconSize + Gap;
+		const int BarRight = rcCard.right - PadX - LabelW - Gap;
+		const int BarTop = rcCard.top + (Height - BarH) / 2;
 		if (BarRight > BarLeft + 16) {
 			const RECT rcTrack = {BarLeft, BarTop, BarRight, BarTop + BarH};
 			const float BarRadius = static_cast<float>(BarH) * 0.5f;
@@ -1230,11 +1244,13 @@ bool COSDManager::ShowModernVolumeOSD(int Volume, bool fMute, const OSDClientInf
 				const int FillW = std::max(BarH, (BarRight - BarLeft) * ClampedVol / 100);
 				const RECT rcFill = {BarLeft, BarTop, std::min(BarLeft + FillW, BarRight), BarTop + BarH};
 				if (fLight) {
+					Canvas.DrawCapsuleGlow(rcFill, BarRadius, Graphics::CColor(37, 99, 235, 34), 3.0f * Scale);
 					Canvas.FillRoundRectGradient(
 						Graphics::CColor(2, 132, 199, 255),
 						Graphics::CColor(37, 99, 235, 255),
 						rcFill, BarRadius, Graphics::GradientDirection::Horz);
 				} else {
+					Canvas.DrawCapsuleGlow(rcFill, BarRadius, Graphics::CColor(56, 189, 248, 46), 3.5f * Scale);
 					Canvas.FillRoundRectGradient(
 						Graphics::CColor(56, 189, 248, 255),
 						Graphics::CColor(96, 165, 250, 255),
@@ -1244,7 +1260,7 @@ bool COSDManager::ShowModernVolumeOSD(int Volume, bool fMute, const OSDClientInf
 		}
 
 		// 3. Value / "Silencio" readout (right)
-		const RECT rcLabel = {Width - PadX - LabelW, 0, Width - PadX, Height};
+		const RECT rcLabel = {rcCard.right - PadX - LabelW, rcCard.top, rcCard.right - PadX, rcCard.bottom};
 		Graphics::CBrush LabelBrush(
 			fMute
 				? (fLight ? Graphics::CColor(220, 38, 38, 255) : Graphics::CColor(248, 113, 113, 255))
@@ -1268,9 +1284,9 @@ bool COSDManager::ShowModernVolumeOSD(int Volume, bool fMute, const OSDClientInf
 		CPseudoOSD::ImageEffect::None,
 		CPseudoOSD::ImageFlag::DirectSource);
 	m_VolumeOSD.SetPosition(
-		ClientInfo.ClientRect.left + Margin,
-		ClientInfo.ClientRect.bottom - Height - Margin,
-		Width, Height);
+		ClientInfo.ClientRect.left + Margin - ShadowPad,
+		ClientInfo.ClientRect.bottom - Height - Margin - ShadowPad,
+		BmpW, BmpH);
 	return m_VolumeOSD.Show(m_pOptions->GetFadeTime(), false);
 }
 

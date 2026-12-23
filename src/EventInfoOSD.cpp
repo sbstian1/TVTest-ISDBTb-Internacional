@@ -157,12 +157,17 @@ bool CEventInfoOSD::AdjustPosition(RECT *pRect) const
 		const int RefW = std::min(Width, ::MulDiv(Height, 16, 9));
 		const float Scale = std::clamp(static_cast<float>(RefW) / 1280.0f, 0.65f, 3.20f);
 		const int Margin = std::max(12, static_cast<int>(24.0f * Scale));
+		const int ShadowPad = std::max(8, static_cast<int>(12.0f * Scale));
+		const int ShadowOffY = std::max(2, static_cast<int>(4.0f * Scale));
 		const int CardW = std::clamp(static_cast<int>(540.0f * Scale), 300, std::max(Width - Margin * 2, 300));
 		const int CardH = std::clamp(static_cast<int>(142.0f * Scale), 104, std::max(Height * 32 / 100, 104));
-		pRect->left = pRect->left + (Width - CardW) / 2;
-		pRect->right = pRect->left + CardW;
-		pRect->bottom -= Margin;
-		pRect->top = pRect->bottom - CardH;
+		const int CardLeft = pRect->left + (Width - CardW) / 2;
+		const int CardBottom = pRect->bottom - Margin;
+		const int CardTop = CardBottom - CardH;
+		pRect->left = CardLeft - ShadowPad;
+		pRect->right = CardLeft + CardW + ShadowPad;
+		pRect->top = CardTop - ShadowPad;
+		pRect->bottom = CardBottom + ShadowPad + ShadowOffY;
 		return pRect->left < pRect->right && pRect->top < pRect->bottom;
 	}
 
@@ -598,32 +603,30 @@ void CEventInfoOSD::DrawModern(Graphics::CCanvas &Canvas, const RECT &Rect) cons
 {
 	Canvas.Clear(0, 0, 0, 0);
 
-	const int CardW = Rect.right - Rect.left;
-	const int CardH = Rect.bottom - Rect.top;
-	if (CardW <= 16 || CardH <= 16)
+	const int TotalW = Rect.right - Rect.left;
+	const int TotalH = Rect.bottom - Rect.top;
+	if (TotalW <= 24 || TotalH <= 24)
 		return;
 
-	const float Scale = std::clamp(static_cast<float>(CardW) / 540.0f, 0.65f, 3.20f);
-	const float Radius = 14.0f * Scale;
-	const BYTE Alpha = static_cast<BYTE>(std::clamp<int>(m_ColorScheme.Back.Alpha + 68, 200, 236));
+	const float Scale = std::clamp(static_cast<float>(TotalW) / 564.0f, 0.65f, 3.20f);
+	const int ShadowPad = std::max(8, static_cast<int>(12.0f * Scale));
+	const int ShadowOffY = std::max(2, static_cast<int>(4.0f * Scale));
+	const RECT CardRect = {
+		Rect.left + ShadowPad,
+		Rect.top + ShadowPad,
+		Rect.right - ShadowPad,
+		Rect.bottom - ShadowPad - ShadowOffY
+	};
+	if (CardRect.right - CardRect.left <= 16 || CardRect.bottom - CardRect.top <= 16)
+		return;
 
-	if (m_fModernLight) {
-		Canvas.FillRoundRectGradient(
-			Graphics::CColor(248, 250, 253, static_cast<BYTE>(std::min<int>(Alpha + 6, 240))),
-			Graphics::CColor(232, 237, 245, static_cast<BYTE>(std::min<int>(Alpha + 14, 246))),
-			Rect, Radius, Graphics::GradientDirection::Vert);
-		Canvas.DrawRoundRect(Graphics::CColor(15, 23, 42, 42), std::max(1.0f, 1.15f * Scale), Rect, Radius);
-	} else {
-		Canvas.FillRoundRectGradient(
-			Graphics::CColor(28, 34, 46, Alpha),
-			Graphics::CColor(16, 20, 28, static_cast<BYTE>(std::min<int>(Alpha + 8, 245))),
-			Rect, Radius, Graphics::GradientDirection::Vert);
-		Canvas.DrawRoundRect(Graphics::CColor(255, 255, 255, 48), std::max(1.0f, 1.15f * Scale), Rect, Radius);
-	}
+	const float Radius = 15.0f * Scale;
+	const BYTE Alpha = 218;
+	Canvas.DrawLiquidGlassCard(CardRect, Radius, Scale, m_fModernLight, Alpha);
 
 	const int PadX = std::max(12, static_cast<int>(20.0f * Scale));
 	const int PadY = std::max(10, static_cast<int>(15.0f * Scale));
-	RECT Content = {Rect.left + PadX, Rect.top + PadY, Rect.right - PadX, Rect.bottom - PadY};
+	RECT Content = {CardRect.left + PadX, CardRect.top + PadY, CardRect.right - PadX, CardRect.bottom - PadY};
 	if (Content.left >= Content.right || Content.top >= Content.bottom)
 		return;
 
@@ -672,7 +675,7 @@ void CEventInfoOSD::DrawModern(Graphics::CCanvas &Canvas, const RECT &Rect) cons
 			const int TimeW = std::min<int>(TimeSz.cx + static_cast<int>(6.0f * Scale), (Content.right - Content.left) * 40 / 100);
 			const RECT rcTime = {TitleRight - TimeW, CurY, TitleRight, CurY + TitleH};
 			Graphics::CBrush TimeBrush(
-				m_fModernLight ? Graphics::CColor(71, 85, 105, 245) : Graphics::CColor(184, 198, 216, 240));
+				m_fModernLight ? Graphics::CColor(58, 66, 78, 250) : Graphics::CColor(214, 218, 224, 248));
 			Canvas.DrawText(
 				szTimeText, TimeFont, rcTime, &TimeBrush,
 				Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting |
@@ -754,11 +757,13 @@ void CEventInfoOSD::DrawModern(Graphics::CCanvas &Canvas, const RECT &Rect) cons
 				if (FillW > 0) {
 					const RECT rcFill = {rcTrack.left, CurY, std::min(rcTrack.left + std::max(FillW, BarH), rcTrack.right), CurY + BarH};
 					if (m_fModernLight) {
+						Canvas.DrawCapsuleGlow(rcFill, BarR, Graphics::CColor(37, 99, 235, 34), 3.0f * Scale);
 						Canvas.FillRoundRectGradient(
 							Graphics::CColor(2, 132, 199, 255),
 							Graphics::CColor(37, 99, 235, 255),
 							rcFill, BarR, Graphics::GradientDirection::Horz);
 					} else {
+						Canvas.DrawCapsuleGlow(rcFill, BarR, Graphics::CColor(56, 189, 248, 46), 3.5f * Scale);
 						Canvas.FillRoundRectGradient(
 							Graphics::CColor(56, 189, 248, 255),
 							Graphics::CColor(96, 165, 250, 255),
@@ -787,7 +792,7 @@ void CEventInfoOSD::DrawModern(Graphics::CCanvas &Canvas, const RECT &Rect) cons
 		if (!DescText.empty()) {
 			const RECT rcDesc = {Content.left, CurY, Content.right, Content.bottom};
 			Graphics::CBrush DescBrush(
-				m_fModernLight ? Graphics::CColor(51, 65, 85, 245) : Graphics::CColor(198, 210, 226, 242));
+				m_fModernLight ? Graphics::CColor(38, 44, 54, 252) : Graphics::CColor(226, 230, 236, 250));
 			Canvas.DrawText(
 				DescText.c_str(), DescFont, rcDesc, &DescBrush,
 				Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting |

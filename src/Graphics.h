@@ -177,6 +177,10 @@ namespace TVTest
 				const CColor &Color1, const CColor &Color2,
 				const RECT &Rect, float Radius, GradientDirection Direction);
 			bool DrawRoundRect(const CColor &Color, float Width, const RECT &Rect, float Radius);
+			bool DrawLiquidGlassCard(
+				const RECT &CardRect, float Radius, float Scale, bool fLight, BYTE Alpha = 192);
+			bool DrawCapsuleGlow(
+				const RECT &Rect, float Radius, const CColor &Color, float Spread);
 			Gdiplus::Graphics *GetNativeGraphics() const { return m_Graphics.get(); }
 			bool DrawText(
 				LPCTSTR pszText, const CFont &Font,
