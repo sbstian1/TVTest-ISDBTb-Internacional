@@ -891,22 +891,7 @@ void CEventInfoOSD::DrawSmart(Graphics::CCanvas &Canvas, const RECT &Rect) const
 			pGfx->FillPath(&bgBrush, &CardPath);
 		}
 
-		// Delicate top sheen inside capsule
-		{
-			const Gdiplus::GraphicsState st = pGfx->Save();
-			pGfx->SetClip(&CardPath, Gdiplus::CombineModeIntersect);
-			const float sheenH = std::max(h * 0.35f, 8.0f);
-			Gdiplus::LinearGradientBrush sheen(
-				Gdiplus::PointF(x, y),
-				Gdiplus::PointF(x, y + sheenH),
-				Gdiplus::Color(30, 220, 240, 255),
-				Gdiplus::Color(0, 220, 240, 255));
-			sheen.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
-			pGfx->FillRectangle(&sheen, x, y, w, sheenH);
-			pGfx->Restore(st);
-		}
-
-		// Crisp 1px luminous white outline (signature Samsung Tizen banner frame)
+		// Crisp 1px luminous white outline (signature Samsung Tizen banner frame — clean flat translucent body)
 		const float bw = std::max(1.1f, 1.25f * Scale);
 		const float ins = bw * 0.5f;
 		Gdiplus::GraphicsPath BorderPath;

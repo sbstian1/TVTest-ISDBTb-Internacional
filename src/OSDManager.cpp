@@ -1303,7 +1303,7 @@ void DrawSmartRibbonBackground(Gdiplus::Graphics *pGfx, const RECT &rcRibbon, fl
 	const Gdiplus::SmoothingMode OldMode = pGfx->GetSmoothingMode();
 	pGfx->SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
 
-	// 1. Harmonized deep midnight-navy -> steel-cobalt gradient matching the Smart EPG card
+	// 1. Smooth uniform horizontal gradient (no vertical/glass sheen split line, faithful to Smart TV ribbon)
 	{
 		Gdiplus::LinearGradientBrush bgBrush(
 			Gdiplus::PointF(x, y),
@@ -1323,27 +1323,7 @@ void DrawSmartRibbonBackground(Gdiplus::Graphics *pGfx, const RECT &rcRibbon, fl
 		pGfx->FillRectangle(&bgBrush, x, y, w, h);
 	}
 
-	// 2. Smooth upper glass sheen fading horizontally to 0% across full width (zero vertical seam!)
-	{
-		const float sheenH = std::max(h * 0.42f, 8.0f);
-		Gdiplus::LinearGradientBrush sheen(
-			Gdiplus::PointF(x, y),
-			Gdiplus::PointF(x + w, y),
-			Gdiplus::Color(26, 220, 240, 255),
-			Gdiplus::Color(0, 220, 240, 255));
-		Gdiplus::Color scols[4] = {
-			Gdiplus::Color(26, 220, 240, 255),
-			Gdiplus::Color(20, 220, 240, 255),
-			Gdiplus::Color(8,  220, 240, 255),
-			Gdiplus::Color(0,  220, 240, 255)
-		};
-		Gdiplus::REAL spos[4] = {0.0f, 0.40f, 0.72f, 1.0f};
-		sheen.SetInterpolationColors(scols, spos, 4);
-		sheen.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
-		pGfx->FillRectangle(&sheen, x, y, w, sheenH);
-	}
-
-	// 3. Crisp pure-white top & bottom horizontal lines ONLY (open left & right ends like original Smart TV!)
+	// 2. Crisp pure-white top & bottom horizontal lines ONLY (open left & right ends like original Smart TV!)
 	const float lineW = std::max(1.25f, 1.45f * Scale);
 	{
 		Gdiplus::LinearGradientBrush borderBrush(
