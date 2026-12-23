@@ -230,6 +230,7 @@ INT_PTR COSDOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam)
 				DlgComboBox_AddString(hDlg, IDC_OSDOPTIONS_STYLE, LangMgr.Translate(TEXT("Moderno (Oscuro)")));
 				DlgComboBox_AddString(hDlg, IDC_OSDOPTIONS_STYLE, LangMgr.Translate(TEXT("Moderno (Claro)")));
 				DlgComboBox_AddString(hDlg, IDC_OSDOPTIONS_STYLE, LangMgr.Translate(TEXT("Smart")));
+				DlgComboBox_AddString(hDlg, IDC_OSDOPTIONS_STYLE, LangMgr.Translate(TEXT("Smart2")));
 				DlgComboBox_SetCurSel(hDlg, IDC_OSDOPTIONS_STYLE, static_cast<int>(m_OSDStyle));
 			}
 			m_CurTextColor = m_TextColor;

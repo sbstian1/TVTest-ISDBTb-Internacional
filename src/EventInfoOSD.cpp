@@ -159,10 +159,10 @@ bool CEventInfoOSD::AdjustPosition(RECT *pRect) const
 		const int Margin = std::max(12, static_cast<int>(24.0f * Scale));
 		const int ShadowPad = std::max(8, static_cast<int>(12.0f * Scale));
 		const int ShadowOffY = std::max(2, static_cast<int>(4.0f * Scale));
-		const int BaseW = m_fSmartStyle ? 680 : 540;
-		const int BaseH = m_fSmartStyle ? 158 : 142;
+		const int BaseW = m_fSmart2Style ? 860 : (m_fSmartStyle ? 680 : 540);
+		const int BaseH = m_fSmart2Style ? 186 : (m_fSmartStyle ? 158 : 142);
 		const int CardW = std::clamp(static_cast<int>(BaseW * Scale), 300, std::max(Width - Margin * 2, 300));
-		const int CardH = std::clamp(static_cast<int>(BaseH * Scale), 104, std::max(Height * 34 / 100, 104));
+		const int CardH = std::clamp(static_cast<int>(BaseH * Scale), 104, std::max(Height * 38 / 100, 104));
 		const int CardLeft = pRect->left + (Width - CardW) / 2;
 		const int CardBottom = pRect->bottom - Margin;
 		const int CardTop = CardBottom - CardH;
@@ -259,7 +259,9 @@ bool CEventInfoOSD::CreateBitmap(int Width, int Height)
 void CEventInfoOSD::Draw(Graphics::CCanvas &Canvas, const RECT &Rect) const
 {
 	if (m_fModernStyle) {
-		if (m_fSmartStyle)
+		if (m_fSmart2Style)
+			DrawSmart2(Canvas, Rect);
+		else if (m_fSmartStyle)
 			DrawSmart(Canvas, Rect);
 		else
 			DrawModern(Canvas, Rect);
@@ -806,7 +808,6 @@ void CEventInfoOSD::DrawModern(Graphics::CCanvas &Canvas, const RECT &Rect) cons
 	}
 }
 
-
 void CEventInfoOSD::DrawSmart(Graphics::CCanvas &Canvas, const RECT &Rect) const
 {
 	Canvas.Clear(0, 0, 0, 0);
@@ -1090,8 +1091,8 @@ void CEventInfoOSD::DrawSmart(Graphics::CCanvas &Canvas, const RECT &Rect) const
 	if (RightW > 40) {
 		int RY = Content.top + std::max(2, static_cast<int>(2.0f * Scale));
 
-		// Line 1: Broadcast & Audio codec ("Aire DTV | HE-AAC")
-		String TechLine = TEXT("Aire DTV");
+		// Line 1: Broadcast & Audio codec ("Aire DTV | HE-AAC", localized)
+		String TechLine = GetAppClass().LanguageManager.Translate(TEXT("Aire DTV"));
 		String AudioCodec;
 		const auto *pAnalyzer = GetAppClass().CoreEngine.GetFilter<LibISDB::AnalyzerFilter>();
 		const int ServiceIndex = GetAppClass().CoreEngine.GetServiceIndex();
@@ -1263,6 +1264,496 @@ void CEventInfoOSD::DrawSmart(Graphics::CCanvas &Canvas, const RECT &Rect) const
 				DescText.c_str(), DescFont, rcDesc, &DescBrush,
 				Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting |
 				Graphics::TextFlag::Format_EndEllipsis | Graphics::TextFlag::Format_ClipLastLine);
+		}
+	}
+}
+
+
+void CEventInfoOSD::DrawSmart2(Graphics::CCanvas &Canvas, const RECT &Rect) const
+{
+	Canvas.Clear(0, 0, 0, 0);
+
+	const int TotalW = Rect.right - Rect.left;
+	const int TotalH = Rect.bottom - Rect.top;
+	if (TotalW <= 24 || TotalH <= 24)
+		return;
+
+	const float Scale = std::clamp(static_cast<float>(TotalW) / 884.0f, 0.65f, 3.20f);
+	const int ShadowPad = std::max(8, static_cast<int>(12.0f * Scale));
+	const int ShadowOffY = std::max(2, static_cast<int>(4.0f * Scale));
+	const RECT CardRect = {
+		Rect.left + ShadowPad,
+		Rect.top + ShadowPad,
+		Rect.right - ShadowPad,
+		Rect.bottom - ShadowPad - ShadowOffY
+	};
+	const int CardW = CardRect.right - CardRect.left;
+	const int CardH = CardRect.bottom - CardRect.top;
+	if (CardW <= 40 || CardH <= 40)
+		return;
+
+	const float Radius = 10.0f * Scale;
+
+	// 1. Sleek LG webOS cool slate-gray translucent panel (clean flat translucent, whisper-thin rim)
+	if (Gdiplus::Graphics *pGfx = Canvas.GetNativeGraphics()) {
+		const Gdiplus::SmoothingMode OldMode = pGfx->GetSmoothingMode();
+		pGfx->SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+
+		const float x = static_cast<float>(CardRect.left);
+		const float y = static_cast<float>(CardRect.top);
+		const float w = static_cast<float>(CardW);
+		const float h = static_cast<float>(CardH);
+
+		auto MakeRPath = [](Gdiplus::GraphicsPath *pPath, float rx, float ry, float rw, float rh, float rad) {
+			const float r = std::clamp(rad, 0.0f, std::min(rw, rh) * 0.5f);
+			const float d = r * 2.0f;
+			pPath->Reset();
+			pPath->AddArc(rx, ry, d, d, 180.0f, 90.0f);
+			pPath->AddArc(rx + rw - d, ry, d, d, 270.0f, 90.0f);
+			pPath->AddArc(rx + rw - d, ry + rh - d, d, d, 0.0f, 90.0f);
+			pPath->AddArc(rx, ry + rh - d, d, d, 90.0f, 90.0f);
+			pPath->CloseFigure();
+		};
+
+		// Soft outer drop shadow
+		const float MaxSpread = std::max(6.0f, 9.5f * Scale);
+		const float OffY = std::max(2.0f, 4.0f * Scale);
+		for (int i = 5; i >= 1; --i) {
+			const float t = static_cast<float>(i) / 5.0f;
+			const float s = MaxSpread * t;
+			const BYTE sa = static_cast<BYTE>(std::clamp<int>(static_cast<int>(18.0f * (1.0f - t * 0.78f)), 2, 20));
+			Gdiplus::GraphicsPath sp;
+			MakeRPath(&sp, x - s, y - s * 0.55f + OffY, w + s * 2.0f, h + s * 1.55f, Radius + s * 0.5f);
+			Gdiplus::SolidBrush sb(Gdiplus::Color(sa, 0, 4, 10));
+			pGfx->FillPath(&sb, &sp);
+		}
+
+		// Cool webOS matte slate-gray translucent fill (faithful to LG webOS tone)
+		Gdiplus::GraphicsPath CardPath;
+		MakeRPath(&CardPath, x, y, w, h, Radius);
+		Gdiplus::LinearGradientBrush bgBrush(
+			Gdiplus::PointF(x, y),
+			Gdiplus::PointF(x, y + h),
+			Gdiplus::Color(216, 86, 98, 110),
+			Gdiplus::Color(224, 62, 72, 84));
+		bgBrush.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
+		pGfx->FillPath(&bgBrush, &CardPath);
+
+		// Subtle 1px outer hairline
+		const float bw = std::max(1.0f, 1.0f * Scale);
+		Gdiplus::GraphicsPath bPath;
+		MakeRPath(&bPath, x + bw * 0.5f, y + bw * 0.5f, w - bw, h - bw, std::max(0.0f, Radius - bw * 0.5f));
+		Gdiplus::Pen bPen(Gdiplus::Color(36, 255, 255, 255), bw);
+		pGfx->DrawPath(&bPen, &bPath);
+
+		pGfx->SetSmoothingMode(OldMode);
+	}
+
+	const int PadX = std::max(16, static_cast<int>(24.0f * Scale));
+	const int PadY = std::max(12, static_cast<int>(16.0f * Scale));
+	const RECT Content = {CardRect.left + PadX, CardRect.top + PadY, CardRect.right - PadX, CardRect.bottom - PadY};
+	const int ContentW = Content.right - Content.left;
+	const int ContentH = Content.bottom - Content.top;
+	if (ContentW <= 40 || ContentH <= 40)
+		return;
+
+	const CChannelInfo *pCurCh = GetAppClass().ChannelManager.GetCurrentChannelInfo();
+	const bool fMatchesCurCh = (pCurCh != nullptr
+		&& pCurCh->GetNetworkID() == m_EventInfo.NetworkID
+		&& pCurCh->GetServiceID() == m_EventInfo.ServiceID);
+
+	// Split channel number into Major + Minor for webOS superscript style ("11" + "-1")
+	String MajorNo, MinorNo;
+	if (fMatchesCurCh && pCurCh->GetChannelNo() > 0) {
+		TCHAR szNo[32] = {};
+		pCurCh->FormatChannelNo(szNo, lengthof(szNo));
+		const String fullNo = szNo;
+		const size_t dotPos = fullNo.find(_T('.'));
+		if (dotPos != String::npos) {
+			MajorNo = fullNo.substr(0, dotPos);
+			MinorNo = TEXT("-") + fullNo.substr(dotPos + 1);
+		} else {
+			MajorNo = fullNo;
+		}
+	}
+
+	const Graphics::TextFlag SingleFlags =
+		Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting |
+		Graphics::TextFlag::Format_VertCenter | Graphics::TextFlag::Format_NoWrap |
+		Graphics::TextFlag::Format_EndEllipsis;
+
+	const int BadgeRowH = std::max(16, static_cast<int>(20.0f * Scale));
+	const int MainBottom = Content.bottom - BadgeRowH - std::max(8, static_cast<int>(10.0f * Scale));
+
+	// ==================== LEFT COLUMN: Tight Superscript "11-1" + Channel Logo ====================
+	int ActualNumW = 0;
+	int LeftY = Content.top;
+
+	if (!MajorNo.empty()) {
+		if (Gdiplus::Graphics *pGfx = Canvas.GetNativeGraphics()) {
+			const Gdiplus::TextRenderingHint OldHint = pGfx->GetTextRenderingHint();
+			pGfx->SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+
+			const Gdiplus::StringFormat *pTypo = Gdiplus::StringFormat::GenericTypographic();
+			const float majPx = std::max(26.0f, 44.0f * Scale);
+			const float minPx = std::max(15.0f, 25.0f * Scale);
+			Gdiplus::FontFamily fam(L"Segoe UI");
+			Gdiplus::Font majFont(&fam, majPx, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+			Gdiplus::Font minFont(&fam, minPx, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+			Gdiplus::SolidBrush whiteBr(Gdiplus::Color(255, 250, 252, 255));
+
+			Gdiplus::RectF majBounds, minBounds;
+			pGfx->MeasureString(MajorNo.c_str(), -1, &majFont, Gdiplus::PointF(0, 0), pTypo, &majBounds);
+			const float baseX = static_cast<float>(Content.left);
+			const float baseY = static_cast<float>(LeftY) - 4.0f * Scale;
+			pGfx->DrawString(MajorNo.c_str(), -1, &majFont, Gdiplus::PointF(baseX, baseY), pTypo, &whiteBr);
+
+			float totalW = majBounds.Width;
+			if (!MinorNo.empty()) {
+				pGfx->MeasureString(MinorNo.c_str(), -1, &minFont, Gdiplus::PointF(0, 0), pTypo, &minBounds);
+				const float minX = baseX + majBounds.Width + 2.0f * Scale;
+				const float minY = baseY + 3.0f * Scale;
+				pGfx->DrawString(MinorNo.c_str(), -1, &minFont, Gdiplus::PointF(minX, minY), pTypo, &whiteBr);
+				totalW = (minX - baseX) + minBounds.Width;
+			}
+			ActualNumW = static_cast<int>(std::ceil(totalW));
+			LeftY += static_cast<int>(majPx) + std::max(4, static_cast<int>(6.0f * Scale));
+
+			pGfx->SetTextRenderingHint(OldHint);
+		}
+	}
+
+	const int LeftColW = std::clamp(
+		std::max(ActualNumW, static_cast<int>(64.0f * Scale)),
+		static_cast<int>(64.0f * Scale),
+		ContentW / 4);
+
+	// Frameless rounded channel logo below "11-1" (matching webOS thumbnail slot)
+	if (m_Style.fShowLogo && LeftY + 22 < MainBottom) {
+		const Graphics::CImage *pLogo = fMatchesCurCh
+			? GetAppClass().LogoManager.GetChannelLogoImage(*pCurCh, CLogoManager::LOGOTYPE_BIG)
+			: GetAppClass().LogoManager.GetAssociatedLogoImage(
+				m_EventInfo.NetworkID, m_EventInfo.ServiceID, CLogoManager::LOGOTYPE_BIG);
+		if (pLogo != nullptr && pLogo->IsCreated() && pLogo->GetWidth() > 0 && pLogo->GetHeight() > 0) {
+			const int AvW = std::min(LeftColW, static_cast<int>(76.0f * Scale));
+			const int AvH = std::min(MainBottom - LeftY - 2, static_cast<int>(54.0f * Scale));
+			if (AvW > 12 && AvH > 12) {
+				int DrawW = AvW;
+				int DrawH = ::MulDiv(DrawW, pLogo->GetHeight(), pLogo->GetWidth());
+				if (DrawH > AvH) {
+					DrawH = AvH;
+					DrawW = ::MulDiv(DrawH, pLogo->GetWidth(), pLogo->GetHeight());
+				}
+				Canvas.DrawImageRoundRect(
+					Content.left, LeftY, DrawW, DrawH,
+					pLogo, 0, 0, pLogo->GetWidth(), pLogo->GetHeight(),
+					6.0f * Scale, 1.0f);
+			}
+		}
+	}
+
+	// ==================== RIGHT CONTENT AREA ====================
+	const int BodyX = Content.left + LeftColW + std::max(14, static_cast<int>(20.0f * Scale));
+	int CurY = Content.top;
+
+	const int ChFontSize    = std::max(13, static_cast<int>(16.5f * Scale));
+	const int TitleFontSize = std::max(14, static_cast<int>(18.5f * Scale));
+	const int TimeFontSize  = std::max(11, static_cast<int>(13.5f * Scale));
+	const int DescFontSize  = std::max(11, static_cast<int>(14.5f * Scale));
+
+	LOGFONT lf = m_Font; lf.lfWidth = 0;
+	lf.lfHeight = -ChFontSize; lf.lfWeight = FW_BOLD;
+	Graphics::CFont ChFont(lf);
+
+	lf = m_TitleFont; lf.lfWidth = 0;
+	lf.lfHeight = -TitleFontSize; lf.lfWeight = FW_BOLD;
+	Graphics::CFont TitleFont(lf);
+
+	lf = m_Font; lf.lfWidth = 0;
+	lf.lfHeight = -TimeFontSize; lf.lfWeight = FW_NORMAL;
+	Graphics::CFont TimeFont(lf);
+
+	lf.lfHeight = -DescFontSize; lf.lfWeight = FW_NORMAL;
+	Graphics::CFont DescFont(lf);
+
+	// Row 1: "CHV HD   DTV [antenna]"
+	const int ChRowH = ChFontSize + std::max(3, static_cast<int>(4.0f * Scale));
+	if (fMatchesCurCh && BodyX < Content.right) {
+		SIZE chSz = {Content.right - BodyX, ChRowH * 2};
+		Canvas.GetTextSize(pCurCh->GetName(), ChFont, SingleFlags, &chSz);
+		const int ChW = std::min<int>(chSz.cx + static_cast<int>(2.0f * Scale), Content.right - BodyX);
+		const RECT rcCh = {BodyX, CurY, BodyX + ChW, CurY + ChRowH};
+		Graphics::CBrush ChBrush(Graphics::CColor(248, 250, 255, 255));
+		Canvas.DrawText(pCurCh->GetName(), ChFont, rcCh, &ChBrush, SingleFlags);
+
+		// Tiny "DTV" tag + authentic LG webOS A-frame antenna with side radio waves ((A))
+		const int TagX = BodyX + ChW + std::max(8, static_cast<int>(10.0f * Scale));
+		if (TagX + static_cast<int>(46.0f * Scale) < Content.right) {
+			LOGFONT lfDtv = m_Font;
+			lfDtv.lfHeight = -std::max(8, static_cast<int>(9.5f * Scale));
+			lfDtv.lfWidth = 0;
+			lfDtv.lfWeight = FW_BOLD;
+			Graphics::CFont DtvFont(lfDtv);
+			const RECT rcDtv = {TagX, CurY, TagX + static_cast<int>(26.0f * Scale), CurY + ChRowH};
+			Graphics::CBrush DtvBrush(Graphics::CColor(220, 228, 238, 230));
+			Canvas.DrawText(TEXT("DTV"), DtvFont, rcDtv, &DtvBrush, SingleFlags);
+
+			if (Gdiplus::Graphics *pGfx = Canvas.GetNativeGraphics()) {
+				const Gdiplus::SmoothingMode OldM = pGfx->GetSmoothingMode();
+				pGfx->SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+				const float ax = static_cast<float>(TagX) + 33.0f * Scale;
+				const float ay = static_cast<float>(CurY) + static_cast<float>(ChRowH) * 0.52f;
+				const Gdiplus::Pen ap(Gdiplus::Color(230, 232, 238, 246), std::max(1.0f, 1.15f * Scale));
+				const Gdiplus::Pen wp(Gdiplus::Color(200, 224, 232, 242), std::max(0.9f, 1.0f * Scale));
+				// A-frame broadcast tower + crossbar
+				pGfx->DrawLine(&ap, ax, ay - 3.5f * Scale, ax - 2.6f * Scale, ay + 4.5f * Scale);
+				pGfx->DrawLine(&ap, ax, ay - 3.5f * Scale, ax + 2.6f * Scale, ay + 4.5f * Scale);
+				pGfx->DrawLine(&ap, ax - 1.6f * Scale, ay + 1.5f * Scale, ax + 1.6f * Scale, ay + 1.5f * Scale);
+				// Side radio waves (( )) around tower tip
+				const float ty = ay - 3.5f * Scale;
+				pGfx->DrawArc(&wp, ax - 3.6f * Scale, ty - 3.2f * Scale, 7.2f * Scale, 6.4f * Scale, 135.0f, 90.0f);
+				pGfx->DrawArc(&wp, ax - 3.6f * Scale, ty - 3.2f * Scale, 7.2f * Scale, 6.4f * Scale, 315.0f, 90.0f);
+				pGfx->DrawArc(&wp, ax - 6.0f * Scale, ty - 5.2f * Scale, 12.0f * Scale, 10.4f * Scale, 140.0f, 80.0f);
+				pGfx->DrawArc(&wp, ax - 6.0f * Scale, ty - 5.2f * Scale, 12.0f * Scale, 10.4f * Scale, 320.0f, 80.0f);
+				pGfx->SetSmoothingMode(OldM);
+			}
+		}
+	}
+	CurY += ChRowH + std::max(2, static_cast<int>(3.0f * Scale));
+
+	// Row 2: Program title ("Contigo en directo")
+	const int TitleRowH = TitleFontSize + std::max(4, static_cast<int>(5.0f * Scale));
+	if (!m_EventInfo.EventName.empty() && BodyX < Content.right) {
+		const RECT rcTitle = {BodyX, CurY, Content.right, CurY + TitleRowH};
+		Graphics::CBrush WhiteBrush(Graphics::CColor(252, 254, 255, 255));
+		Canvas.DrawText(m_EventInfo.EventName.c_str(), TitleFont, rcTitle, &WhiteBrush, SingleFlags);
+	}
+	CurY += TitleRowH + std::max(4, static_cast<int>(6.0f * Scale));
+
+	// Row 3: Time range ("15:30 - 17:30") + subtle progress bar
+	const int TimeRowH = TimeFontSize + std::max(3, static_cast<int>(4.0f * Scale));
+	int BarLeft = BodyX;
+	TCHAR szTimeText[EpgUtil::MAX_EVENT_TIME_LENGTH] = {};
+	if (EpgUtil::FormatEventTime(
+				m_EventInfo, szTimeText, lengthof(szTimeText),
+				EpgUtil::FormatEventTimeFlag::UndecidedText) > 0) {
+		SIZE tSz = {Content.right - BodyX, TimeRowH * 2};
+		Canvas.GetTextSize(szTimeText, TimeFont, SingleFlags, &tSz);
+		const int tW = std::min<int>(tSz.cx + static_cast<int>(6.0f * Scale), (Content.right - BodyX) / 2);
+		const RECT rcTime = {BodyX, CurY, BodyX + tW, CurY + TimeRowH};
+		Graphics::CBrush TimeBrush(Graphics::CColor(214, 224, 236, 235));
+		Canvas.DrawText(szTimeText, TimeFont, rcTime, &TimeBrush, SingleFlags);
+		BarLeft = BodyX + tW + std::max(10, static_cast<int>(14.0f * Scale));
+	}
+	if (m_EventInfo.StartTime.IsValid() && m_EventInfo.Duration > 0 && BarLeft + 40 < Content.right) {
+		LibISDB::DateTime CurTime;
+		if (LibISDB::GetCurrentEPGTime(&CurTime)) {
+			const long long Elapsed = CurTime.DiffSeconds(m_EventInfo.StartTime);
+			if (Elapsed >= 0 && Elapsed <= static_cast<long long>(m_EventInfo.Duration)) {
+				const int BarW = std::min<int>(Content.right - BarLeft, static_cast<int>(170.0f * Scale));
+				const int BarH = std::max(3, static_cast<int>(4.0f * Scale));
+				const int BarY = CurY + (TimeRowH - BarH) / 2;
+				const float BarR = static_cast<float>(BarH) * 0.5f;
+				const RECT rcTrk = {BarLeft, BarY, BarLeft + BarW, BarY + BarH};
+				Graphics::CBrush TrkBrush(Graphics::CColor(255, 255, 255, 65));
+				Canvas.FillRoundRect(&TrkBrush, rcTrk, BarR);
+				const int FillW = static_cast<int>((static_cast<long long>(BarW) * Elapsed) / m_EventInfo.Duration);
+				if (FillW > 0) {
+					const RECT rcFill = {BarLeft, BarY, std::min(BarLeft + std::max(FillW, BarH), BarLeft + BarW), BarY + BarH};
+					Graphics::CBrush FillBrush(Graphics::CColor(246, 250, 255, 245));
+					Canvas.FillRoundRect(&FillBrush, rcFill, BarR);
+				}
+			}
+		}
+	}
+	CurY += TimeRowH + std::max(6, static_cast<int>(8.0f * Scale));
+
+	// Row 4: Clean synopsis text
+	if (CurY < MainBottom && BodyX < Content.right) {
+		String DescText = m_EventInfo.EventText;
+		StringUtility::Trim(DescText, TEXT(" \t\r\n"));
+		if (DescText.empty() && !m_EventInfo.ExtendedText.empty()) {
+			for (const auto &Ext : m_EventInfo.ExtendedText) {
+				String t = Ext.Text;
+				StringUtility::Trim(t, TEXT(" \t\r\n"));
+				if (!t.empty()) {
+					DescText = std::move(t);
+					break;
+				}
+			}
+		}
+		if (!DescText.empty()) {
+			const RECT rcDesc = {BodyX, CurY, Content.right, MainBottom};
+			Graphics::CBrush DescBrush(Graphics::CColor(238, 244, 250, 245));
+			Canvas.DrawText(
+				DescText.c_str(), DescFont, rcDesc, &DescBrush,
+				Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting |
+				Graphics::TextFlag::Format_EndEllipsis | Graphics::TextFlag::Format_ClipLastLine);
+		}
+	}
+
+	// ==================== BOTTOM METADATA BADGES ROW (webOS white pill tags!) ====================
+	// [HD] [16:9] [1080i] [HE-AAC] [CC] [16]
+	{
+		struct TagItem {
+			String Label;
+			Graphics::CColor Bg;
+			Graphics::CColor Fg;
+		};
+		std::vector<TagItem> Tags;
+		const Graphics::CColor WhiteBg(246, 249, 252, 246);
+		const Graphics::CColor DarkFg(30, 38, 48, 255);
+
+		if (!m_EventInfo.VideoList.empty()) {
+			const uint8_t ct = m_EventInfo.VideoList[0].ComponentType;
+			const EpgUtil::VideoType vt = EpgUtil::GetVideoType(ct);
+			if (vt == EpgUtil::VideoType::HD)
+				Tags.push_back({TEXT("HD"), WhiteBg, DarkFg});
+			else if (vt == EpgUtil::VideoType::SD)
+				Tags.push_back({TEXT("SD"), WhiteBg, DarkFg});
+
+			// Aspect ratio tag (16:9 / 4:3)
+			const uint8_t lowNibble = ct & 0x0F;
+			if (lowNibble == 0x01)
+				Tags.push_back({TEXT("4:3"), WhiteBg, DarkFg});
+			else if (lowNibble >= 0x02 && lowNibble <= 0x04)
+				Tags.push_back({TEXT("16:9"), WhiteBg, DarkFg});
+
+			// Resolution tag (1080i, 1080p, 720p, 480i, 480p, 4K)
+			LPCTSTR pszRes = nullptr;
+			switch (ct & 0xF0) {
+			case 0x00: if (ct >= 0x01 && ct <= 0x04) pszRes = TEXT("480i"); break;
+			case 0x90: if (ct >= 0x91 && ct <= 0x94) pszRes = TEXT("2160p"); break;
+			case 0xA0: if (ct >= 0xA1 && ct <= 0xA4) pszRes = TEXT("480p"); break;
+			case 0xB0: if (ct >= 0xB1 && ct <= 0xB4) pszRes = TEXT("1080i"); break;
+			case 0xC0: if (ct >= 0xC1 && ct <= 0xC4) pszRes = TEXT("720p"); break;
+			case 0xE0: if (ct >= 0xE1 && ct <= 0xE4) pszRes = TEXT("1080p"); break;
+			}
+			if (pszRes != nullptr)
+				Tags.push_back({pszRes, WhiteBg, DarkFg});
+		}
+
+		// Live audio codec tag (HE-AAC, HE-AAC v2, AAC-LC, AAC-LATM, AC-3)
+		String AudioTag;
+		bool fHasCC = false;
+		const auto *pAnalyzer = GetAppClass().CoreEngine.GetFilter<LibISDB::AnalyzerFilter>();
+		const int ServiceIndex = GetAppClass().CoreEngine.GetServiceIndex();
+		if (fMatchesCurCh && pAnalyzer != nullptr && ServiceIndex >= 0
+				&& pAnalyzer->GetServiceID(ServiceIndex) == m_EventInfo.ServiceID) {
+			LibISDB::AnalyzerFilter::ESInfo AudioES;
+			const int AudioIdx = GetAppClass().CoreEngine.GetAudioStream();
+			if ((AudioIdx >= 0 && pAnalyzer->GetAudioESInfo(ServiceIndex, AudioIdx, &AudioES))
+					|| pAnalyzer->GetAudioESInfo(ServiceIndex, 0, &AudioES)) {
+				if (AudioES.AACProfileAndLevel != 0xFF) {
+					if ((AudioES.AACProfileAndLevel >= 0x30 && AudioES.AACProfileAndLevel <= 0x33)
+							|| (AudioES.AACProfileAndLevel >= 0x60 && AudioES.AACProfileAndLevel <= 0x63))
+						AudioTag = TEXT("HE-AAC v2");
+					else if ((AudioES.AACProfileAndLevel >= 0x2C && AudioES.AACProfileAndLevel <= 0x2F)
+							|| (AudioES.AACProfileAndLevel >= 0x58 && AudioES.AACProfileAndLevel <= 0x5B))
+						AudioTag = TEXT("HE-AAC");
+					else
+						AudioTag = TEXT("AAC-LC");
+				} else if (AudioES.StreamType == LibISDB::STREAM_TYPE_MPEG4_AUDIO) {
+					AudioTag = TEXT("AAC-LATM");
+				} else if (AudioES.StreamType == LibISDB::STREAM_TYPE_AAC) {
+					AudioTag = TEXT("AAC");
+				} else if (AudioES.StreamType == LibISDB::STREAM_TYPE_AC3) {
+					AudioTag = TEXT("AC-3");
+				}
+			}
+			if (pAnalyzer->GetCaptionESCount(ServiceIndex) > 0)
+				fHasCC = true;
+		}
+		if (AudioTag.empty() && !m_EventInfo.AudioList.empty()) {
+			const auto *pMainAudio = m_EventInfo.GetMainAudioInfo();
+			if (pMainAudio != nullptr && pMainAudio->StreamContent == 0x06) {
+				const uint8_t AType = pMainAudio->ComponentType;
+				if (AType == 0x43 || AType == 0x44)
+					AudioTag = TEXT("HE-AAC v2");
+				else if ((AType >= 0x01 && AType <= 0x09) || (AType >= 0x40 && AType <= 0x47))
+					AudioTag = TEXT("HE-AAC");
+				else if ((AType >= 0x51 && AType <= 0x59) || (AType >= 0x9F && AType <= 0xA1))
+					AudioTag = TEXT("AAC-LC");
+			}
+		}
+		if (!AudioTag.empty())
+			Tags.push_back({AudioTag, WhiteBg, DarkFg});
+		if (fHasCC)
+			Tags.push_back({TEXT("CC"), WhiteBg, DarkFg});
+
+		// Parental Rating badge
+		if (m_EventInfo.ParentalRating != 0) {
+			const bool fIsJapan = (m_EventInfo.ParentalRatingCountryCode == 0x4A504E);
+			TCHAR szRatingBuf[8] = {};
+			LPCTSTR pszRating = nullptr;
+			Graphics::CColor BackColor(0, 0, 0, 0);
+			Graphics::CColor TextColor(255, 255, 255, 255);
+			if (fIsJapan && m_EventInfo.ParentalRating >= 0x01 && m_EventInfo.ParentalRating <= 0x0F) {
+				const int Age = static_cast<int>(m_EventInfo.ParentalRating) + 3;
+				StringFormat(szRatingBuf, TEXT("{}+"), Age);
+				pszRating = szRatingBuf;
+				BackColor = (Age >= 18) ? Graphics::CColor(30, 30, 34, 245)
+					: (Age >= 15) ? Graphics::CColor(237, 28, 36, 245)
+					: (Age >= 12) ? Graphics::CColor(247, 148, 29, 245)
+					: Graphics::CColor(0, 174, 239, 245);
+			} else if (!fIsJapan) {
+				switch (m_EventInfo.ParentalRating & 0x0F) {
+				case 0x01: pszRating = TEXT("L");  BackColor = Graphics::CColor(0, 166, 81, 245);   break;
+				case 0x02: pszRating = TEXT("10"); BackColor = Graphics::CColor(0, 174, 239, 245);  break;
+				case 0x03: pszRating = TEXT("12"); BackColor = Graphics::CColor(255, 210, 0, 245);  TextColor = Graphics::CColor(20, 20, 20, 255); break;
+				case 0x04: pszRating = TEXT("14"); BackColor = Graphics::CColor(247, 148, 29, 245); break;
+				case 0x05: pszRating = TEXT("16"); BackColor = Graphics::CColor(237, 28, 36, 245);  break;
+				case 0x06: pszRating = TEXT("18"); BackColor = Graphics::CColor(30, 30, 34, 245);   break;
+				}
+			}
+			if (pszRating != nullptr)
+				Tags.push_back({pszRating, BackColor, TextColor});
+		}
+
+		if (!Tags.empty()) {
+			LOGFONT lfTag = m_TitleFont;
+			lfTag.lfHeight = -std::max(9, static_cast<int>(11.5f * Scale));
+			lfTag.lfWidth = 0;
+			lfTag.lfWeight = FW_BOLD;
+			Graphics::CFont TagFont(lfTag);
+
+			const int TagY = Content.bottom - BadgeRowH;
+			int TX = Content.left;
+			const int PadTX = std::max(5, static_cast<int>(7.0f * Scale));
+			const int GapTX = std::max(5, static_cast<int>(7.0f * Scale));
+
+			for (const auto &tag : Tags) {
+				SIZE sz = {Content.right - TX, BadgeRowH};
+				if (sz.cx <= PadTX * 2)
+					break;
+				Canvas.GetTextSize(tag.Label.c_str(), TagFont, SingleFlags, &sz);
+				const int TW = std::min<int>(std::max<int>(BadgeRowH + 4, sz.cx + PadTX * 2), Content.right - TX);
+				const RECT rcT = {TX, TagY, TX + TW, TagY + BadgeRowH};
+				Graphics::CBrush bg(tag.Bg);
+				Canvas.FillRoundRect(&bg, rcT, 3.0f * Scale);
+				Graphics::CBrush fg(tag.Fg);
+				Canvas.DrawText(
+					tag.Label.c_str(), TagFont, rcT, &fg,
+					Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Format_HorzCenter |
+					Graphics::TextFlag::Format_VertCenter | Graphics::TextFlag::Format_NoWrap | Graphics::TextFlag::Format_NoClip);
+				TX += TW + GapTX;
+
+				// Right after "CC" badge, show crisp "Subtítulos" label (matching webOS Photo 4)
+				if (tag.Label == TEXT("CC") && TX + static_cast<int>(70.0f * Scale) < Content.right) {
+					LPCTSTR pszSubLbl = GetAppClass().LanguageManager.Translate(TEXT("Subtítulos"));
+					LOGFONT lfSubL = m_Font;
+					lfSubL.lfHeight = -std::max(10, static_cast<int>(12.0f * Scale));
+					lfSubL.lfWidth = 0;
+					lfSubL.lfWeight = FW_NORMAL;
+					Graphics::CFont SubLFont(lfSubL);
+					SIZE subSz = {Content.right - TX, BadgeRowH};
+					Canvas.GetTextSize(pszSubLbl, SubLFont, SingleFlags, &subSz);
+					const RECT rcSubL = {TX, TagY, std::min<int>(TX + subSz.cx + 6, Content.right), TagY + BadgeRowH};
+					Graphics::CBrush SubLBrush(Graphics::CColor(235, 242, 250, 242));
+					Canvas.DrawText(pszSubLbl, SubLFont, rcSubL, &SubLBrush, SingleFlags);
+					TX = rcSubL.right + GapTX;
+				}
+			}
 		}
 	}
 }
