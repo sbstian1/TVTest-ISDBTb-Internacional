@@ -68,31 +68,42 @@ constexpr REFERENCE_TIME CalcFrameTime(LONGLONG Frames, bool OneSeg = false) {
 	return Frames * REFERENCE_TIME_SECOND * FRAME_RATE_FACTOR / (OneSeg ? FRAME_RATE_1SEG_NUM : FRAME_RATE_NUM);
 }
 
-// Scan Annex-B H.264 ES buffer for SPS (7), PPS (8), IDR (5), and Recovery Point SEI (6, payloadType 6).
+// Scan Annex-B H.264 ES buffer for SPS (7), PPS (8), IDR (5), AUD (9), and Recovery Point SEI (6, payloadType 6).
 void ScanH264EntryPoint(
 	const uint8_t *pData, size_t Size,
 	bool *pHasSPS, bool *pHasPPS, bool *pHasIDR, bool *pHasRecoverySEI,
-	size_t *pSPSOffset) noexcept
+	size_t *pSPSOffset, size_t *pEntryOffset) noexcept
 {
 	*pHasSPS = false;
 	*pHasPPS = false;
 	*pHasIDR = false;
 	*pHasRecoverySEI = false;
 	*pSPSOffset = SIZE_MAX;
+	*pEntryOffset = 0;
 
 	if (pData == nullptr || Size < 4)
 		return;
 
+	size_t LastAUDOffset = SIZE_MAX;
 	size_t i = 0;
 	while (i + 3 < Size) {
 		if (pData[i] == 0x00 && pData[i + 1] == 0x00 && pData[i + 2] == 0x01) {
 			const size_t StartCodePos = i;
 			const size_t NalPos = i + 3;
 			const uint8_t NalType = pData[NalPos] & 0x1F;
-			if (NalType == 7) {
+			if (NalType == 9) {
+				LastAUDOffset = StartCodePos;
+			} else if (NalType == 7) {
 				*pHasSPS = true;
-				if (*pSPSOffset == SIZE_MAX)
+				if (*pSPSOffset == SIZE_MAX) {
 					*pSPSOffset = StartCodePos;
+					size_t Entry = (LastAUDOffset != SIZE_MAX && StartCodePos > LastAUDOffset && (StartCodePos - LastAUDOffset) <= 16)
+						? LastAUDOffset
+						: StartCodePos;
+					if (Entry > 0 && pData[Entry - 1] == 0x00)
+						Entry--;
+					*pEntryOffset = Entry;
+				}
 			} else if (NalType == 8) {
 				*pHasPPS = true;
 			} else if (NalType == 5) {
@@ -552,23 +563,25 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 		} else {
 			bool bHasPPS = false, bHasIDR = false, bHasRecoverySEI = false;
 			size_t SPSOffset = SIZE_MAX;
-			ScanH264EntryPoint(pInData, InDataSize, &bHasSPS, &bHasPPS, &bHasIDR, &bHasRecoverySEI, &SPSOffset);
+			size_t EntryOffset = 0;
+			ScanH264EntryPoint(pInData, InDataSize, &bHasSPS, &bHasPPS, &bHasIDR, &bHasRecoverySEI, &SPSOffset, &EntryOffset);
 
 			if (bHasSPS)
 				m_SeenSPS = true;
 			if (bHasPPS)
 				m_SeenPPS = true;
 
+			size_t OutputOffset = 0;
 			if (m_WaitForKeyFrame) {
-				// Gate output after flush/mux-switch until a clean random-access point arrives
-				// (Closed-GOP IDR or Open-GOP Recovery Point SEI + SPS/PPS), with safety fallbacks
-				// so non-compliant encoders never stall.
-				const bool bCleanRandomAccess =
-					(bHasSPS && (bHasIDR || bHasRecoverySEI))
-					|| (m_SeenSPS && m_SeenPPS && (bHasIDR || bHasRecoverySEI))
-					|| (bHasSPS && bHasPPS && m_DroppedSamples >= 30);
-
-				if (bCleanRandomAccess || m_DroppedSamples >= 90) {
+				// Release immediately when SPS appears so we NEVER drop SPS/PPS if MPEG2Demultiplexer
+				// splits [AUD][SPS][PPS] and [IDR/I-slice] across consecutive IMediaSample buffers,
+				// and trim any trailing mid-GOP bytes before the AUD/SPS entry point.
+				if (bHasSPS) {
+					m_WaitForKeyFrame = false;
+					m_DroppedSamples = 0;
+					m_Discontinuity = true;
+					OutputOffset = (EntryOffset < static_cast<size_t>(InDataSize)) ? EntryOffset : 0;
+				} else if (m_DroppedSamples >= 90) {
 					m_WaitForKeyFrame = false;
 					m_DroppedSamples = 0;
 					m_Discontinuity = true;
@@ -579,7 +592,7 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 				}
 			}
 
-			if (m_AttachMediaType && bHasSPS && SPSOffset != SIZE_MAX && SPSOffset < InDataSize) {
+			if (m_AttachMediaType && bHasSPS && SPSOffset != SIZE_MAX && SPSOffset < static_cast<size_t>(InDataSize)) {
 				H264AccessUnit ProbeAU;
 				if (ProbeAU.SetData(pInData + SPSOffset, InDataSize - SPSOffset)
 						&& ProbeAU.ParseHeader()
@@ -590,13 +603,15 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 				}
 			}
 
-			hr = pOut->SetActualDataLength(InDataSize);
+			const BYTE *pOutSrc = pInData + OutputOffset;
+			const LONG OutDataSize = InDataSize - static_cast<LONG>(OutputOffset);
+			hr = pOut->SetActualDataLength(OutDataSize);
 			if (SUCCEEDED(hr)) {
-				::CopyMemory(pOutData, pInData, InDataSize);
+				::CopyMemory(pOutData, pOutSrc, OutDataSize);
 				pOut->SetDiscontinuity((m_Discontinuity || bInputDiscontinuity) ? TRUE : FALSE);
 				m_Discontinuity = false;
 			}
-			m_H264Parser.StoreES(pInData, InDataSize);
+			m_H264Parser.StoreES(pOutSrc, OutDataSize);
 		}
 
 		if (m_pStreamCallback)
