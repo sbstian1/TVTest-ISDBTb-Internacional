@@ -1294,7 +1294,9 @@ bool COSDManager::ShowModernVolumeOSD(int Volume, bool fMute, const OSDClientInf
 namespace
 {
 
-void DrawSmartRibbonBackground(Gdiplus::Graphics *pGfx, const RECT &rcRibbon, float Scale, float FlareCenterXRatio = 0.24f)
+void DrawSmartRibbonBackground(
+	Gdiplus::Graphics *pGfx, const RECT &rcRibbon, float Scale,
+	float FlareCenterXRatio = 0.24f, bool FadeLeft = false)
 {
 	if (pGfx == nullptr)
 		return;
@@ -1314,17 +1316,29 @@ void DrawSmartRibbonBackground(Gdiplus::Graphics *pGfx, const RECT &rcRibbon, fl
 		Gdiplus::LinearGradientBrush bgBrush(
 			Gdiplus::PointF(x, y),
 			Gdiplus::PointF(x + w, y),
-			Gdiplus::Color(224, 24, 58, 104),
-			Gdiplus::Color(0, 10, 18, 36));
-		Gdiplus::Color cols[5] = {
-			Gdiplus::Color(224, 24, 58, 104),   // Left solid end: steel-cobalt matching EPG right accent
-			Gdiplus::Color(222, 18, 42, 80),    // Under channel number: rich deep cobalt
-			Gdiplus::Color(214, 15, 29, 54),    // Center: deep midnight-navy matching EPG body
-			Gdiplus::Color(110, 14, 24, 44),    // Smooth mid-tail fade
-			Gdiplus::Color(0,   10, 18, 34)     // Fully transparent right fade-out
-		};
-		Gdiplus::REAL pos[5] = {0.0f, 0.28f, 0.54f, 0.78f, 1.0f};
-		bgBrush.SetInterpolationColors(cols, pos, 5);
+			FadeLeft ? Gdiplus::Color(0, 10, 18, 36) : Gdiplus::Color(224, 24, 58, 104),
+			FadeLeft ? Gdiplus::Color(224, 24, 58, 104) : Gdiplus::Color(0, 10, 18, 36));
+		if (FadeLeft) {
+			Gdiplus::Color cols[5] = {
+				Gdiplus::Color(0,   10, 18, 34),    // Fully transparent left fade-out
+				Gdiplus::Color(115, 14, 24, 44),    // Smooth mid-tail fade
+				Gdiplus::Color(214, 15, 29, 54),    // Center: deep midnight-navy under title/program
+				Gdiplus::Color(222, 18, 42, 80),    // Rich deep cobalt
+				Gdiplus::Color(224, 24, 58, 104)    // Right solid end: steel-cobalt under channel number
+			};
+			Gdiplus::REAL pos[5] = {0.0f, 0.22f, 0.46f, 0.72f, 1.0f};
+			bgBrush.SetInterpolationColors(cols, pos, 5);
+		} else {
+			Gdiplus::Color cols[5] = {
+				Gdiplus::Color(224, 24, 58, 104),
+				Gdiplus::Color(222, 18, 42, 80),
+				Gdiplus::Color(214, 15, 29, 54),
+				Gdiplus::Color(110, 14, 24, 44),
+				Gdiplus::Color(0,   10, 18, 34)
+			};
+			Gdiplus::REAL pos[5] = {0.0f, 0.28f, 0.54f, 0.78f, 1.0f};
+			bgBrush.SetInterpolationColors(cols, pos, 5);
+		}
 		bgBrush.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
 		pGfx->FillRectangle(&bgBrush, x, y, w, h);
 	}
@@ -1335,17 +1349,29 @@ void DrawSmartRibbonBackground(Gdiplus::Graphics *pGfx, const RECT &rcRibbon, fl
 		Gdiplus::LinearGradientBrush borderBrush(
 			Gdiplus::PointF(x, y),
 			Gdiplus::PointF(x + w, y),
-			Gdiplus::Color(245, 248, 252, 255),
-			Gdiplus::Color(0, 160, 215, 255));
-		Gdiplus::Color bcols[5] = {
-			Gdiplus::Color(245, 248, 252, 255),
-			Gdiplus::Color(232, 240, 248, 255),
-			Gdiplus::Color(115, 180, 224, 255),
-			Gdiplus::Color(0,   120, 180, 255),
-			Gdiplus::Color(0,   120, 180, 255)
-		};
-		Gdiplus::REAL bpos[5] = {0.0f, 0.42f, 0.74f, 0.96f, 1.0f};
-		borderBrush.SetInterpolationColors(bcols, bpos, 5);
+			FadeLeft ? Gdiplus::Color(0, 160, 215, 255) : Gdiplus::Color(245, 248, 252, 255),
+			FadeLeft ? Gdiplus::Color(245, 248, 252, 255) : Gdiplus::Color(0, 160, 215, 255));
+		if (FadeLeft) {
+			Gdiplus::Color bcols[5] = {
+				Gdiplus::Color(0,   120, 180, 255),
+				Gdiplus::Color(0,   120, 180, 255),
+				Gdiplus::Color(115, 180, 224, 255),
+				Gdiplus::Color(232, 240, 248, 255),
+				Gdiplus::Color(245, 248, 252, 255)
+			};
+			Gdiplus::REAL bpos[5] = {0.0f, 0.04f, 0.26f, 0.58f, 1.0f};
+			borderBrush.SetInterpolationColors(bcols, bpos, 5);
+		} else {
+			Gdiplus::Color bcols[5] = {
+				Gdiplus::Color(245, 248, 252, 255),
+				Gdiplus::Color(232, 240, 248, 255),
+				Gdiplus::Color(115, 180, 224, 255),
+				Gdiplus::Color(0,   120, 180, 255),
+				Gdiplus::Color(0,   120, 180, 255)
+			};
+			Gdiplus::REAL bpos[5] = {0.0f, 0.42f, 0.74f, 0.96f, 1.0f};
+			borderBrush.SetInterpolationColors(bcols, bpos, 5);
+		}
 		borderBrush.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
 
 		Gdiplus::Pen linePen(&borderBrush, lineW);
@@ -1355,7 +1381,7 @@ void DrawSmartRibbonBackground(Gdiplus::Graphics *pGfx, const RECT &rcRibbon, fl
 
 	// 4. Signature 3-layer optical cyan-white lens flare right on the top white border!
 	{
-		const float cx = x + w * std::clamp(FlareCenterXRatio, 0.08f, 0.75f);
+		const float cx = x + w * std::clamp(FlareCenterXRatio, 0.08f, 0.92f);
 		const float cy = y + lineW * 0.5f;
 
 		auto DrawFlareEllipse = [pGfx](float fcx, float fcy, float fw, float fh, Gdiplus::Color centerCol, Gdiplus::Color edgeCol) {
@@ -1468,8 +1494,8 @@ bool COSDManager::ShowSmartTextOSD(LPCTSTR pszText, const OSDClientInfo &ClientI
 	const int RefW = std::min(ClientW, ::MulDiv(ClientH, 16, 9));
 	const float Scale = std::clamp(static_cast<float>(RefW) / 1280.0f, 0.65f, 3.20f);
 	const int FontSize = std::max(14, static_cast<int>(20.0f * Scale));
-	const int PadLeft = std::max(14, static_cast<int>(20.0f * Scale));
-	const int PadRight = std::max(32, static_cast<int>(56.0f * Scale));
+	const int PadLeft = std::max(36, static_cast<int>(64.0f * Scale));
+	const int PadRight = std::max(16, static_cast<int>(24.0f * Scale));
 	const int PadY = std::max(10, static_cast<int>(13.0f * Scale));
 	const int Margin = std::max(12, static_cast<int>(24.0f * Scale));
 	const int FlarePadY = std::max(12, static_cast<int>(15.0f * Scale));
@@ -1494,7 +1520,7 @@ bool COSDManager::ShowSmartTextOSD(LPCTSTR pszText, const OSDClientInfo &ClientI
 	}
 
 	const int MinW = std::max(160, static_cast<int>(200.0f * Scale));
-	const int Width = std::clamp<int>(TextSize.cx + PadLeft + PadRight, MinW, std::max(ClientW - Margin * 2, MinW));
+	const int Width = std::clamp<int>(TextSize.cx + PadLeft + PadRight, MinW, std::max(ClientW - Margin, MinW));
 	const int Height = std::clamp<int>(TextSize.cy + PadY * 2, FontSize + PadY * 2, ClientH / 2);
 	const int BmpH = Height + FlarePadY * 2;
 	const RECT rcRibbon = {0, FlarePadY, Width, FlarePadY + Height};
@@ -1506,14 +1532,15 @@ bool COSDManager::ShowSmartTextOSD(LPCTSTR pszText, const OSDClientInfo &ClientI
 	{
 		Graphics::CCanvas Canvas(&Image);
 		Canvas.Clear(0, 0, 0, 0);
-		DrawSmartRibbonBackground(Canvas.GetNativeGraphics(), rcRibbon, Scale, 0.24f);
+		DrawSmartRibbonBackground(Canvas.GetNativeGraphics(), rcRibbon, Scale, 0.78f, true);
 
-		const RECT rcText = {PadLeft, rcRibbon.top + PadY, Width - PadRight / 2, rcRibbon.bottom - PadY};
+		const RECT rcText = {PadLeft / 2, rcRibbon.top + PadY, Width - PadRight, rcRibbon.bottom - PadY};
 		Graphics::CBrush TextBrush(Graphics::CColor(250, 253, 255, 255));
 		Canvas.DrawText(
 			pszText, Font, rcText, &TextBrush,
 			Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting |
-			Graphics::TextFlag::Format_VertCenter | Graphics::TextFlag::Format_EndEllipsis);
+			Graphics::TextFlag::Format_Right | Graphics::TextFlag::Format_VertCenter |
+			Graphics::TextFlag::Format_EndEllipsis);
 	}
 
 	HBITMAP hbm = Image.CreateBitmap();
@@ -1528,7 +1555,7 @@ bool COSDManager::ShowSmartTextOSD(LPCTSTR pszText, const OSDClientInfo &ClientI
 		CPseudoOSD::ImageEffect::None,
 		CPseudoOSD::ImageFlag::DirectSource);
 	m_OSD.SetPosition(
-		ClientInfo.ClientRect.left + Margin,
+		ClientInfo.ClientRect.right - Width,
 		ClientInfo.ClientRect.top + Margin - FlarePadY,
 		Width, BmpH);
 	return m_OSD.Show(FadeTime, false);
@@ -1557,12 +1584,13 @@ bool COSDManager::ShowSmartChannelOSD(
 	const float Scale = std::clamp(static_cast<float>(RefW) / 1280.0f, 0.65f, 3.20f);
 	const int Margin = std::max(12, static_cast<int>(24.0f * Scale));
 	const int FlarePadY = std::max(12, static_cast<int>(15.0f * Scale));
-	const int PadLeft = std::max(14, static_cast<int>(20.0f * Scale));
-	const int PadRight = std::max(56, static_cast<int>(96.0f * Scale));
+	const int PadLeft = std::max(64, static_cast<int>(104.0f * Scale));
+	const int PadRight = std::max(18, static_cast<int>(26.0f * Scale));
 	const int PadY = std::max(10, static_cast<int>(14.0f * Scale));
 	const int LogoBoxW = std::max(44, static_cast<int>(58.0f * Scale));
 	const int LogoBoxH = std::max(34, static_cast<int>(44.0f * Scale));
 	const int Gap = std::max(12, static_cast<int>(16.0f * Scale));
+	const int ChNoGap = std::max(18, static_cast<int>(26.0f * Scale));
 
 	// Zero-padded channel number ("09.1") like Samsung Smart TV
 	String ChNo;
@@ -1650,12 +1678,12 @@ bool COSDManager::ShowSmartChannelOSD(
 	const int SubGap = !Subtitle.empty() ? std::max(3, static_cast<int>(4.0f * Scale)) : 0;
 	const int TextBlockH = TitleH + SubGap + SubH;
 	const int LogoAreaW = (pLogo != nullptr) ? (LogoBoxW + Gap) : 0;
-	const int ChNoAreaW = (ChNoW > 0) ? (ChNoW + Gap) : 0;
+	const int ChNoAreaW = (ChNoW > 0) ? (ChNoGap + ChNoW) : 0;
 	const int TextAreaW = std::clamp(std::max(TitleW, SubW), static_cast<int>(130.0f * Scale), MaxTextW);
 
 	const int ContentH = std::max({TextBlockH, (pLogo != nullptr) ? LogoBoxH : 0, ChNoFontSize + 6});
 	const int Height = PadY * 2 + ContentH;
-	const int Width = std::min(PadLeft + LogoAreaW + ChNoAreaW + TextAreaW + PadRight, std::max(ClientW - Margin * 2, 220));
+	const int Width = std::min(PadLeft + LogoAreaW + TextAreaW + ChNoAreaW + PadRight, std::max(ClientW - Margin, 240));
 	const int BmpH = Height + FlarePadY * 2;
 	const RECT rcRibbon = {0, FlarePadY, Width, FlarePadY + Height};
 
@@ -1666,51 +1694,57 @@ bool COSDManager::ShowSmartChannelOSD(
 	{
 		Graphics::CCanvas Canvas(&Image);
 		Canvas.Clear(0, 0, 0, 0);
+
+		// Right-to-left order matching Smart TV reference photo:
+		// [fade left...] [Logo] [Channel Name / Program (right-aligned)] [Big 09.1] [right edge]
+		const int ChNoRight = Width - PadRight;
+		const int ChNoLeft = (ChNoW > 0) ? (ChNoRight - ChNoW) : ChNoRight;
+		const int TextRight = (ChNoW > 0) ? (ChNoLeft - ChNoGap) : ChNoRight;
+		const int TextMinLeft = PadLeft / 2 + LogoAreaW;
+		const int ActualTextW = std::min(std::max(TitleW, SubW), std::max(0, TextRight - TextMinLeft));
+
 		const float FlareXRatio = (ChNoW > 0)
-			? static_cast<float>(PadLeft + LogoAreaW + ChNoW / 2) / static_cast<float>(std::max(Width, 1))
-			: 0.22f;
-		DrawSmartRibbonBackground(Canvas.GetNativeGraphics(), rcRibbon, Scale, FlareXRatio);
+			? static_cast<float>(ChNoLeft + ChNoW / 2) / static_cast<float>(std::max(Width, 1))
+			: 0.80f;
+		DrawSmartRibbonBackground(Canvas.GetNativeGraphics(), rcRibbon, Scale, FlareXRatio, true);
 
-		int CurX = PadLeft;
 		if (pLogo != nullptr) {
+			const int LogoX = std::max(PadLeft / 2, TextRight - ActualTextW - Gap - LogoBoxW);
 			const int LogoY = rcRibbon.top + (Height - LogoBoxH) / 2;
-			const RECT rcBox = {CurX, LogoY, CurX + LogoBoxW, LogoY + LogoBoxH};
+			const RECT rcBox = {LogoX, LogoY, LogoX + LogoBoxW, LogoY + LogoBoxH};
 			DrawLogoInRoundedBox(Canvas, pLogo, rcBox, 8.0f * Scale, fChanging, false);
-			CurX += LogoBoxW + Gap;
-		}
-
-		if (ChNoW > 0) {
-			const RECT rcChNo = {CurX, rcRibbon.top, CurX + ChNoW, rcRibbon.bottom};
-			Graphics::CBrush ChNoBrush(
-				fChanging ? Graphics::CColor(200, 224, 248, 225) : Graphics::CColor(255, 255, 255, 255));
-			Canvas.DrawText(
-				ChNo.c_str(), ChNoFont, rcChNo, &ChNoBrush,
-				Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting |
-				Graphics::TextFlag::Format_VertCenter | Graphics::TextFlag::Format_NoWrap |
-				Graphics::TextFlag::Format_NoClip);
-			CurX += ChNoW + Gap;
 		}
 
 		const int BlockY = rcRibbon.top + (Height - TextBlockH) / 2;
-		const int TextRight = Width - PadRight / 2;
-		if (!ChannelTitle.empty() && CurX < TextRight) {
-			const RECT rcTitle = {CurX, BlockY, TextRight, BlockY + TitleH};
+		if (!ChannelTitle.empty() && TextMinLeft < TextRight) {
+			const RECT rcTitle = {TextMinLeft, BlockY, TextRight, BlockY + TitleH};
 			Graphics::CBrush TitleBrush(
 				fChanging ? Graphics::CColor(208, 226, 246, 230) : Graphics::CColor(252, 254, 255, 255));
 			Canvas.DrawText(
 				ChannelTitle.c_str(), TitleFont, rcTitle, &TitleBrush,
 				Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting |
-				Graphics::TextFlag::Format_VertCenter | Graphics::TextFlag::Format_NoWrap |
-				Graphics::TextFlag::Format_EndEllipsis);
+				Graphics::TextFlag::Format_Right | Graphics::TextFlag::Format_VertCenter |
+				Graphics::TextFlag::Format_NoWrap | Graphics::TextFlag::Format_EndEllipsis);
 		}
-		if (!Subtitle.empty() && CurX < TextRight) {
-			const RECT rcSub = {CurX, BlockY + TitleH + SubGap, TextRight, BlockY + TextBlockH};
+		if (!Subtitle.empty() && TextMinLeft < TextRight) {
+			const RECT rcSub = {TextMinLeft, BlockY + TitleH + SubGap, TextRight, BlockY + TextBlockH};
 			Graphics::CBrush SubBrush(Graphics::CColor(242, 248, 255, 250));
 			Canvas.DrawText(
 				Subtitle.c_str(), SubFont, rcSub, &SubBrush,
 				Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting |
-				Graphics::TextFlag::Format_VertCenter | Graphics::TextFlag::Format_NoWrap |
-				Graphics::TextFlag::Format_EndEllipsis);
+				Graphics::TextFlag::Format_Right | Graphics::TextFlag::Format_VertCenter |
+				Graphics::TextFlag::Format_NoWrap | Graphics::TextFlag::Format_EndEllipsis);
+		}
+
+		if (ChNoW > 0) {
+			const RECT rcChNo = {ChNoLeft, rcRibbon.top, ChNoRight, rcRibbon.bottom};
+			Graphics::CBrush ChNoBrush(
+				fChanging ? Graphics::CColor(200, 224, 248, 225) : Graphics::CColor(255, 255, 255, 255));
+			Canvas.DrawText(
+				ChNo.c_str(), ChNoFont, rcChNo, &ChNoBrush,
+				Graphics::TextFlag::Draw_Antialias | Graphics::TextFlag::Draw_Hinting |
+				Graphics::TextFlag::Format_Right | Graphics::TextFlag::Format_VertCenter |
+				Graphics::TextFlag::Format_NoWrap | Graphics::TextFlag::Format_NoClip);
 		}
 	}
 
@@ -1726,7 +1760,7 @@ bool COSDManager::ShowSmartChannelOSD(
 		CPseudoOSD::ImageEffect::None,
 		CPseudoOSD::ImageFlag::DirectSource);
 	m_OSD.SetPosition(
-		ClientInfo.ClientRect.left + Margin,
+		ClientInfo.ClientRect.right - Width,
 		ClientInfo.ClientRect.top + Margin - FlarePadY,
 		Width, BmpH);
 	return m_OSD.Show(m_pOptions->GetFadeTime(), false);
