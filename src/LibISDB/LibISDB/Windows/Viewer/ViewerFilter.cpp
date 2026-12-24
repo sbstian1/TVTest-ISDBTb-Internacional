@@ -750,12 +750,14 @@ bool ViewerFilter::OpenViewer(const OpenSettings &Settings)
 
 		if (m_pVideoParser) {
 			m_pVideoParser->AddEventListener(this);
-			// madVR / MPC Video Renderer / FrankyRenderer: attach updated MediaType on resolution
-			// changes so decoders (e.g. LAV Video) reset inherited HD/SD colorimetry cleanly
+			// madVR / MPC Video Renderer / FrankyRenderer / LAV Video Decoder: attach updated MediaType
+			// on resolution changes and post-flush SPS entry points so decoders cleanly recreate their
+			// hardware session (e.g. D3D11 native) even across same-resolution (1920x1080) mux switches.
 			m_pVideoParser->SetAttachMediaType(
 				Settings.VideoRenderer == DirectShow::VideoRenderer::RendererType::madVR
 				|| Settings.VideoRenderer == DirectShow::VideoRenderer::RendererType::MPCVideoRenderer
-				|| Settings.VideoRenderer == DirectShow::VideoRenderer::RendererType::FrankyRenderer);
+				|| Settings.VideoRenderer == DirectShow::VideoRenderer::RendererType::FrankyRenderer
+				|| IsLAVVideoDecoderName(m_VideoDecoderName));
 			if (m_pVideoStreamCallback)
 				m_pVideoParser->SetStreamCallback(m_pVideoStreamCallback);
 			ApplyAdjustVideoSampleOptions();

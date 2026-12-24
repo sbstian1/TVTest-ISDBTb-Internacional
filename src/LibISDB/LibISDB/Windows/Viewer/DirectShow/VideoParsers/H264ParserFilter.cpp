@@ -167,6 +167,8 @@ H264ParserFilter::H264ParserFilter(LPUNKNOWN pUnk, HRESULT *phr)
 	, m_WaitForKeyFrame(true)
 	, m_SeenSPS(false)
 	, m_SeenPPS(false)
+	, m_HasDeliveredVideo(false)
+	, m_ForceMediaTypeOnKeyFrame(false)
 	, m_DroppedSamples(0)
 {
 	LIBISDB_TRACE(LIBISDB_STR("H264ParserFilter::H264ParserFilter() {}\n"), static_cast<void *>(this));
@@ -343,6 +345,8 @@ HRESULT H264ParserFilter::StartStreaming()
 
 	Reset();
 	m_VideoInfo.Reset();
+	m_HasDeliveredVideo = false;
+	m_ForceMediaTypeOnKeyFrame = false;
 
 	if (m_pOutput != nullptr && m_pOutput->IsConnected()) {
 		CAutoLock QueueLock(&m_OutputQueueLock);
@@ -397,6 +401,8 @@ HRESULT H264ParserFilter::EndFlush()
 
 		Reset();
 		m_VideoInfo.Reset();
+		if (m_HasDeliveredVideo)
+			m_ForceMediaTypeOnKeyFrame = true;
 	}
 
 	std::shared_ptr<::COutputQueue> OutputQueue;
@@ -493,6 +499,7 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 	m_ChangeSize = false;
 	const bool bInputDiscontinuity = (pIn->IsDiscontinuity() == S_OK);
 	bool bHasSPS = false;
+	bool bForceMediaType = false;
 	int ProbeWidth = 0, ProbeHeight = 0;
 
 	{
@@ -592,14 +599,20 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 				}
 			}
 
-			if (m_AttachMediaType && bHasSPS && SPSOffset != SIZE_MAX && SPSOffset < static_cast<size_t>(InDataSize)) {
-				H264AccessUnit ProbeAU;
-				if (ProbeAU.SetData(pInData + SPSOffset, InDataSize - SPSOffset)
-						&& ProbeAU.ParseHeader()
-						&& ProbeAU.GetHorizontalSize() > 0
-						&& ProbeAU.GetVerticalSize() > 0) {
-					ProbeWidth = ProbeAU.GetHorizontalSize();
-					ProbeHeight = ProbeAU.GetVerticalSize();
+			if (m_AttachMediaType && bHasSPS) {
+				if (SPSOffset != SIZE_MAX && SPSOffset < static_cast<size_t>(InDataSize)) {
+					H264AccessUnit ProbeAU;
+					if (ProbeAU.SetData(pInData + SPSOffset, InDataSize - SPSOffset)
+							&& ProbeAU.ParseHeader()
+							&& ProbeAU.GetHorizontalSize() > 0
+							&& ProbeAU.GetVerticalSize() > 0) {
+						ProbeWidth = ProbeAU.GetHorizontalSize();
+						ProbeHeight = ProbeAU.GetVerticalSize();
+					}
+				}
+				if (m_ForceMediaTypeOnKeyFrame) {
+					bForceMediaType = true;
+					m_ForceMediaTypeOnKeyFrame = false;
 				}
 			}
 
@@ -610,6 +623,7 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 				::CopyMemory(pOutData, pOutSrc, OutDataSize);
 				pOut->SetDiscontinuity((m_Discontinuity || bInputDiscontinuity) ? TRUE : FALSE);
 				m_Discontinuity = false;
+				m_HasDeliveredVideo = true;
 			}
 			m_H264Parser.StoreES(pOutSrc, OutDataSize);
 		}
@@ -670,9 +684,11 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 
 	if (SUCCEEDED(hr)) {
 		if (!bDeliveredQueue && pOut->GetActualDataLength() > 0) {
-			if (ProbeWidth > 0 && ProbeHeight > 0) {
-				// Attach dynamic MediaType directly onto the SPS/keyframe sample (never one AU late on a P/B slice)
-				AttachMediaType(pOut, ProbeWidth, ProbeHeight);
+			if (bForceMediaType || (ProbeWidth > 0 && ProbeHeight > 0)) {
+				// Attach dynamic MediaType directly onto the SPS/keyframe sample so hardware
+				// decoders (e.g. LAV Video D3D11 native) cleanly recreate their decoder session
+				// even across same-resolution (1920x1080 -> 1920x1080) mux switches.
+				AttachMediaType(pOut, ProbeWidth, ProbeHeight, bForceMediaType);
 			} else if (m_ChangeSize && bHasSPS) {
 				int Width = 0, Height = 0;
 				{
@@ -681,7 +697,7 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 					Height = m_VideoInfo.OriginalHeight;
 				}
 				if (Width > 0 && Height > 0)
-					AttachMediaType(pOut, Width, Height);
+					AttachMediaType(pOut, Width, Height, false);
 			}
 			hr = S_OK;
 		} else {
@@ -779,31 +795,50 @@ REFERENCE_TIME H264ParserFilter::CalcSampleFrameTime(LONGLONG Frames) const noex
 }
 
 
-HRESULT H264ParserFilter::AttachMediaType(IMediaSample *pSample, int Width, int Height)
+HRESULT H264ParserFilter::AttachMediaType(IMediaSample *pSample, int Width, int Height, bool bForce)
 {
 	CMediaType MediaType(m_pOutput->CurrentMediaType());
 	BITMAPINFOHEADER *pBmiHeader = nullptr;
+	DWORD *pBitRate = nullptr;
 	if ((*MediaType.FormatType() == FORMAT_VideoInfo) && (MediaType.FormatLength() >= sizeof(VIDEOINFOHEADER))) {
-		pBmiHeader = &reinterpret_cast<VIDEOINFOHEADER *>(MediaType.Format())->bmiHeader;
+		VIDEOINFOHEADER *pvih = reinterpret_cast<VIDEOINFOHEADER *>(MediaType.Format());
+		pBmiHeader = &pvih->bmiHeader;
+		pBitRate = &pvih->dwBitRate;
 	} else if ((*MediaType.FormatType() == FORMAT_VideoInfo2) && (MediaType.FormatLength() >= sizeof(VIDEOINFOHEADER2))) {
-		pBmiHeader = &reinterpret_cast<VIDEOINFOHEADER2 *>(MediaType.Format())->bmiHeader;
+		VIDEOINFOHEADER2 *pvih2 = reinterpret_cast<VIDEOINFOHEADER2 *>(MediaType.Format());
+		pBmiHeader = &pvih2->bmiHeader;
+		pBitRate = &pvih2->dwBitRate;
 	} else if ((*MediaType.FormatType() == FORMAT_MPEG2Video) && (MediaType.FormatLength() >= sizeof(MPEG2VIDEOINFO))) {
-		pBmiHeader = &reinterpret_cast<MPEG2VIDEOINFO *>(MediaType.Format())->hdr.bmiHeader;
+		MPEG2VIDEOINFO *pm2v = reinterpret_cast<MPEG2VIDEOINFO *>(MediaType.Format());
+		pBmiHeader = &pm2v->hdr.bmiHeader;
+		pBitRate = &pm2v->hdr.dwBitRate;
 	}
 
-	HRESULT hr;
+	HRESULT hr = S_FALSE;
 
-	if (pBmiHeader
-			&& (pBmiHeader->biWidth != Width ||
-				pBmiHeader->biHeight != Height)) {
-		pBmiHeader->biWidth = Width;
-		pBmiHeader->biHeight = Height;
-		hr = pSample->SetMediaType(&MediaType);
-		if (SUCCEEDED(hr)) {
-			m_pOutput->SetMediaType(&MediaType);
+	if (pBmiHeader) {
+		const bool bSizeChanged = (Width > 0 && Height > 0)
+			&& (pBmiHeader->biWidth != Width || pBmiHeader->biHeight != Height);
+
+		if (bSizeChanged || bForce) {
+			if (Width > 0 && Height > 0) {
+				pBmiHeader->biWidth = Width;
+				pBmiHeader->biHeight = Height;
+			}
+			if (!bSizeChanged && pBitRate != nullptr) {
+				// Ensure MediaType differs by 1 bps so decoders that skip identical MediaTypes
+				// still invoke SetMediaType() -> CreateDecoder() on same-resolution mux switches.
+				*pBitRate = (*pBitRate == INITIAL_BITRATE) ? (INITIAL_BITRATE + 1) : INITIAL_BITRATE;
+			}
+
+			IPin *pConnected = m_pOutput->GetConnected();
+			if (pConnected == nullptr || pConnected->QueryAccept(&MediaType) == S_OK) {
+				hr = pSample->SetMediaType(&MediaType);
+				if (SUCCEEDED(hr)) {
+					m_pOutput->SetMediaType(&MediaType);
+				}
+			}
 		}
-	} else {
-		hr = S_FALSE;
 	}
 
 	return hr;

@@ -115,7 +115,7 @@ namespace LibISDB::DirectShow
 		void Reset();
 		void ClearSampleDataQueue(SampleDataQueue *pQueue);
 		REFERENCE_TIME CalcSampleFrameTime(LONGLONG Frames) const noexcept;
-		HRESULT AttachMediaType(IMediaSample *pSample, int Width, int Height);
+		HRESULT AttachMediaType(IMediaSample *pSample, int Width, int Height, bool bForce = false);
 		HRESULT DeliverSample(IMediaSample *pSample);
 
 		CMediaType m_MediaType;
@@ -133,6 +133,8 @@ namespace LibISDB::DirectShow
 		bool m_WaitForKeyFrame;
 		bool m_SeenSPS;
 		bool m_SeenPPS;
+		bool m_HasDeliveredVideo;
+		bool m_ForceMediaTypeOnKeyFrame;
 		DWORD m_DroppedSamples;
 		CCritSec m_OutputQueueLock;
 		std::shared_ptr<::COutputQueue> m_OutputQueue;
