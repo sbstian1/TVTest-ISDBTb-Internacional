@@ -219,9 +219,9 @@ void CChannelPanel::ClearChannels()
 
 bool CChannelPanel::UpdateEvents(CChannelEventInfo *pInfo, const LibISDB::DateTime *pTime)
 {
-	const WORD NetworkID = pInfo->GetNetworkID();
-	const WORD TransportStreamID = pInfo->GetTransportStreamID();
-	const WORD ServiceID = pInfo->GetServiceID();
+	const LibISDB::EPGDatabase::ServiceInfo Service = GetAppClass().GetEPGServiceInfo(pInfo->GetChannelInfo());
+
+
 	LibISDB::DateTime Time;
 	LibISDB::EventInfo EventInfo;
 	bool fChanged = false;
@@ -232,7 +232,7 @@ bool CChannelPanel::UpdateEvents(CChannelEventInfo *pInfo, const LibISDB::DateTi
 		LibISDB::GetCurrentEPGTime(&Time);
 	const int NumEvents = pInfo->IsExpanded() ? m_ExpandEvents : m_EventsPerChannel;
 	for (int i = 0; i < NumEvents; i++) {
-		if (m_pEPGDatabase->GetEventInfo(NetworkID, TransportStreamID, ServiceID, Time, &EventInfo)) {
+		if (m_pEPGDatabase->GetEventInfo(Service, Time, &EventInfo)) {
 			if (pInfo->SetEventInfo(i, &EventInfo))
 				fChanged = true;
 		} else {
@@ -243,7 +243,7 @@ bool CChannelPanel::UpdateEvents(CChannelEventInfo *pInfo, const LibISDB::DateTi
 					break;
 				i++;
 			}
-			if (m_pEPGDatabase->GetNextEventInfo(NetworkID, TransportStreamID, ServiceID, Time, &EventInfo)
+			if (m_pEPGDatabase->GetNextEventInfo(Service, Time, &EventInfo)
 					&& EventInfo.StartTime.DiffSeconds(Time) < 8 * 60 * 60) {
 				if (pInfo->SetEventInfo(i, &EventInfo))
 					fChanged = true;

@@ -187,29 +187,27 @@ bool CEpgCaptureManager::ProcessCapture()
 	ChannelGroup &CurChGroup = m_ChannelList[m_CurChannel];
 	for (int i = 0; i < CurChGroup.ChannelList.NumChannels(); i++) {
 		const CChannelInfo *pChannelInfo = CurChGroup.ChannelList.GetChannelInfo(i);
-		const WORD NetworkID = pChannelInfo->GetNetworkID();
-		const WORD TSID = pChannelInfo->GetTransportStreamID();
-		const WORD ServiceID = pChannelInfo->GetServiceID();
+		const LibISDB::EPGDatabase::ServiceInfo Service = App.GetEPGServiceInfo(*pChannelInfo);
 		const CNetworkDefinition::NetworkType Network =
-			App.NetworkDefinition.GetNetworkType(NetworkID);
+			App.NetworkDefinition.GetNetworkType(Service.NetworkID);
 
-		TotalUpdateCount += EPGDatabase.GetScheduleUpdateCount(NetworkID, TSID, ServiceID);
+		TotalUpdateCount += EPGDatabase.GetScheduleUpdateCount(Service);
 
-		if (EPGDatabase.HasSchedule(NetworkID, TSID, ServiceID, false)) {
+		if (EPGDatabase.HasSchedule(Service, false)) {
 			fBasic = true;
-			if (!EPGDatabase.IsScheduleComplete(NetworkID, TSID, ServiceID, false)) {
+			if (!EPGDatabase.IsScheduleComplete(Service, false)) {
 				fComplete = false;
 			}
-			if (!EPGDatabase.IsPresentScheduleComplete(NetworkID, TSID, ServiceID, false)) {
+			if (!EPGDatabase.IsPresentScheduleComplete(Service, false)) {
 				fPresentComplete = false;
 			}
 			if ((Network != CNetworkDefinition::NetworkType::BS && Network != CNetworkDefinition::NetworkType::CS)
 					|| (Network == CNetworkDefinition::NetworkType::BS && App.EpgOptions.GetUpdateBSExtended())
 					|| (Network == CNetworkDefinition::NetworkType::CS && App.EpgOptions.GetUpdateCSExtended())) {
-				if (EPGDatabase.HasSchedule(NetworkID, TSID, ServiceID, true)) {
-					if (!EPGDatabase.IsScheduleComplete(NetworkID, TSID, ServiceID, true))
+				if (EPGDatabase.HasSchedule(Service, true)) {
+					if (!EPGDatabase.IsScheduleComplete(Service, true))
 						fComplete = false;
-					if (!EPGDatabase.IsPresentScheduleComplete(NetworkID, TSID, ServiceID, true))
+					if (!EPGDatabase.IsPresentScheduleComplete(Service, true))
 						fPresentComplete = false;
 				}
 			}
@@ -302,8 +300,7 @@ bool CEpgCaptureManager::NextChannel()
 			uint32_t InitUpdateCount = 0;
 			for (int j = 0; j < ChGroup.ChannelList.NumChannels(); j++) {
 				const CChannelInfo *pCh = ChGroup.ChannelList.GetChannelInfo(j);
-				InitUpdateCount += App.EPGDatabase.GetScheduleUpdateCount(
-					pCh->GetNetworkID(), pCh->GetTransportStreamID(), pCh->GetServiceID());
+				InitUpdateCount += App.EPGDatabase.GetScheduleUpdateCount(App.GetEPGServiceInfo(*pCh));
 			}
 			m_LastScheduleUpdateCount = InitUpdateCount;
 			if (m_pEventHandler != nullptr)

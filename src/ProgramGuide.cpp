@@ -465,10 +465,7 @@ void CEventLayoutList::EventLayoutDeleter::operator()(CEventLayout *p) const
 
 CServiceInfo::CServiceInfo(const CChannelInfo &ChannelInfo, LPCTSTR pszBonDriver, size_t Index)
 	: m_ChannelInfo(ChannelInfo, pszBonDriver)
-	, m_ServiceInfo(
-		ChannelInfo.GetNetworkID(),
-		ChannelInfo.GetTransportStreamID(),
-		ChannelInfo.GetServiceID())
+	, m_ServiceInfo(GetAppClass().GetEPGServiceInfo(ChannelInfo))
 	, m_Index(Index)
 {
 }
@@ -789,9 +786,9 @@ const CServiceInfo *CServiceList::GetItem(size_t Index) const
 }
 
 
-CServiceInfo *CServiceList::GetItemByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID)
+CServiceInfo *CServiceList::GetItemByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID, WORD ScopeID)
 {
-	const int Index = FindItemByIDs(NetworkID, TransportStreamID, ServiceID);
+	const int Index = FindItemByIDs(NetworkID, TransportStreamID, ServiceID, ScopeID);
 
 	if (Index < 0)
 		return nullptr;
@@ -800,9 +797,9 @@ CServiceInfo *CServiceList::GetItemByIDs(WORD NetworkID, WORD TransportStreamID,
 }
 
 
-const CServiceInfo *CServiceList::GetItemByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID) const
+const CServiceInfo *CServiceList::GetItemByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID, WORD ScopeID) const
 {
-	const int Index = FindItemByIDs(NetworkID, TransportStreamID, ServiceID);
+	const int Index = FindItemByIDs(NetworkID, TransportStreamID, ServiceID, ScopeID);
 
 	if (Index < 0)
 		return nullptr;
@@ -811,13 +808,23 @@ const CServiceInfo *CServiceList::GetItemByIDs(WORD NetworkID, WORD TransportStr
 }
 
 
-int CServiceList::FindItemByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID) const
+int CServiceList::FindItemByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID, WORD ScopeID) const
 {
-	const LibISDB::EPGDatabase::ServiceInfo FindInfo(NetworkID, TransportStreamID, ServiceID);
+	const LibISDB::EPGDatabase::ServiceInfo FindInfo(NetworkID, TransportStreamID, ServiceID, ScopeID);
 
 	for (size_t i = 0; i < m_ServiceList.size(); i++) {
 		if (m_ServiceList[i]->GetServiceInfo() == FindInfo)
 			return static_cast<int>(i);
+	}
+
+	if (ScopeID == 0) {
+		for (size_t i = 0; i < m_ServiceList.size(); i++) {
+			const auto &Info = m_ServiceList[i]->GetServiceInfo();
+			if (Info.NetworkID == NetworkID
+					&& Info.TransportStreamID == TransportStreamID
+					&& Info.ServiceID == ServiceID)
+				return static_cast<int>(i);
+		}
 	}
 
 	return -1;
@@ -1311,9 +1318,7 @@ bool CProgramGuide::UpdateService(ProgramGuide::CServiceInfo *pService)
 	pService->ClearEvents();
 
 	m_pEPGDatabase->EnumEventsSortedByTime(
-		pService->GetNetworkID(),
-		pService->GetTSID(),
-		pService->GetServiceID(),
+		pService->GetServiceInfo(),
 		[pService](const LibISDB::EventInfo & Event) -> bool {
 			pService->AddEvent(new LibISDB::EventInfo(Event));
 			return true;
@@ -1338,15 +1343,18 @@ void CProgramGuide::UpdateServiceList()
 }
 
 
-bool CProgramGuide::RefreshService(uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID)
+bool CProgramGuide::RefreshService(uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID, uint16_t ScopeID)
 {
 	if (m_pEPGDatabase == nullptr
 			|| m_pChannelProvider == nullptr)
 		return false;
 
 	TRACE(
-		TEXT("CProgramGuide::RefreshService() : NID {:x} / TSID {:x} / SID {:x}\n"),
-		NetworkID, TransportStreamID, ServiceID);
+		TEXT("CProgramGuide::RefreshService() : NID {:x} / TSID {:x} / SID {:x} / Scope {:x}\n"),
+		NetworkID, TransportStreamID, ServiceID, ScopeID);
+
+	const LibISDB::EPGDatabase::ServiceInfo TargetInfo(NetworkID, TransportStreamID, ServiceID, ScopeID);
+	const CAppMain &App = GetAppClass();
 
 	for (size_t i = 0; i < m_pChannelProvider->GetChannelCount(m_CurrentChannelGroup); i++) {
 		const CChannelInfo *pChannelInfo = m_pChannelProvider->GetChannelInfo(m_CurrentChannelGroup, i);
@@ -1359,10 +1367,8 @@ bool CProgramGuide::RefreshService(uint16_t NetworkID, uint16_t TransportStreamI
 					pChannelInfo->GetServiceID()))
 			continue;
 
-		if (pChannelInfo->GetNetworkID() == NetworkID
-				&& pChannelInfo->GetTransportStreamID() == TransportStreamID
-				&& pChannelInfo->GetServiceID() == ServiceID) {
-			int ListIndex = m_ServiceList.FindItemByIDs(NetworkID, TransportStreamID, ServiceID);
+		if (App.GetEPGServiceInfo(*pChannelInfo) == TargetInfo) {
+			int ListIndex = m_ServiceList.FindItemByIDs(NetworkID, TransportStreamID, ServiceID, ScopeID);
 			const bool fNewService = ListIndex < 0;
 			ProgramGuide::CServiceInfo *pService = MakeServiceInfo(
 				m_CurrentChannelGroup, i,
@@ -1457,9 +1463,7 @@ ProgramGuide::CServiceInfo * CProgramGuide::MakeServiceInfo(
 		pService->ClearEvents();
 
 	m_pEPGDatabase->EnumEventsSortedByTime(
-		pChannelInfo->GetNetworkID(),
-		pChannelInfo->GetTransportStreamID(),
-		pChannelInfo->GetServiceID(),
+		GetAppClass().GetEPGServiceInfo(*pChannelInfo),
 		[&](const LibISDB::EventInfo &Event) -> bool {
 			if (pService == nullptr)
 				pService = new ProgramGuide::CServiceInfo(*pChannelInfo, szBonDriver, ChannelIndex);
@@ -2001,9 +2005,7 @@ void CProgramGuide::DrawServiceHeader(
 {
 	const bool fCur =
 		m_CurrentChannel.ServiceID != LibISDB::SERVICE_ID_INVALID
-		&& pServiceInfo->GetNetworkID() == m_CurrentChannel.NetworkID
-		&& pServiceInfo->GetTSID() == m_CurrentChannel.TransportStreamID
-		&& pServiceInfo->GetServiceID() == m_CurrentChannel.ServiceID;
+		&& pServiceInfo->GetServiceInfo() == m_CurrentChannel;
 
 	DrawHeaderBackground(ThemeDraw, Rect, fCur);
 
@@ -3228,7 +3230,7 @@ bool CProgramGuide::GetChannelList(CChannelList *pList, bool fVisibleOnly) const
 }
 
 
-void CProgramGuide::SetCurrentService(WORD NetworkID, WORD TSID, WORD ServiceID)
+void CProgramGuide::SetCurrentService(WORD NetworkID, WORD TSID, WORD ServiceID, WORD ScopeID)
 {
 	bool fRedrawEvent = false;
 	int ListIndex, EventIndex;
@@ -3238,12 +3240,14 @@ void CProgramGuide::SetCurrentService(WORD NetworkID, WORD TSID, WORD ServiceID)
 			m_CurrentChannel.TransportStreamID,
 			m_CurrentChannel.ServiceID,
 			m_CurrentEventID,
-			&ListIndex, &EventIndex);
+			&ListIndex, &EventIndex,
+			m_CurrentChannel.ScopeID);
 	}
 
 	m_CurrentChannel.NetworkID = NetworkID;
 	m_CurrentChannel.TransportStreamID = TSID;
 	m_CurrentChannel.ServiceID = ServiceID;
+	m_CurrentChannel.ScopeID = ScopeID;
 	m_CurrentEventID = 0;
 
 	if (m_hwnd != nullptr) {
@@ -3272,14 +3276,16 @@ void CProgramGuide::SetCurrentEvent(WORD EventID)
 					m_CurrentChannel.NetworkID,
 					m_CurrentChannel.TransportStreamID,
 					m_CurrentChannel.ServiceID,
-					OldEventID);
+					OldEventID,
+					m_CurrentChannel.ScopeID);
 			}
 			if (m_CurrentEventID != 0) {
 				RedrawEventByIDs(
 					m_CurrentChannel.NetworkID,
 					m_CurrentChannel.TransportStreamID,
 					m_CurrentChannel.ServiceID,
-					m_CurrentEventID);
+					m_CurrentEventID,
+					m_CurrentChannel.ScopeID);
 			}
 		}
 	}
@@ -3683,7 +3689,7 @@ bool CProgramGuide::ScrollToCurrentService()
 		return false;
 
 	const int ServiceIndex = m_ServiceList.FindItemByIDs(
-		m_CurrentChannel.NetworkID, m_CurrentChannel.TransportStreamID, m_CurrentChannel.ServiceID);
+		m_CurrentChannel.NetworkID, m_CurrentChannel.TransportStreamID, m_CurrentChannel.ServiceID, m_CurrentChannel.ScopeID);
 	if (ServiceIndex < 0)
 		return false;
 
@@ -4088,11 +4094,11 @@ bool CProgramGuide::RedrawEvent(int ListIndex, int EventIndex)
 }
 
 
-bool CProgramGuide::RedrawEventByIDs(WORD NetworkID, WORD TSID, WORD ServiceID, WORD EventID)
+bool CProgramGuide::RedrawEventByIDs(WORD NetworkID, WORD TSID, WORD ServiceID, WORD EventID, WORD ScopeID)
 {
 	int ListIndex, EventIndex;
 
-	if (!GetEventIndexByIDs(NetworkID, TSID, ServiceID, EventID, &ListIndex, &EventIndex))
+	if (!GetEventIndexByIDs(NetworkID, TSID, ServiceID, EventID, &ListIndex, &EventIndex, ScopeID))
 		return false;
 
 	return RedrawEvent(ListIndex, EventIndex);
@@ -4168,12 +4174,12 @@ bool CProgramGuide::EventHitTest(int x, int y, int *pListIndex, int *pEventIndex
 
 bool CProgramGuide::GetEventIndexByIDs(
 	WORD NetworkID, WORD TSID, WORD ServiceID, WORD EventID,
-	int *pListIndex, int *pEventIndex) const
+	int *pListIndex, int *pEventIndex, WORD ScopeID) const
 {
 	int ListIndex, FirstListIndex;
 
 	if (m_ListMode == ListMode::Services) {
-		ListIndex = m_ServiceList.FindItemByIDs(NetworkID, TSID, ServiceID);
+		ListIndex = m_ServiceList.FindItemByIDs(NetworkID, TSID, ServiceID, ScopeID);
 		if (ListIndex < 0)
 			return false;
 		FirstListIndex = ListIndex;
@@ -4182,7 +4188,8 @@ bool CProgramGuide::GetEventIndexByIDs(
 		if (pService == nullptr
 				|| pService->GetNetworkID() != NetworkID
 				|| pService->GetTSID() != TSID
-				|| pService->GetServiceID() != ServiceID)
+				|| pService->GetServiceID() != ServiceID
+				|| (ScopeID != 0 && pService->GetScopeID() != ScopeID))
 			return false;
 		ListIndex = static_cast<int>(m_EventLayoutList.Length()) - 1;
 		FirstListIndex = 0;
@@ -4665,7 +4672,7 @@ LRESULT CProgramGuide::OnMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPa
 	case MESSAGE_REFRESHSERVICE:
 		if (!m_fAutoRefresh)
 			return FALSE;
-		return RefreshService(LOWORD(wParam), HIWORD(wParam), LOWORD(lParam));
+		return RefreshService(LOWORD(wParam), HIWORD(wParam), LOWORD(lParam), HIWORD(lParam));
 	}
 
 	return ::DefWindowProc(hwnd, uMsg, wParam, lParam);
@@ -5167,13 +5174,13 @@ CProgramGuide::CEPGDatabaseEventListener::CEPGDatabaseEventListener(CProgramGuid
 
 void CProgramGuide::CEPGDatabaseEventListener::OnServiceCompleted(
 	LibISDB::EPGDatabase *pEPGDatabase,
-	uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+	const LibISDB::EPGDatabase::ServiceInfo &Service,
 	bool IsExtended)
 {
 	m_pProgramGuide->PostMessage(
 		CProgramGuide::MESSAGE_REFRESHSERVICE,
-		MAKEWPARAM(NetworkID, TransportStreamID),
-		MAKELPARAM(ServiceID, IsExtended ? 1 : 0));
+		MAKEWPARAM(Service.NetworkID, Service.TransportStreamID),
+		MAKELPARAM(Service.ServiceID, Service.ScopeID));
 }
 
 
@@ -5320,14 +5327,14 @@ bool CProgramGuide::CProgramSearchEventHandler::OnSearch()
 			const CTunerChannelInfo *pChInfo =
 				static_cast<const CTunerChannelInfo*>(ServiceList.GetChannelInfo(i));
 
+			const LibISDB::EPGDatabase::ServiceInfo SvcInfo = App.GetEPGServiceInfo(*pChInfo);
 			if (m_pProgramGuide->m_ServiceList.GetItemByIDs(
-						pChInfo->GetNetworkID(),
-						pChInfo->GetTransportStreamID(),
-						pChInfo->GetServiceID()) == nullptr) {
+						SvcInfo.NetworkID,
+						SvcInfo.TransportStreamID,
+						SvcInfo.ServiceID,
+						SvcInfo.ScopeID) == nullptr) {
 				m_pProgramGuide->m_pEPGDatabase->EnumEventsSortedByTime(
-					pChInfo->GetNetworkID(),
-					pChInfo->GetTransportStreamID(),
-					pChInfo->GetServiceID(),
+					SvcInfo,
 					&First, nullptr,
 					[&](const LibISDB::EventInfo & Event) -> bool {
 						if (!Event.IsCommonEvent && Match(&Event))

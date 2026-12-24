@@ -1787,6 +1787,8 @@ void CChannelScan::Scan()
 
 		SetChannelCount++;
 		App.CoreEngine.SetServiceSelectInfo(nullptr);
+		if (auto *pEPGDatabaseFilter = App.CoreEngine.GetFilter<LibISDB::EPGDatabaseFilter>())
+			pEPGDatabaseFilter->SetPendingScopeID(0);
 		if (!pSource->SetChannelAndPlay(m_ScanSpace, m_ScanChannel)) {
 			SetChannelErrorCount++;
 			Result = ScanResult::SetChannelPartiallyFailed;

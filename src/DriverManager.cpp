@@ -275,12 +275,21 @@ bool CDriverManager::GetAllServiceList(CChannelList *pList) const
 				if (pChannelInfo->IsEnabled()
 						&& pChannelInfo->GetNetworkID() > 0
 						&& pChannelInfo->GetTransportStreamID() > 0
-						&& pChannelInfo->GetServiceID() > 0
-						&& pList->FindByIDs(
-							pChannelInfo->GetNetworkID(),
-							pChannelInfo->GetTransportStreamID(),
-							pChannelInfo->GetServiceID()) < 0) {
-					pList->AddChannel(new CTunerChannelInfo(*pChannelInfo, e->GetFileName()));
+						&& pChannelInfo->GetServiceID() > 0) {
+					const uint16_t ScopeID = CAppMain::GetChannelEPGScopeID(*pChannelInfo);
+					bool fDuplicate = false;
+					for (int j = 0; j < pList->NumChannels(); j++) {
+						const CChannelInfo *pExisting = pList->GetChannelInfo(j);
+						if (pExisting->GetNetworkID() == pChannelInfo->GetNetworkID()
+								&& pExisting->GetTransportStreamID() == pChannelInfo->GetTransportStreamID()
+								&& pExisting->GetServiceID() == pChannelInfo->GetServiceID()
+								&& CAppMain::GetChannelEPGScopeID(*pExisting) == ScopeID) {
+							fDuplicate = true;
+							break;
+						}
+					}
+					if (!fDuplicate)
+						pList->AddChannel(new CTunerChannelInfo(*pChannelInfo, e->GetFileName()));
 				}
 			}
 		}

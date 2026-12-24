@@ -97,11 +97,8 @@ int CUICore::GetNextChannel(bool fUp)
 		LibISDB::EventInfo::CommonEventInfo CurEvent;
 
 		LibISDB::GetCurrentEPGTime(&Time);
-		if (m_App.EPGDatabase.GetEventInfo(
-					pCurChannelInfo->GetNetworkID(),
-					pCurChannelInfo->GetTransportStreamID(),
-					pCurChannelInfo->GetServiceID(),
-					Time, &EventInfo)) {
+		const LibISDB::EPGDatabase::ServiceInfo CurSvcInfo = m_App.GetEPGServiceInfo(*pCurChannelInfo);
+		if (m_App.EPGDatabase.GetEventInfo(CurSvcInfo, Time, &EventInfo)) {
 			if (EventInfo.IsCommonEvent) {
 				CurEvent = EventInfo.CommonEvent;
 			} else {
@@ -115,17 +112,15 @@ int CUICore::GetNextChannel(bool fUp)
 
 		for (i = pCurChannelList->NumEnableChannels() - 1; i > 0; i--) {
 			const CChannelInfo *pNextChannelInfo = pCurChannelList->GetChannelInfo(Channel);
+			const LibISDB::EPGDatabase::ServiceInfo NextSvcInfo = m_App.GetEPGServiceInfo(*pNextChannelInfo);
 
-			if (pCurChannelInfo->GetNetworkID() != pNextChannelInfo->GetNetworkID()
-					|| pCurChannelInfo->GetTransportStreamID() != pNextChannelInfo->GetTransportStreamID())
+			if (CurSvcInfo.NetworkID != NextSvcInfo.NetworkID
+					|| CurSvcInfo.TransportStreamID != NextSvcInfo.TransportStreamID
+					|| CurSvcInfo.ScopeID != NextSvcInfo.ScopeID)
 				break;
 
 			if (CurEvent.ServiceID != LibISDB::SERVICE_ID_INVALID
-					&& m_App.EPGDatabase.GetEventInfo(
-						pNextChannelInfo->GetNetworkID(),
-						pNextChannelInfo->GetTransportStreamID(),
-						pNextChannelInfo->GetServiceID(),
-						Time, &EventInfo)) {
+					&& m_App.EPGDatabase.GetEventInfo(NextSvcInfo, Time, &EventInfo)) {
 				LibISDB::EventInfo::CommonEventInfo Event;
 				if (EventInfo.IsCommonEvent) {
 					Event = EventInfo.CommonEvent;
@@ -151,13 +146,10 @@ int CUICore::GetNextChannel(bool fUp)
 		if (!fUp && !fDiffEvent) {
 			// 同じ番組の最初のサービスを探す
 			const CChannelInfo *pNextChannelInfo = pCurChannelList->GetChannelInfo(Channel);
+			const LibISDB::EPGDatabase::ServiceInfo NextSvcInfo = m_App.GetEPGServiceInfo(*pNextChannelInfo);
 			LibISDB::EventInfo::CommonEventInfo NextEvent;
 
-			if (m_App.EPGDatabase.GetEventInfo(
-						pNextChannelInfo->GetNetworkID(),
-						pNextChannelInfo->GetTransportStreamID(),
-						pNextChannelInfo->GetServiceID(),
-						Time, &EventInfo)) {
+			if (m_App.EPGDatabase.GetEventInfo(NextSvcInfo, Time, &EventInfo)) {
 				if (EventInfo.IsCommonEvent) {
 					NextEvent = EventInfo.CommonEvent;
 				} else {
@@ -172,16 +164,14 @@ int CUICore::GetNextChannel(bool fUp)
 				if (!pChannelInfo->IsEnabled())
 					continue;
 
-				if (pNextChannelInfo->GetNetworkID() != pChannelInfo->GetNetworkID()
-						|| pNextChannelInfo->GetTransportStreamID() != pChannelInfo->GetTransportStreamID())
+				const LibISDB::EPGDatabase::ServiceInfo ChSvcInfo = m_App.GetEPGServiceInfo(*pChannelInfo);
+				if (NextSvcInfo.NetworkID != ChSvcInfo.NetworkID
+						|| NextSvcInfo.TransportStreamID != ChSvcInfo.TransportStreamID
+						|| NextSvcInfo.ScopeID != ChSvcInfo.ScopeID)
 					break;
 
 				if (NextEvent.ServiceID != LibISDB::SERVICE_ID_INVALID
-						&& m_App.EPGDatabase.GetEventInfo(
-							pChannelInfo->GetNetworkID(),
-							pChannelInfo->GetTransportStreamID(),
-							pChannelInfo->GetServiceID(),
-							Time, &EventInfo)) {
+						&& m_App.EPGDatabase.GetEventInfo(ChSvcInfo, Time, &EventInfo)) {
 					LibISDB::EventInfo::CommonEventInfo Event;
 					if (EventInfo.IsCommonEvent) {
 						Event = EventInfo.CommonEvent;

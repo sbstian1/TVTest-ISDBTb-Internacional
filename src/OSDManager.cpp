@@ -853,9 +853,7 @@ bool COSDManager::ShowModernChannelOSD(
 			LibISDB::DateTime CurTime;
 			if (LibISDB::GetCurrentEPGTime(&CurTime)
 					&& App.EPGDatabase.GetEventInfo(
-						pInfo->GetNetworkID(),
-						pInfo->GetTransportStreamID(),
-						pInfo->GetServiceID(),
+						App.GetEPGServiceInfo(*pInfo),
 						CurTime, &CurEvent)) {
 				fHasEvent = true;
 			}
@@ -1596,9 +1594,7 @@ bool COSDManager::ShowSmartChannelOSD(
 			LibISDB::DateTime CurTime;
 			if (LibISDB::GetCurrentEPGTime(&CurTime)
 					&& App.EPGDatabase.GetEventInfo(
-						pInfo->GetNetworkID(),
-						pInfo->GetTransportStreamID(),
-						pInfo->GetServiceID(),
+						App.GetEPGServiceInfo(*pInfo),
 						CurTime, &CurEvent)
 					&& !CurEvent.EventName.empty()) {
 				Subtitle = CurEvent.EventName;
@@ -2293,9 +2289,7 @@ bool COSDManager::ShowSmart2ChannelOSD(
 		LibISDB::DateTime CurTime;
 		if (LibISDB::GetCurrentEPGTime(&CurTime)
 				&& App.EPGDatabase.GetEventInfo(
-					pInfo->GetNetworkID(),
-					pInfo->GetTransportStreamID(),
-					pInfo->GetServiceID(),
+					App.GetEPGServiceInfo(*pInfo),
 					CurTime, &CurEvent)
 				&& !CurEvent.EventName.empty()) {
 			Subtitle = CurEvent.EventName;

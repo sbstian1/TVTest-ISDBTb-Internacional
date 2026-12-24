@@ -62,12 +62,17 @@ namespace LibISDB
 		EPGDatabase * GetEPGDatabase() const;
 		void SetSourceID(EventInfo::SourceIDType ID);
 		EventInfo::SourceIDType GetSourceID() const;
+		void SetCurrentScopeID(uint16_t ScopeID);
+		void SetPendingScopeID(uint16_t ScopeID);
+		uint16_t GetCurrentScopeID() const;
 
 	protected:
 		PIDMapManager m_PIDMapManager;
 		EPGDatabase *m_pEPGDatabase;
 		std::atomic<bool> m_ResetTable{false};
 		EventInfo::SourceIDType m_SourceID;
+		std::atomic<uint16_t> m_CurrentScopeID{0};
+		std::atomic<uint16_t> m_PendingScopeID{0};
 
 	private:
 	// EPGDatabase::EventListener

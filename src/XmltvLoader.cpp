@@ -417,6 +417,7 @@ struct ServiceKeyTriple
 	uint16_t NID = 0;
 	uint16_t TSID = 0;
 	uint16_t SID = 0;
+	uint16_t ScopeID = 0;
 };
 
 void RegisterKnownChannel(
@@ -425,13 +426,14 @@ void RegisterKnownChannel(
 {
 	if (Ch.GetServiceID() == 0)
 		return;
-	const ServiceKeyTriple Triple{ Ch.GetNetworkID(), Ch.GetTransportStreamID(), Ch.GetServiceID() };
+	const LibISDB::EPGDatabase::ServiceInfo SvcInfo = GetAppClass().GetEPGServiceInfo(Ch);
+	const ServiceKeyTriple Triple{ SvcInfo.NetworkID, SvcInfo.TransportStreamID, SvcInfo.ServiceID, SvcInfo.ScopeID };
 	auto AddKey = [&](const std::wstring &Key) {
 		if (Key.empty())
 			return;
 		auto &Vec = (*pLookup)[Key];
 		for (const auto &e : Vec) {
-			if (e.NID == Triple.NID && e.TSID == Triple.TSID && e.SID == Triple.SID)
+			if (e.NID == Triple.NID && e.TSID == Triple.TSID && e.SID == Triple.SID && e.ScopeID == Triple.ScopeID)
 				return;
 		}
 		Vec.push_back(Triple);
@@ -646,7 +648,7 @@ bool CXmltvLoader::LoadAndMerge(
 									Event.SourceID = XMLTV_SOURCE_ID;
 									Event.UpdatedTime = 0; // Live OTA EIT (UpdatedTime > 0) always supersedes XMLTV
 
-									ServiceEvents[LibISDB::EPGDatabase::ServiceInfo(Svc.NID, Svc.TSID, Svc.SID)]
+									ServiceEvents[LibISDB::EPGDatabase::ServiceInfo(Svc.NID, Svc.TSID, Svc.SID, Svc.ScopeID)]
 										.push_back(std::move(Event));
 									EventsParsed++;
 								}

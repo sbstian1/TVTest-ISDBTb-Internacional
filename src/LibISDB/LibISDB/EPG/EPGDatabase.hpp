@@ -34,6 +34,7 @@
 #include "../TS/Tables.hpp"
 #include <map>
 #include <unordered_map>
+#include <unordered_set>
 #include <set>
 #include <vector>
 #include <functional>
@@ -46,38 +47,25 @@ namespace LibISDB
 	class EPGDatabase
 	{
 	public:
-		/** イベントリスナ */
-		class EventListener
-			: public LibISDB::EventListener
-		{
-		public:
-			virtual void OnServiceCompleted(
-				EPGDatabase *pEPGDatabase,
-				uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
-				bool IsExtended) {}
-			virtual void OnScheduleStatusReset(
-				EPGDatabase *pEPGDatabase,
-				uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID) {}
-		};
-
-		typedef std::vector<EventInfo> EventList;
-
 		struct ServiceInfo {
 			uint16_t NetworkID;
 			uint16_t TransportStreamID;
 			uint16_t ServiceID;
+			uint16_t ScopeID;
 
 			ServiceInfo() noexcept
 				: NetworkID(NETWORK_ID_INVALID)
 				, TransportStreamID(TRANSPORT_STREAM_ID_INVALID)
 				, ServiceID(SERVICE_ID_INVALID)
+				, ScopeID(0)
 			{
 			}
 
-			ServiceInfo(uint16_t NID, uint16_t TSID, uint16_t SID) noexcept
+			ServiceInfo(uint16_t NID, uint16_t TSID, uint16_t SID, uint16_t Scope = 0) noexcept
 				: NetworkID(NID)
 				, TransportStreamID(TSID)
 				, ServiceID(SID)
+				, ScopeID(Scope)
 			{
 			}
 
@@ -90,11 +78,38 @@ namespace LibISDB
 
 			unsigned long long GetKey() const noexcept
 			{
-				return (static_cast<unsigned long long>(NetworkID) << 32)
+				return (static_cast<unsigned long long>(ScopeID) << 48)
+				     | (static_cast<unsigned long long>(NetworkID) << 32)
 				     | (static_cast<unsigned long long>(TransportStreamID) << 16)
 				     | (static_cast<unsigned long long>(ServiceID));
 			}
 		};
+
+		/** イベントリスナ */
+		class EventListener
+			: public LibISDB::EventListener
+		{
+		public:
+			virtual void OnServiceCompleted(
+				EPGDatabase *pEPGDatabase,
+				uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+				bool IsExtended) {}
+			virtual void OnServiceCompleted(
+				EPGDatabase *pEPGDatabase,
+				const ServiceInfo &Service,
+				bool IsExtended)
+			{
+				OnServiceCompleted(
+					pEPGDatabase,
+					Service.NetworkID, Service.TransportStreamID, Service.ServiceID,
+					IsExtended);
+			}
+			virtual void OnScheduleStatusReset(
+				EPGDatabase *pEPGDatabase,
+				uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID) {}
+		};
+
+		typedef std::vector<EventInfo> EventList;
 
 		typedef std::vector<ServiceInfo> ServiceList;
 
@@ -132,36 +147,95 @@ namespace LibISDB
 		void Clear();
 		int GetServiceCount() const;
 		bool GetServiceList(ServiceList *pList) const;
-		bool IsServiceUpdated(uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID) const;
-		bool ResetServiceUpdated(uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID);
+		bool IsServiceUpdated(const ServiceInfo &Service) const;
+		bool IsServiceUpdated(uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID) const
+		{
+			return IsServiceUpdated(ServiceInfo(NetworkID, TransportStreamID, ServiceID));
+		}
+		bool ResetServiceUpdated(const ServiceInfo &Service);
+		bool ResetServiceUpdated(uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID)
+		{
+			return ResetServiceUpdated(ServiceInfo(NetworkID, TransportStreamID, ServiceID));
+		}
 
 		bool GetEventList(
-			uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+			const ServiceInfo &Service,
 			ReturnArg<EventList> List, OptionalReturnArg<TimeEventMap> TimeMap = std::nullopt) const;
+		bool GetEventList(
+			uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+			ReturnArg<EventList> List, OptionalReturnArg<TimeEventMap> TimeMap = std::nullopt) const
+		{
+			return GetEventList(ServiceInfo(NetworkID, TransportStreamID, ServiceID), List, TimeMap);
+		}
+		bool GetEventListSortedByTime(
+			const ServiceInfo &Service,
+			ReturnArg<EventList> List) const;
 		bool GetEventListSortedByTime(
 			uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
-			ReturnArg<EventList> List) const;
+			ReturnArg<EventList> List) const
+		{
+			return GetEventListSortedByTime(ServiceInfo(NetworkID, TransportStreamID, ServiceID), List);
+		}
 
 		bool GetEventInfo(
-			uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+			const ServiceInfo &Service,
 			uint16_t EventID, ReturnArg<EventInfo> Info) const;
 		bool GetEventInfo(
 			uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+			uint16_t EventID, ReturnArg<EventInfo> Info) const
+		{
+			return GetEventInfo(ServiceInfo(NetworkID, TransportStreamID, ServiceID), EventID, Info);
+		}
+		bool GetEventInfo(
+			const ServiceInfo &Service,
+			const DateTime &Time, ReturnArg<EventInfo> Info) const;
+		bool GetEventInfo(
+			uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+			const DateTime &Time, ReturnArg<EventInfo> Info) const
+		{
+			return GetEventInfo(ServiceInfo(NetworkID, TransportStreamID, ServiceID), Time, Info);
+		}
+		bool GetNextEventInfo(
+			const ServiceInfo &Service,
 			const DateTime &Time, ReturnArg<EventInfo> Info) const;
 		bool GetNextEventInfo(
 			uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
-			const DateTime &Time, ReturnArg<EventInfo> Info) const;
+			const DateTime &Time, ReturnArg<EventInfo> Info) const
+		{
+			return GetNextEventInfo(ServiceInfo(NetworkID, TransportStreamID, ServiceID), Time, Info);
+		}
 
 		bool EnumEventsUnsorted(
+			const ServiceInfo &Service,
+			const std::function<bool(const EventInfo &Event)> &Callback) const;
+		bool EnumEventsUnsorted(
 			uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+			const std::function<bool(const EventInfo &Event)> &Callback) const
+		{
+			return EnumEventsUnsorted(ServiceInfo(NetworkID, TransportStreamID, ServiceID), Callback);
+		}
+		bool EnumEventsSortedByTime(
+			const ServiceInfo &Service,
 			const std::function<bool(const EventInfo &Event)> &Callback) const;
 		bool EnumEventsSortedByTime(
 			uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+			const std::function<bool(const EventInfo &Event)> &Callback) const
+		{
+			return EnumEventsSortedByTime(ServiceInfo(NetworkID, TransportStreamID, ServiceID), Callback);
+		}
+		bool EnumEventsSortedByTime(
+			const ServiceInfo &Service,
+			const DateTime *pEarliest, const DateTime *pLatest,
 			const std::function<bool(const EventInfo &Event)> &Callback) const;
 		bool EnumEventsSortedByTime(
 			uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
 			const DateTime *pEarliest, const DateTime *pLatest,
-			const std::function<bool(const EventInfo &Event)> &Callback) const;
+			const std::function<bool(const EventInfo &Event)> &Callback) const
+		{
+			return EnumEventsSortedByTime(
+				ServiceInfo(NetworkID, TransportStreamID, ServiceID),
+				pEarliest, pLatest, Callback);
+		}
 
 		bool SetServiceEventList(const ServiceInfo &Info, EventList &&List);
 
@@ -171,22 +245,67 @@ namespace LibISDB
 			std::optional<EventInfo::SourceIDType> SourceID = std::nullopt);
 		bool MergeService(
 			EPGDatabase *pSrcDatabase,
-			uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+			const ServiceInfo &Service,
 			MergeFlag Flags = MergeFlag::None,
 			std::optional<EventInfo::SourceIDType> SourceID = std::nullopt);
+		bool MergeService(
+			EPGDatabase *pSrcDatabase,
+			uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+			MergeFlag Flags = MergeFlag::None,
+			std::optional<EventInfo::SourceIDType> SourceID = std::nullopt)
+		{
+			return MergeService(
+				pSrcDatabase,
+				ServiceInfo(NetworkID, TransportStreamID, ServiceID),
+				Flags, SourceID);
+		}
 
 		bool IsScheduleComplete(
+			const ServiceInfo &Service,
+			bool Extended = false) const;
+		bool IsScheduleComplete(
 			uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+			bool Extended = false) const
+		{
+			return IsScheduleComplete(ServiceInfo(NetworkID, TransportStreamID, ServiceID), Extended);
+		}
+		bool IsPresentScheduleComplete(
+			const ServiceInfo &Service,
 			bool Extended = false) const;
 		bool IsPresentScheduleComplete(
 			uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
-			bool Extended = false) const;
+			bool Extended = false) const
+		{
+			return IsPresentScheduleComplete(ServiceInfo(NetworkID, TransportStreamID, ServiceID), Extended);
+		}
+		uint32_t GetScheduleUpdateCount(const ServiceInfo &Service) const;
 		uint32_t GetScheduleUpdateCount(
-			uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID) const;
+			uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID) const
+		{
+			return GetScheduleUpdateCount(ServiceInfo(NetworkID, TransportStreamID, ServiceID));
+		}
+		bool HasSchedule(
+			const ServiceInfo &Service,
+			bool Extended = false) const;
 		bool HasSchedule(
 			uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
-			bool Extended = false) const;
+			bool Extended = false) const
+		{
+			return HasSchedule(ServiceInfo(NetworkID, TransportStreamID, ServiceID), Extended);
+		}
 		void ResetScheduleStatus();
+
+		static constexpr uint32_t MakeTransportStreamKey(
+			uint16_t NetworkID, uint16_t TransportStreamID) noexcept
+		{
+			return (static_cast<uint32_t>(NetworkID) << 16)
+			     | static_cast<uint32_t>(TransportStreamID);
+		}
+		void SetScopedTransportStreams(const std::unordered_set<uint32_t> &TSKeys);
+		bool IsTransportStreamScoped(uint16_t NetworkID, uint16_t TransportStreamID) const;
+		ServiceInfo ResolveServiceInfo(
+			uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+			uint16_t ScopeID) const;
 
 		bool IsUpdated() const noexcept { return m_IsUpdated; }
 		void SetUpdated(bool Updated) { m_IsUpdated = Updated; }
@@ -203,7 +322,8 @@ namespace LibISDB
 
 		bool UpdateSection(
 			const EITPfScheduleTable *pScheduleTable, const EITTable *pEITTable,
-			EventInfo::SourceIDType SourceID = 0);
+			EventInfo::SourceIDType SourceID = 0,
+			uint16_t ScopeID = 0);
 		bool UpdateTOT(const TOTTable *pTOTTable);
 		void ResetTOTTime();
 
@@ -258,6 +378,7 @@ namespace LibISDB
 
 		ServiceMap m_ServiceMap;
 		ServiceMap m_PendingServiceMap;
+		std::unordered_set<uint32_t> m_ScopedTransportStreams;
 		mutable MutexLock m_Lock;
 		bool m_IsUpdated;
 		bool m_ScheduleOnly;
@@ -283,8 +404,9 @@ namespace LibISDB
 			MergeFlag Flags = MergeFlag::None);
 		bool UpdateTimeMap(ServiceEventMap &Service, const TimeEventInfo &Time, bool *pIsUpdated);
 		const EventInfo * GetEventInfoByIDs(
-			uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID, uint16_t EventID) const;
-		bool SetCommonEventInfo(EventInfo *pInfo) const;
+			uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID, uint16_t EventID,
+			uint16_t ScopeID = 0) const;
+		bool SetCommonEventInfo(EventInfo *pInfo, uint16_t ScopeID = 0) const;
 		bool CopyEventExtendedText(EventInfo *pDstInfo, const EventInfo &SrcInfo) const;
 		bool MergeEventExtendedInfo(ServiceEventMap &Service, EventInfo *pEvent);
 

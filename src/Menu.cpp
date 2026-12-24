@@ -623,8 +623,13 @@ const LibISDB::EventInfo *CChannelMenuItem::GetEventInfo(
 		if (pCurTime == nullptr && Index <= 1) {
 			CAppMain &App = GetAppClass();
 			CAppCore::StreamIDInfo StreamID;
+			const CChannelInfo *pCurChInfo = App.ChannelManager.GetCurrentChannelInfo();
+			const bool fSamePhysicalMux =
+				pCurChInfo == nullptr
+				|| CAppMain::GetChannelEPGScopeID(*m_pChannelInfo) == CAppMain::GetChannelEPGScopeID(*pCurChInfo);
 
-			if (App.Core.GetCurrentStreamIDInfo(&StreamID)
+			if (fSamePhysicalMux
+					&& App.Core.GetCurrentStreamIDInfo(&StreamID)
 					&& m_pChannelInfo->GetNetworkID() == StreamID.NetworkID
 					&& (m_pChannelInfo->GetTransportStreamID() == 0
 						|| m_pChannelInfo->GetTransportStreamID() == StreamID.TransportStreamID)) {
@@ -639,9 +644,7 @@ const LibISDB::EventInfo *CChannelMenuItem::GetEventInfo(
 
 		if (!fCurrent) {
 			if (!pEPGDatabase->GetEventInfo(
-						m_pChannelInfo->GetNetworkID(),
-						m_pChannelInfo->GetTransportStreamID(),
-						m_pChannelInfo->GetServiceID(),
+						GetAppClass().GetEPGServiceInfo(*m_pChannelInfo),
 						Time, &m_EventList[Index].EventInfo))
 				return nullptr;
 		}

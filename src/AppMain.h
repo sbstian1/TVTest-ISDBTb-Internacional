@@ -239,6 +239,11 @@ namespace TVTest
 
 		void ResetEWBSState();
 
+		static uint16_t GetChannelEPGScopeID(const CChannelInfo &ChannelInfo);
+		LibISDB::EPGDatabase::ServiceInfo GetEPGServiceInfo(const CChannelInfo &ChannelInfo) const;
+		void UpdateEPGScopedTransportStreams();
+		void UpdateCurrentEPGScope(const CChannelInfo *pChannelInfo = nullptr, bool fPending = false);
+
 		template<typename... TArgs> void AddLog(CLogItem::LogType Type, StringView Format, TArgs&&... Args)
 		{
 			const String Translated = LanguageManager.TranslateString(Format);

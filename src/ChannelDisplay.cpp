@@ -634,33 +634,23 @@ bool CChannelDisplay::UpdateChannelInfo(int Index)
 	for (int i = 0; i < pChannelList->NumChannels(); i++) {
 		CTuner::CChannel *pChannel = static_cast<CTuner::CChannel*>(pChannelList->GetChannelInfo(i));
 
+		const LibISDB::EPGDatabase::ServiceInfo Service =
+			GetAppClass().GetEPGServiceInfo(*pChannel);
 		LibISDB::EventInfo EventInfo;
-		if (m_pEPGDatabase->GetEventInfo(
-					pChannel->GetNetworkID(),
-					pChannel->GetTransportStreamID(),
-					pChannel->GetServiceID(),
-					m_EpgBaseTime, &EventInfo)) {
+		if (m_pEPGDatabase->GetEventInfo(Service, m_EpgBaseTime, &EventInfo)) {
 			pChannel->SetEvent(0, &EventInfo);
 			LibISDB::DateTime EndTime;
 			if (EventInfo.StartTime.IsValid()
 					&& EventInfo.Duration > 0
 					&& EventInfo.GetEndTime(&EndTime)
-					&& m_pEPGDatabase->GetEventInfo(
-						pChannel->GetNetworkID(),
-						pChannel->GetTransportStreamID(),
-						pChannel->GetServiceID(),
-						EndTime, &EventInfo)) {
+					&& m_pEPGDatabase->GetEventInfo(Service, EndTime, &EventInfo)) {
 				pChannel->SetEvent(1, &EventInfo);
 			} else {
 				pChannel->SetEvent(1, nullptr);
 			}
 		} else {
 			pChannel->SetEvent(0, nullptr);
-			if (m_pEPGDatabase->GetNextEventInfo(
-						pChannel->GetNetworkID(),
-						pChannel->GetTransportStreamID(),
-						pChannel->GetServiceID(),
-						m_EpgBaseTime, &EventInfo)
+			if (m_pEPGDatabase->GetNextEventInfo(Service, m_EpgBaseTime, &EventInfo)
 					&& EventInfo.StartTime.DiffSeconds(m_EpgBaseTime) < 8 * 60 * 60) {
 				pChannel->SetEvent(1, &EventInfo);
 			} else {

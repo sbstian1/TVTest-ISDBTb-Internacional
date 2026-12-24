@@ -323,34 +323,24 @@ void CChannelListCategoryBase::UpdateChannelInfo()
 	LibISDB::GetCurrentEPGTime(&CurTime);
 
 	for (const auto &Item : m_ItemList) {
+		const LibISDB::EPGDatabase::ServiceInfo Service =
+			GetAppClass().GetEPGServiceInfo(*Item);
 		LibISDB::EventInfo EventInfo;
 
-		if (EPGDatabase.GetEventInfo(
-					Item->GetNetworkID(),
-					Item->GetTransportStreamID(),
-					Item->GetServiceID(),
-					CurTime, &EventInfo)) {
+		if (EPGDatabase.GetEventInfo(Service, CurTime, &EventInfo)) {
 			Item->SetEvent(0, &EventInfo);
 			LibISDB::DateTime EndTime;
 			if (EventInfo.StartTime.IsValid()
 					&& EventInfo.Duration > 0
 					&& EventInfo.GetEndTime(&EndTime)
-					&& EPGDatabase.GetEventInfo(
-						Item->GetNetworkID(),
-						Item->GetTransportStreamID(),
-						Item->GetServiceID(),
-						EndTime, &EventInfo)) {
+					&& EPGDatabase.GetEventInfo(Service, EndTime, &EventInfo)) {
 				Item->SetEvent(1, &EventInfo);
 			} else {
 				Item->SetEvent(1, nullptr);
 			}
 		} else {
 			Item->SetEvent(0, nullptr);
-			if (EPGDatabase.GetNextEventInfo(
-						Item->GetNetworkID(),
-						Item->GetTransportStreamID(),
-						Item->GetServiceID(),
-						CurTime, &EventInfo)
+			if (EPGDatabase.GetNextEventInfo(Service, CurTime, &EventInfo)
 					&& EventInfo.StartTime.DiffSeconds(CurTime) < 8 * 60 * 60) {
 				Item->SetEvent(1, &EventInfo);
 			} else {

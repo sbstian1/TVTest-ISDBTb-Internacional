@@ -69,6 +69,8 @@ void EPGDatabaseFilter::Reset()
 
 	if (m_pEPGDatabase != nullptr)
 		m_pEPGDatabase->ResetTOTTime();
+
+	m_CurrentScopeID.store(m_PendingScopeID.load(std::memory_order_acquire), std::memory_order_release);
 }
 
 
@@ -119,6 +121,25 @@ EventInfo::SourceIDType EPGDatabaseFilter::GetSourceID() const
 }
 
 
+void EPGDatabaseFilter::SetCurrentScopeID(uint16_t ScopeID)
+{
+	m_PendingScopeID.store(ScopeID, std::memory_order_release);
+	m_CurrentScopeID.store(ScopeID, std::memory_order_release);
+}
+
+
+void EPGDatabaseFilter::SetPendingScopeID(uint16_t ScopeID)
+{
+	m_PendingScopeID.store(ScopeID, std::memory_order_release);
+}
+
+
+uint16_t EPGDatabaseFilter::GetCurrentScopeID() const
+{
+	return m_CurrentScopeID.load(std::memory_order_acquire);
+}
+
+
 void EPGDatabaseFilter::OnScheduleStatusReset(
 	EPGDatabase *pEPGDatabase,
 	uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID)
@@ -138,7 +159,13 @@ void EPGDatabaseFilter::OnEITSection(const PSITableBase *pTable, const PSISectio
 			if (pEITTable != nullptr) {
 				m_ResetTable.store(false, std::memory_order_release);
 
-				m_pEPGDatabase->UpdateSection(pEITScheduleTable, pEITTable, m_SourceID);
+				const uint16_t TableID = pEITTable->GetTableID();
+				const bool IsActualTS = (TableID == 0x4E) || ((TableID >= 0x50) && (TableID <= 0x5F));
+				const uint16_t ScopeID = IsActualTS
+					? m_CurrentScopeID.load(std::memory_order_acquire)
+					: static_cast<uint16_t>(0);
+
+				m_pEPGDatabase->UpdateSection(pEITScheduleTable, pEITTable, m_SourceID, ScopeID);
 
 				if (m_ResetTable.load(std::memory_order_acquire)) {
 					const uint16_t NetworkID = pEITTable->GetOriginalNetworkID();

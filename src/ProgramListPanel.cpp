@@ -389,9 +389,7 @@ bool CProgramListPanel::UpdateListInfo(const CChannelInfo *pChannelInfo)
 	CProgramItemList NewItemList;
 
 	m_pEPGDatabase->EnumEventsSortedByTime(
-		pChannelInfo->GetNetworkID(),
-		pChannelInfo->GetTransportStreamID(),
-		pChannelInfo->GetServiceID(),
+		GetAppClass().GetEPGServiceInfo(*pChannelInfo),
 		&Earliest, &Latest,
 		[&](const LibISDB::EventInfo & Event) -> bool {
 			NewItemList.Add(new CProgramItemInfo(Event));

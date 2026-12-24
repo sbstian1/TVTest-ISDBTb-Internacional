@@ -3844,10 +3844,12 @@ void CMainWindow::OnChannelChanged(AppEvent::ChannelChangeStatus Status)
 			m_App.Panel.ChannelPanel.SetCurrentChannel(m_App.ChannelManager.GetCurrentChannel());
 	}
 	if (pCurChannel != nullptr) {
+		const LibISDB::EPGDatabase::ServiceInfo CurSvc = m_App.GetEPGServiceInfo(*pCurChannel);
 		m_App.Epg.ProgramGuide.SetCurrentService(
-			pCurChannel->GetNetworkID(),
-			pCurChannel->GetTransportStreamID(),
-			pCurChannel->GetServiceID());
+			CurSvc.NetworkID,
+			CurSvc.TransportStreamID,
+			CurSvc.ServiceID,
+			CurSvc.ScopeID);
 	} else {
 		m_App.Epg.ProgramGuide.ClearCurrentService();
 	}
@@ -4149,9 +4151,7 @@ void CMainWindow::ShowChannelOSD()
 
 					LibISDB::GetCurrentEPGTime(&Time);
 					if (m_App.EPGDatabase.GetEventInfo(
-								pInfo->GetNetworkID(),
-								pInfo->GetTransportStreamID(),
-								pInfo->GetServiceID(),
+								m_App.GetEPGServiceInfo(*pInfo),
 								Time, &EventData))
 						Event.Event = EventData;
 				}
@@ -4187,10 +4187,12 @@ void CMainWindow::OnServiceChanged()
 		const bool fEpgLoading = m_App.EpgOptions.IsEpgDataLoading();
 		m_App.Panel.ProgramListPanel.SetCurrentChannel(&Channel);
 		m_App.Panel.ProgramListPanel.SelectChannel(&Channel, !fEpgLoading);
+		const LibISDB::EPGDatabase::ServiceInfo CurSvc = m_App.GetEPGServiceInfo(Channel);
 		m_App.Epg.ProgramGuide.SetCurrentService(
-			Channel.GetNetworkID(),
-			Channel.GetTransportStreamID(),
-			Channel.GetServiceID());
+			CurSvc.NetworkID,
+			CurSvc.TransportStreamID,
+			CurSvc.ServiceID,
+			CurSvc.ScopeID);
 	}
 
 	m_App.Panel.CaptionPanel.Reset();

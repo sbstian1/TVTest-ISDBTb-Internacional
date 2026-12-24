@@ -1623,6 +1623,98 @@ void CAppMain::ResetEWBSState()
 	m_EngineEventListener.ResetEWBS();
 }
 
+uint16_t CAppMain::GetChannelEPGScopeID(const CChannelInfo &ChannelInfo)
+{
+	const int Space = ChannelInfo.GetSpace();
+	const int ChannelIndex = ChannelInfo.GetChannelIndex();
+	if (Space >= 0 && ChannelIndex >= 0) {
+		return static_cast<uint16_t>(
+			0x8000U
+			| ((static_cast<unsigned int>(Space) & 0x0FU) << 11)
+			| (static_cast<unsigned int>(ChannelIndex + 1) & 0x07FFU));
+	}
+	const int PhysicalChannel = ChannelInfo.GetPhysicalChannel();
+	if (PhysicalChannel > 0 && PhysicalChannel <= 0x03FF) {
+		return static_cast<uint16_t>(
+			0x4000U
+			| ((static_cast<unsigned int>(std::max(Space, 0)) & 0x0FU) << 10)
+			| (static_cast<unsigned int>(PhysicalChannel) & 0x03FFU));
+	}
+	return 0;
+}
+
+LibISDB::EPGDatabase::ServiceInfo CAppMain::GetEPGServiceInfo(const CChannelInfo &ChannelInfo) const
+{
+	return EPGDatabase.ResolveServiceInfo(
+		ChannelInfo.GetNetworkID(),
+		ChannelInfo.GetTransportStreamID(),
+		ChannelInfo.GetServiceID(),
+		GetChannelEPGScopeID(ChannelInfo));
+}
+
+void CAppMain::UpdateEPGScopedTransportStreams()
+{
+	std::unordered_map<uint32_t, uint16_t> FirstScopeByTS;
+	std::unordered_set<uint32_t> CollidingTS;
+
+	auto ScanList = [&](const CChannelList *pList) {
+		if (pList == nullptr)
+			return;
+		const int NumChannels = pList->NumChannels();
+		for (int i = 0; i < NumChannels; i++) {
+			const CChannelInfo *pCh = pList->GetChannelInfo(i);
+			if (pCh == nullptr || !pCh->IsEnabled())
+				continue;
+			const uint16_t ScopeID = GetChannelEPGScopeID(*pCh);
+			if (ScopeID == 0)
+				continue;
+			const uint32_t TSKey = LibISDB::EPGDatabase::MakeTransportStreamKey(
+				pCh->GetNetworkID(), pCh->GetTransportStreamID());
+			auto [it, Inserted] = FirstScopeByTS.emplace(TSKey, ScopeID);
+			if (!Inserted && it->second != ScopeID) {
+				CollidingTS.insert(TSKey);
+			}
+		}
+	};
+
+	ScanList(ChannelManager.GetFileAllChannelList());
+	ScanList(ChannelManager.GetAllChannelList());
+	for (int i = 0; i < DriverManager.NumDrivers(); i++) {
+		CDriverInfo *pDriver = DriverManager.GetDriverInfo(i);
+		if (pDriver != nullptr
+				&& (pDriver->IsTuningSpaceListLoaded()
+					|| pDriver->LoadTuningSpaceList(CDriverInfo::LoadTuningSpaceListMode::NoLoadDriver))) {
+			const CTuningSpaceList *pTuningSpaceList = pDriver->GetTuningSpaceList();
+			if (pTuningSpaceList != nullptr)
+				ScanList(pTuningSpaceList->GetAllChannelList());
+		}
+	}
+
+	EPGDatabase.SetScopedTransportStreams(CollidingTS);
+	if (!CollidingTS.empty()) {
+		TRACE(TEXT("EPG physical-channel isolation active for {} colliding transport stream(s)\n"),
+			CollidingTS.size());
+	}
+
+	UpdateCurrentEPGScope(ChannelManager.GetCurrentChannelInfo(), false);
+}
+
+void CAppMain::UpdateCurrentEPGScope(const CChannelInfo *pChannelInfo, bool fPending)
+{
+	LibISDB::EPGDatabaseFilter *pEPGDatabaseFilter =
+		CoreEngine.GetFilter<LibISDB::EPGDatabaseFilter>();
+	if (pEPGDatabaseFilter == nullptr)
+		return;
+
+	const uint16_t ScopeID = (pChannelInfo != nullptr)
+		? GetChannelEPGScopeID(*pChannelInfo)
+		: static_cast<uint16_t>(0);
+	if (fPending)
+		pEPGDatabaseFilter->SetPendingScopeID(ScopeID);
+	else
+		pEPGDatabaseFilter->SetCurrentScopeID(ScopeID);
+}
+
 void CAppMain::CEngineEventListener::OnStreamReset()
 {
 	ResetEWBS();

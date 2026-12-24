@@ -124,6 +124,7 @@ bool CAppCore::InitializeChannel()
 		m_App.RestoreChannelInfo.fAllChannels ? CChannelManager::SPACE_ALL : std::max(m_App.RestoreChannelInfo.Space, 0),
 		-1);
 	m_App.ChannelManager.SetCurrentServiceID(0);
+	m_App.UpdateEPGScopedTransportStreams();
 	m_App.AppEventManager.OnChannelListChanged();
 	m_App.ChannelScan.SetTuningSpaceList(m_App.ChannelManager.GetTuningSpaceList());
 	return true;
@@ -245,6 +246,7 @@ bool CAppCore::UpdateCurrentChannelList(const CTuningSpaceList *pList)
 		fAllChannels ? CChannelManager::SPACE_ALL : (Space >= 0 ? Space : 0),
 		-1);
 	m_App.ChannelManager.SetCurrentServiceID(0);
+	m_App.UpdateEPGScopedTransportStreams();
 	const WORD ServiceID = m_App.CoreEngine.GetServiceID();
 	if (ServiceID != LibISDB::SERVICE_ID_INVALID)
 		FollowChannelChange(m_App.CoreEngine.GetTransportStreamID(), ServiceID);
@@ -427,7 +429,15 @@ bool CAppCore::SetChannel(int Space, int Channel, int ServiceID/* = -1*/, bool f
 
 		m_App.CoreEngine.SetServiceSelectInfo(&ServiceSel);
 
+		LibISDB::EPGDatabaseFilter *pEPGDatabaseFilter =
+			m_App.CoreEngine.GetFilter<LibISDB::EPGDatabaseFilter>();
+		const uint16_t PrevEPGScope =
+			pEPGDatabaseFilter != nullptr ? pEPGDatabaseFilter->GetCurrentScopeID() : 0;
+		m_App.UpdateCurrentEPGScope(pChInfo, true);
+
 		if (!pSourceFilter->SetChannelAndPlay(pChInfo->GetSpace(), pChInfo->GetChannelIndex())) {
+			if (pEPGDatabaseFilter != nullptr)
+				pEPGDatabaseFilter->SetPendingScopeID(PrevEPGScope);
 			m_App.AddLogRaw(CLogItem::LogType::Error, pSourceFilter->GetLastErrorText());
 			m_App.ChannelManager.SetCurrentChannel(OldSpace, OldChannel);
 			return false;
@@ -870,6 +880,7 @@ bool CAppCore::FollowChannelChange(WORD TransportStreamID, WORD ServiceID)
 	if (!m_App.ChannelManager.SetCurrentChannel(Space, Channel))
 		return false;
 	m_App.ChannelManager.SetCurrentServiceID(0);
+	m_App.UpdateCurrentEPGScope(pChannelInfo, false);
 
 	AppEvent::ChannelChangeStatus Status = AppEvent::ChannelChangeStatus::Detected;
 	if (fSpaceChanged)

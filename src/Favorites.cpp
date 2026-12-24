@@ -726,9 +726,7 @@ const LibISDB::EventInfo *CFavoritesMenu::CChannelItem::GetEventInfo(
 		}
 		const CChannelInfo &ChannelInfo = GetChannelInfo();
 		if (!pEPGDatabase->GetEventInfo(
-					ChannelInfo.GetNetworkID(),
-					ChannelInfo.GetTransportStreamID(),
-					ChannelInfo.GetServiceID(),
+					GetAppClass().GetEPGServiceInfo(ChannelInfo),
 					Time, &m_EventList[Index].EventInfo))
 			return nullptr;
 		m_EventList[Index].fValid = true;

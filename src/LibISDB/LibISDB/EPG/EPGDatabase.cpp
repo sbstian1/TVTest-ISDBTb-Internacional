@@ -107,11 +107,11 @@ bool EPGDatabase::GetServiceList(ServiceList *pList) const
 }
 
 
-bool EPGDatabase::IsServiceUpdated(uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID) const
+bool EPGDatabase::IsServiceUpdated(const ServiceInfo &Service) const
 {
 	BlockLock Lock(m_Lock);
 
-	const ServiceEventMap *pService = FindServiceEventMap(NetworkID, TransportStreamID, ServiceID);
+	const ServiceEventMap *pService = FindServiceEventMap(Service);
 	if (pService == nullptr)
 		return false;
 
@@ -119,11 +119,11 @@ bool EPGDatabase::IsServiceUpdated(uint16_t NetworkID, uint16_t TransportStreamI
 }
 
 
-bool EPGDatabase::ResetServiceUpdated(uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID)
+bool EPGDatabase::ResetServiceUpdated(const ServiceInfo &Service)
 {
 	BlockLock Lock(m_Lock);
 
-	auto it = m_ServiceMap.find(ServiceInfo(NetworkID, TransportStreamID, ServiceID));
+	auto it = m_ServiceMap.find(Service);
 	if (it == m_ServiceMap.end())
 		return false;
 	it->second.IsUpdated = false;
@@ -133,7 +133,7 @@ bool EPGDatabase::ResetServiceUpdated(uint16_t NetworkID, uint16_t TransportStre
 
 
 bool EPGDatabase::GetEventList(
-	uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+	const ServiceInfo &Service,
 	ReturnArg<EventList> List, OptionalReturnArg<TimeEventMap> TimeMap) const
 {
 	if (!List)
@@ -143,7 +143,7 @@ bool EPGDatabase::GetEventList(
 
 	BlockLock Lock(m_Lock);
 
-	const ServiceEventMap *pService = FindServiceEventMap(NetworkID, TransportStreamID, ServiceID);
+	const ServiceEventMap *pService = FindServiceEventMap(Service);
 	if (pService == nullptr)
 		return false;
 
@@ -171,7 +171,7 @@ bool EPGDatabase::GetEventList(
 
 
 bool EPGDatabase::GetEventListSortedByTime(
-	uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+	const ServiceInfo &Service,
 	ReturnArg<EventList> List) const
 {
 	if (!List)
@@ -181,7 +181,7 @@ bool EPGDatabase::GetEventListSortedByTime(
 
 	BlockLock Lock(m_Lock);
 
-	const ServiceEventMap *pService = FindServiceEventMap(NetworkID, TransportStreamID, ServiceID);
+	const ServiceEventMap *pService = FindServiceEventMap(Service);
 	if (pService == nullptr)
 		return false;
 
@@ -200,7 +200,7 @@ bool EPGDatabase::GetEventListSortedByTime(
 
 
 bool EPGDatabase::GetEventInfo(
-	uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+	const ServiceInfo &Service,
 	uint16_t EventID, ReturnArg<EventInfo> Info) const
 {
 	if (!Info)
@@ -208,13 +208,13 @@ bool EPGDatabase::GetEventInfo(
 
 	BlockLock Lock(m_Lock);
 
-	const ServiceEventMap *pService = FindServiceEventMap(NetworkID, TransportStreamID, ServiceID);
+	const ServiceEventMap *pService = FindServiceEventMap(Service);
 	if (pService != nullptr) {
 		auto itEvent = pService->EventMap.find(EventID);
 		if ((itEvent != pService->EventMap.end())
 				&& IsEventValid(itEvent->second)) {
 			*Info = itEvent->second;
-			SetCommonEventInfo(&*Info);
+			SetCommonEventInfo(&*Info, Service.ScopeID);
 			return true;
 		}
 	}
@@ -224,7 +224,7 @@ bool EPGDatabase::GetEventInfo(
 
 
 bool EPGDatabase::GetEventInfo(
-	uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+	const ServiceInfo &Service,
 	const DateTime &Time, ReturnArg<EventInfo> Info) const
 {
 	if (!Info)
@@ -233,7 +233,7 @@ bool EPGDatabase::GetEventInfo(
 	BlockLock Lock(m_Lock);
 
 	bool Found = false;
-	const ServiceEventMap *pService = FindServiceEventMap(NetworkID, TransportStreamID, ServiceID);
+	const ServiceEventMap *pService = FindServiceEventMap(Service);
 	if (pService != nullptr) {
 		const TimeEventInfo Key(Time);
 		auto itTime = pService->TimeMap.upper_bound(Key);
@@ -244,7 +244,7 @@ bool EPGDatabase::GetEventInfo(
 				if ((itEvent != pService->EventMap.end())
 						&& IsEventValid(itEvent->second)) {
 					*Info = itEvent->second;
-					SetCommonEventInfo(&*Info);
+					SetCommonEventInfo(&*Info, Service.ScopeID);
 					Found = true;
 				}
 			}
@@ -256,7 +256,7 @@ bool EPGDatabase::GetEventInfo(
 
 
 bool EPGDatabase::GetNextEventInfo(
-	uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+	const ServiceInfo &Service,
 	const DateTime &Time, ReturnArg<EventInfo> Info) const
 {
 	if (!Info)
@@ -265,7 +265,7 @@ bool EPGDatabase::GetNextEventInfo(
 	BlockLock Lock(m_Lock);
 
 	bool Found = false;
-	const ServiceEventMap *pService = FindServiceEventMap(NetworkID, TransportStreamID, ServiceID);
+	const ServiceEventMap *pService = FindServiceEventMap(Service);
 	if (pService != nullptr) {
 		const TimeEventInfo Key(Time);
 		auto itTime = pService->TimeMap.upper_bound(Key);
@@ -274,7 +274,7 @@ bool EPGDatabase::GetNextEventInfo(
 			if ((itEvent != pService->EventMap.end())
 					&& IsEventValid(itEvent->second)) {
 				*Info = itEvent->second;
-				SetCommonEventInfo(&*Info);
+				SetCommonEventInfo(&*Info, Service.ScopeID);
 				Found = true;
 			}
 		}
@@ -285,7 +285,7 @@ bool EPGDatabase::GetNextEventInfo(
 
 
 bool EPGDatabase::EnumEventsUnsorted(
-	uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+	const ServiceInfo &Service,
 	const std::function<bool(const EventInfo &Event)> &Callback) const
 {
 	if (!Callback)
@@ -293,7 +293,7 @@ bool EPGDatabase::EnumEventsUnsorted(
 
 	BlockLock Lock(m_Lock);
 
-	const ServiceEventMap *pService = FindServiceEventMap(NetworkID, TransportStreamID, ServiceID);
+	const ServiceEventMap *pService = FindServiceEventMap(Service);
 	if (pService == nullptr)
 		return false;
 
@@ -307,7 +307,7 @@ bool EPGDatabase::EnumEventsUnsorted(
 
 
 bool EPGDatabase::EnumEventsSortedByTime(
-	uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+	const ServiceInfo &Service,
 	const std::function<bool(const EventInfo &Event)> &Callback) const
 {
 	if (!Callback)
@@ -315,7 +315,7 @@ bool EPGDatabase::EnumEventsSortedByTime(
 
 	BlockLock Lock(m_Lock);
 
-	const ServiceEventMap *pService = FindServiceEventMap(NetworkID, TransportStreamID, ServiceID);
+	const ServiceEventMap *pService = FindServiceEventMap(Service);
 	if (pService == nullptr)
 		return false;
 
@@ -332,7 +332,7 @@ bool EPGDatabase::EnumEventsSortedByTime(
 
 
 bool EPGDatabase::EnumEventsSortedByTime(
-	uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+	const ServiceInfo &Service,
 	const DateTime *pEarliest, const DateTime *pLatest,
 	const std::function<bool(const EventInfo &Event)> &Callback) const
 {
@@ -341,7 +341,7 @@ bool EPGDatabase::EnumEventsSortedByTime(
 
 	BlockLock Lock(m_Lock);
 
-	const ServiceEventMap *pService = FindServiceEventMap(NetworkID, TransportStreamID, ServiceID);
+	const ServiceEventMap *pService = FindServiceEventMap(Service);
 	if (pService == nullptr)
 		return false;
 
@@ -432,7 +432,7 @@ bool EPGDatabase::Merge(
 
 bool EPGDatabase::MergeService(
 	EPGDatabase *pSrcDatabase,
-	uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+	const ServiceInfo &Service,
 	MergeFlag Flags, std::optional<EventInfo::SourceIDType> SourceID)
 {
 	if (LIBISDB_TRACE_ERROR_IF((pSrcDatabase == nullptr) || (pSrcDatabase == this)))
@@ -441,8 +441,7 @@ bool EPGDatabase::MergeService(
 	BlockLock Lock1((this < pSrcDatabase) ? m_Lock : pSrcDatabase->m_Lock);
 	BlockLock Lock2((this < pSrcDatabase) ? pSrcDatabase->m_Lock : m_Lock);
 
-	const ServiceInfo Key(NetworkID, TransportStreamID, ServiceID);
-	auto itSrcService = pSrcDatabase->m_ServiceMap.find(Key);
+	auto itSrcService = pSrcDatabase->m_ServiceMap.find(Service);
 	if (itSrcService == pSrcDatabase->m_ServiceMap.end())
 		return false;
 
@@ -452,11 +451,11 @@ bool EPGDatabase::MergeService(
 }
 
 
-bool EPGDatabase::IsScheduleComplete(uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID, bool Extended) const
+bool EPGDatabase::IsScheduleComplete(const ServiceInfo &Service, bool Extended) const
 {
 	BlockLock Lock(m_Lock);
 
-	auto itService = m_ServiceMap.find(ServiceInfo(NetworkID, TransportStreamID, ServiceID));
+	auto itService = m_ServiceMap.find(Service);
 	if (itService == m_ServiceMap.end())
 		return false;
 
@@ -464,11 +463,11 @@ bool EPGDatabase::IsScheduleComplete(uint16_t NetworkID, uint16_t TransportStrea
 }
 
 
-bool EPGDatabase::HasSchedule(uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID, bool Extended) const
+bool EPGDatabase::HasSchedule(const ServiceInfo &Service, bool Extended) const
 {
 	BlockLock Lock(m_Lock);
 
-	auto itService = m_ServiceMap.find(ServiceInfo(NetworkID, TransportStreamID, ServiceID));
+	auto itService = m_ServiceMap.find(Service);
 	if (itService == m_ServiceMap.end())
 		return false;
 
@@ -476,12 +475,11 @@ bool EPGDatabase::HasSchedule(uint16_t NetworkID, uint16_t TransportStreamID, ui
 }
 
 
-bool EPGDatabase::IsPresentScheduleComplete(
-	uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID, bool Extended) const
+bool EPGDatabase::IsPresentScheduleComplete(const ServiceInfo &Service, bool Extended) const
 {
 	BlockLock Lock(m_Lock);
 
-	auto itService = m_ServiceMap.find(ServiceInfo(NetworkID, TransportStreamID, ServiceID));
+	auto itService = m_ServiceMap.find(Service);
 	if (itService == m_ServiceMap.end())
 		return false;
 
@@ -489,12 +487,11 @@ bool EPGDatabase::IsPresentScheduleComplete(
 }
 
 
-uint32_t EPGDatabase::GetScheduleUpdateCount(
-	uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID) const
+uint32_t EPGDatabase::GetScheduleUpdateCount(const ServiceInfo &Service) const
 {
 	BlockLock Lock(m_Lock);
 
-	auto itService = m_ServiceMap.find(ServiceInfo(NetworkID, TransportStreamID, ServiceID));
+	auto itService = m_ServiceMap.find(Service);
 	if (itService == m_ServiceMap.end())
 		return 0;
 
@@ -510,6 +507,36 @@ void EPGDatabase::ResetScheduleStatus()
 
 	for (auto &e : m_ServiceMap)
 		e.second.Schedule.Reset();
+}
+
+
+void EPGDatabase::SetScopedTransportStreams(const std::unordered_set<uint32_t> &TSKeys)
+{
+	BlockLock Lock(m_Lock);
+
+	m_ScopedTransportStreams = TSKeys;
+}
+
+
+bool EPGDatabase::IsTransportStreamScoped(uint16_t NetworkID, uint16_t TransportStreamID) const
+{
+	BlockLock Lock(m_Lock);
+
+	return m_ScopedTransportStreams.contains(MakeTransportStreamKey(NetworkID, TransportStreamID));
+}
+
+
+EPGDatabase::ServiceInfo EPGDatabase::ResolveServiceInfo(
+	uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+	uint16_t ScopeID) const
+{
+	BlockLock Lock(m_Lock);
+
+	const uint16_t EffectiveScope =
+		(ScopeID != 0 && m_ScopedTransportStreams.contains(MakeTransportStreamKey(NetworkID, TransportStreamID)))
+			? ScopeID
+			: static_cast<uint16_t>(0);
+	return ServiceInfo(NetworkID, TransportStreamID, ServiceID, EffectiveScope);
 }
 
 
@@ -551,7 +578,8 @@ bool EPGDatabase::RemoveEventListener(EventListener *pEventListener)
 
 bool EPGDatabase::UpdateSection(
 	const EITPfScheduleTable *pScheduleTable, const EITTable *pEITTable,
-	EventInfo::SourceIDType SourceID)
+	EventInfo::SourceIDType SourceID,
+	uint16_t ScopeID)
 {
 	if (LIBISDB_TRACE_ERROR_IF(pEITTable == nullptr))
 		return false;
@@ -572,10 +600,23 @@ bool EPGDatabase::UpdateSection(
 		if (m_ScheduleOnly && !IsSchedule)
 			return false;
 
+		const uint16_t SectionNID = pEITTable->GetOriginalNetworkID();
+		const uint16_t SectionTSID = pEITTable->GetTransportStreamID();
+		const uint16_t SectionSID = pEITTable->GetServiceID();
+		uint16_t EffectiveScope = 0;
+		if (m_ScopedTransportStreams.contains(MakeTransportStreamKey(SectionNID, SectionTSID))) {
+			// Colliding (NID, TSID) across distinct physical muxes: isolate strictly by physical scope.
+			// Ignore unscoped (e.g. Other-TS) sections so foreign muxes cannot pollute colliding services.
+			if (ScopeID == 0)
+				return false;
+			EffectiveScope = ScopeID;
+		}
+
 		const ServiceInfo Key(
-			pEITTable->GetOriginalNetworkID(),
-			pEITTable->GetTransportStreamID(),
-			pEITTable->GetServiceID());
+			SectionNID,
+			SectionTSID,
+			SectionSID,
+			EffectiveScope);
 		NotifyKey = Key;
 	const auto [itService, ServiceInserted] = m_ServiceMap.emplace(
 		std::piecewise_construct,
@@ -926,11 +967,10 @@ bool EPGDatabase::UpdateSection(
 	}
 	if (NotifyServiceCompleted) {
 		m_EventListenerList.CallEventListener(
-			&EventListener::OnServiceCompleted,
+			static_cast<void (EventListener::*)(EPGDatabase *, const ServiceInfo &, bool)>(
+				&EventListener::OnServiceCompleted),
 			this,
-			NotifyKey.NetworkID,
-			NotifyKey.TransportStreamID,
-			NotifyKey.ServiceID,
+			NotifyKey,
 			IsExtended);
 	}
 
@@ -1013,7 +1053,8 @@ const EPGDatabase::ServiceEventMap * EPGDatabase::FindServiceEventMap(const Serv
 		auto it = std::ranges::find_if(
 			m_ServiceMap,
 			[&Info](const auto &Item) {
-				return Item.first.NetworkID == Info.NetworkID
+				return Item.first.ScopeID == Info.ScopeID
+					&& Item.first.NetworkID == Info.NetworkID
 					&& Item.first.ServiceID == Info.ServiceID;
 			});
 		if (it != m_ServiceMap.end())
@@ -1308,9 +1349,10 @@ bool EPGDatabase::UpdateTimeMap(ServiceEventMap &Service, const TimeEventInfo &T
 
 
 const EventInfo * EPGDatabase::GetEventInfoByIDs(
-	uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID, uint16_t EventID) const
+	uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID, uint16_t EventID,
+	uint16_t ScopeID) const
 {
-	auto itService = m_ServiceMap.find(ServiceInfo(NetworkID, TransportStreamID, ServiceID));
+	auto itService = m_ServiceMap.find(ServiceInfo(NetworkID, TransportStreamID, ServiceID, ScopeID));
 	if (itService == m_ServiceMap.end())
 		return nullptr;
 
@@ -1322,7 +1364,7 @@ const EventInfo * EPGDatabase::GetEventInfoByIDs(
 }
 
 
-bool EPGDatabase::SetCommonEventInfo(EventInfo *pInfo) const
+bool EPGDatabase::SetCommonEventInfo(EventInfo *pInfo, uint16_t ScopeID) const
 {
 	// イベント共有の参照先から情報を取得する
 	if (pInfo->IsCommonEvent) {
@@ -1330,7 +1372,8 @@ bool EPGDatabase::SetCommonEventInfo(EventInfo *pInfo) const
 			pInfo->NetworkID,
 			pInfo->TransportStreamID,
 			pInfo->CommonEvent.ServiceID,
-			pInfo->CommonEvent.EventID);
+			pInfo->CommonEvent.EventID,
+			ScopeID);
 
 		if (pCommonEvent != nullptr) {
 			pInfo->EventName     = pCommonEvent->EventName;

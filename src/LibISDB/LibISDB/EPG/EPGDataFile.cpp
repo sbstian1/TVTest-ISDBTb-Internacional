@@ -120,6 +120,7 @@ namespace Tag {
 	constexpr uint8_t EventExtendedText   = 0x0B_u8;
 	constexpr uint8_t EventGroup          = 0x0C_u8;
 	constexpr uint8_t EventParentalRating = 0x0D_u8;
+	constexpr uint8_t ServiceScope        = 0x0E_u8;
 }
 
 struct ChunkHeader {
@@ -596,7 +597,7 @@ bool EPGDataFile::Save()
 
 		if (!!(m_OpenFlags & OpenFlag::DiscardOld)) {
 			m_pEPGDatabase->EnumEventsSortedByTime(
-				Service.NetworkID, Service.TransportStreamID, Service.ServiceID,
+				Service,
 				&EarliestTime, nullptr,
 				[&EventCount](const EventInfo &Event) -> bool {
 					if (EventCount == 0xFFFF_u16)
@@ -606,7 +607,7 @@ bool EPGDataFile::Save()
 				});
 		} else {
 			m_pEPGDatabase->EnumEventsUnsorted(
-				Service.NetworkID, Service.TransportStreamID, Service.ServiceID,
+				Service,
 				[&EventCount](const EventInfo &Event) -> bool {
 					if (EventCount == 0xFFFF_u16)
 						return false;
@@ -692,6 +693,7 @@ void EPGDataFile::LoadService(Stream &File, ServiceInfo *pServiceInfo)
 	pServiceInfo->Info.NetworkID = ServiceHeader.NetworkID;
 	pServiceInfo->Info.TransportStreamID = ServiceHeader.TransportStreamID;
 	pServiceInfo->Info.ServiceID = ServiceHeader.ServiceID;
+	pServiceInfo->Info.ScopeID = 0;
 
 	pServiceInfo->EventList.reserve(ServiceHeader.EventCount);
 
@@ -705,6 +707,11 @@ void EPGDataFile::LoadService(Stream &File, ServiceInfo *pServiceInfo)
 			EventInfo &Event = pServiceInfo->EventList.emplace_back();
 
 			LoadEvent(File, pServiceInfo, &Event);
+		} else if ((ChunkHeader.Tag == EPGData::Tag::ServiceScope) && (ChunkHeader.Size == sizeof(uint16_t))) {
+			uint16_t ScopeID = 0;
+			Size = sizeof(ScopeID);
+			ReadData(File, ScopeID, &Size);
+			pServiceInfo->Info.ScopeID = ScopeID;
 		} else {
 			if (ChunkHeader.Size > 0) {
 				if (!File.SetPos(ChunkHeader.Size, Stream::SetPosType::Current)) {
@@ -919,8 +926,11 @@ void EPGDataFile::SaveService(
 	ServiceHeader.EventCount        = EventCount;
 	WriteChunk(File, EPGData::Tag::Service, ServiceHeader);
 
+	if (ServiceInfo.ScopeID != 0)
+		WriteChunk(File, EPGData::Tag::ServiceScope, ServiceInfo.ScopeID);
+
 	m_pEPGDatabase->EnumEventsSortedByTime(
-		ServiceInfo.NetworkID, ServiceInfo.TransportStreamID, ServiceInfo.ServiceID,
+		ServiceInfo,
 		!!(m_OpenFlags & OpenFlag::DiscardOld) ? &EarliestTime : nullptr, nullptr,
 		[&](const EventInfo &Event) -> bool {
 			SaveEvent(File, Event);

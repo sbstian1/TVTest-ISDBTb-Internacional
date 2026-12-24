@@ -88,6 +88,7 @@ namespace TVTest
 			WORD GetNetworkID() const { return m_ServiceInfo.NetworkID; }
 			WORD GetTSID() const { return m_ServiceInfo.TransportStreamID; }
 			WORD GetServiceID() const { return m_ServiceInfo.ServiceID; }
+			WORD GetScopeID() const { return m_ServiceInfo.ScopeID; }
 			LPCTSTR GetServiceName() const { return m_ChannelInfo.GetName(); }
 			size_t GetIndex() const { return m_Index; }
 			void SetLogo(HBITMAP hbm) { m_hbmLogo = hbm; }
@@ -114,9 +115,9 @@ namespace TVTest
 			size_t NumServices() const { return m_ServiceList.size(); }
 			CServiceInfo *GetItem(size_t Index);
 			const CServiceInfo *GetItem(size_t Index) const;
-			CServiceInfo *GetItemByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID);
-			const CServiceInfo *GetItemByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID) const;
-			int FindItemByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID) const;
+			CServiceInfo *GetItemByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID, WORD ScopeID = 0);
+			const CServiceInfo *GetItemByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID, WORD ScopeID = 0) const;
+			int FindItemByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID, WORD ScopeID = 0) const;
 			LibISDB::EventInfo *GetEventByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID, WORD EventID);
 			const LibISDB::EventInfo *GetEventByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID, WORD EventID) const;
 			void Add(CServiceInfo *pInfo);
@@ -363,8 +364,8 @@ namespace TVTest
 		int GetCurrentChannelGroup() const { return m_CurrentChannelGroup; }
 		bool GetChannelList(CChannelList *pList, bool fVisibleOnly) const;
 		const ProgramGuide::CServiceList &GetServiceList() const { return m_ServiceList; }
-		void SetCurrentService(WORD NetworkID, WORD TSID, WORD ServiceID);
-		void ClearCurrentService() { SetCurrentService(0, 0, 0); }
+		void SetCurrentService(WORD NetworkID, WORD TSID, WORD ServiceID, WORD ScopeID = 0);
+		void ClearCurrentService() { SetCurrentService(0, 0, 0, 0); }
 		void SetCurrentEvent(WORD EventID);
 		void ClearCurrentEvent() { SetCurrentEvent(0); }
 
@@ -517,7 +518,7 @@ namespace TVTest
 		private:
 			void OnServiceCompleted(
 				LibISDB::EPGDatabase *pEPGDatabase,
-				uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID,
+				const LibISDB::EPGDatabase::ServiceInfo &Service,
 				bool IsExtended) override;
 
 			CProgramGuide *m_pProgramGuide;
@@ -680,7 +681,7 @@ namespace TVTest
 		bool UpdateList();
 		bool UpdateService(ProgramGuide::CServiceInfo *pService);
 		void UpdateServiceList();
-		bool RefreshService(uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID);
+		bool RefreshService(uint16_t NetworkID, uint16_t TransportStreamID, uint16_t ServiceID, uint16_t ScopeID = 0);
 		ProgramGuide::CServiceInfo * MakeServiceInfo(
 			size_t GroupIndex, size_t ChannelIndex,
 			ProgramGuide::CServiceInfo *pService = nullptr);
@@ -741,11 +742,11 @@ namespace TVTest
 		const ProgramGuide::CEventItem *GetEventItem(int ListIndex, int EventIndex) const;
 		bool GetEventRect(int ListIndex, int EventIndex, RECT *pRect) const;
 		bool RedrawEvent(int ListIndex, int EventIndex);
-		bool RedrawEventByIDs(WORD NetworkID, WORD TSID, WORD ServiceID, WORD EventID);
+		bool RedrawEventByIDs(WORD NetworkID, WORD TSID, WORD ServiceID, WORD EventID, WORD ScopeID = 0);
 		bool EventHitTest(int x, int y, int *pListIndex, int *pEventIndex) const;
 		bool GetEventIndexByIDs(
 			WORD NetworkID, WORD TSID, WORD ServiceID, WORD EventID,
-			int *pListIndex, int *pEventIndex) const;
+			int *pListIndex, int *pEventIndex, WORD ScopeID = 0) const;
 		bool SelectEvent(int ListIndex, int EventIndex);
 		bool SelectEventByPosition(int x, int y);
 		bool SelectEventByIDs(WORD NetworkID, WORD TSID, WORD ServiceID, WORD EventID);
