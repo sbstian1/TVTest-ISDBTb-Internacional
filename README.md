@@ -1,75 +1,86 @@
 # TVTest - ISDB-Tb Internacional
 
-Fork de **TVTest** y **LibISDB** adaptado para la norma de televisión digital terrestre **ISDB-Tb (SBTVD)** utilizada en Latinoamérica (Chile, Argentina, Brasil, Perú, Ecuador, Uruguay, etc.).
-<img width="2884" height="1725" alt="Captura de pantalla 2026-12-19 232900" src="https://github.com/user-attachments/assets/690394c8-e840-4b51-9af1-0b68534ba54a" />
-<img width="2146" height="1345" alt="Captura de pantalla 2026-12-19 232929" src="https://github.com/user-attachments/assets/eec62ccc-78b7-4749-b8c0-cbd93cc17f04" />
+Fork de **TVTest** y **LibISDB** adaptado a la norma de televisión digital terrestre **ISDB-Tb (SBTVD)** utilizada en Latinoamérica (Chile, Argentina, Brasil, Perú, Ecuador, Uruguay, Paraguay, Bolivia, Costa Rica, entre otros).
+
+<img width="2884" height="1725" alt="Captura de pantalla de TVTest ISDB-Tb" src="https://github.com/user-attachments/assets/690394c8-e840-4b51-9af1-0b68534ba54a" />
+
+<img width="2146" height="1345" alt="Guía de programas EPG en TVTest ISDB-Tb" src="https://github.com/user-attachments/assets/eec62ccc-78b7-4749-b8c0-cbd93cc17f04" />
 
 ---
 
 ## Características y Modificaciones Implementadas
 
-### 1. Soporte Nativo de Audio AAC-LATM / LOAS
-* **Decodificación de flujo `STREAM_TYPE_MPEG4_AUDIO` (`0x11`)**: Mapeo directo y enrutamiento a través de **Fraunhofer FDK-AAC** (`TT_MP4_LOAS`).
-* Downmix multicanal (3/4/5/7/8ch → 2ch) conforme a **ABNT NBR 15602-2** en transiciones de formato, propagación de discontinuidades y cambio de audio fluido entre subcanales del mismo múltiplex (TS).
+### 1. Soporte Nativo de Audio ISDB-Tb (AAC-LATM / LOAS y Audiodescripción)
+* **Decodificación nativa de audio MPEG-4 LATM/LOAS (`0x11`):** Soporte directo mediante **Fraunhofer FDK-AAC** para pistas **AAC-LC**, **HE-AAC v1** (Full-Seg) y **HE-AAC v2** (1-Seg), con visualización de parámetros técnicos del descriptor AAC (`0x7C`) en *Información del stream*.
+* **Conversión multicanal y cambios de pista:** Reducción automática a estéreo (*downmix* 5.1/7.1 → 2.0) conforme a **ABNT NBR 15602-2**, recuperación limpia ante cortes de señal y cambio fluido de pistas o subcanales sin desincronización.
+* **Audiodescripción (AD) mezclada:** Detección automática de pistas de audiodescripción con mezcla simultánea sobre el audio principal.
 
-### 2. Integración Completa ISDB-Tb (Canales, EPG y Metadatos)
-* **Numeración virtual `Mayor.Menor`:** En el escaneo de canales (`ChannelScan`), asignación automática de canal mayor y menor (ejemplo: `7.1`, `7.2`, `7.31`) usando `ServiceID` según **ABNT NBR 15603-2**.
-* **Detección 1-Seg:** Identificación automática de servicios móviles 1-Seg mediante `PartialReceptionDescriptor` (NIT) y PMT PID.
-* **Géneros y Clasificación Parental (`0x55`):** Tabla completa de géneros ISDB-Tb (**ABNT NBR 15603-2**) con colores en la Guía de Programas, soporte de clasificación por edad (`L`, `+10`, `+12`, `+14`, `+16`, `+18`) y descriptores de contenido (`Drogas`, `Sexo`, `Violencia`), con persistencia en caché `EpgData`.
-* **Hora local y formato 24 h en EPG / TOT:** Manejo de hora local con formato de 24 horas para transmisiones ISDB-Tb y selector de **Modo de hora EPG** en `Configuración > Guía de programas`.
-* **Sistema de Alerta de Emergencias (EWBS `0xFC`):** Detección automática del descriptor `EmergencyInformationDescriptor` (`0xFC`) en la PMT, con banner de notificación de emergencia en tiempo real, registro en el log y detalle en *Información del stream*.
-* **Texto `ARIBString`:** Decodificación latina (ABNT NBR 15603-2 / UTF-8) por defecto con autodetección de secuencias de escape JIS para transmisiones japonesas.
-* **Subtítulos Closed Caption (CC) ISDB-Tb:** Compatible con el plugin complementario **`TVCaptionISDBTb`** (demuxer y *overlay* de subtítulos cerrados ABNT NBR 15606-1 sobre el video).
+### 2. Integración Completa con la Norma ISDB-Tb (Canales, EPG y Señalización)
+* **Numeración virtual `Mayor.Menor` y control de repetidoras (MFN):** Asignación automática de canal mayor y subcanal menor (ej. `7.1`, `7.2`, `7.31`) según **ABNT NBR 15603-2**, eliminando canales duplicados cuando una misma emisora llega desde repetidoras en frecuencias distintas (redes multifrecuencia MFN).
+* **Detección automática de 1-Seg:** Identificación de señales móviles 1-Seg a partir de la señalización de red (NIT) y tabla del servicio (PMT).
+* **Recuperación automática del reloj de sincronización (PCR):** Permite reproducir emisoras con señalización PCR ausente o incorrecta, evitando pantallas en negro o bloqueos de reproducción.
+* **Aislamiento automático de EPG por frecuencia:** Separa automáticamente la programación de canales en distintas frecuencias UHF/VHF que comparten los mismos identificadores de fábrica (`NID`, `TSID` y `SID`), evitando que la EPG de un canal se mezcle o aparezca en otro (con respaldo persistente en `TVTest.epg`).
+* **Respaldo de EPG en formato XMLTV:** Permite importar una guía externa desde un archivo local o una URL (`HTTP/HTTPS`) en **Configuración → Guía de programas EPG**, completando canales sin programación por aire sin sobrescribir la guía recibida en vivo.
+* **Géneros y Clasificación por Edad (`0x55`):** Tabla completa de géneros ISDB-Tb (**ABNT NBR 15603-2**) con colores en la Guía de programas EPG, prioridad `PMT > EIT`, insignias oficiales por edad (`L`, `10`, `12`, `14`, `16`, `18`) y etiquetas de contenido (`Drogas`, `Sexo`, `Violencia`) guardadas en caché.
+* **Hora local y captura rápida de EPG:** Sincronización automática con la hora oficial local mediante el descriptor de desplazamiento horario (`TOT/TDT`), formato de 24 horas, captura optimizada para guías cortas de 24–48 h (habituales en Latinoamérica) y selector de **Modo de hora EPG**.
+* **Sistema de Alerta de Emergencias (EWBS):** Detección automática de alertas de emergencia (`0xFC`), con aviso visual en tiempo real, opción de cambio automático al canal de emergencia, registro de eventos y detalle en *Información del stream*.
+* **Ajuste automático de relación de aspecto (`Auto-AFD`):** Interpreta la señalización AFD (*Active Format Description*) del video H.264 para adaptar automáticamente la proporción 4:3 / 16:9.
+* **Codificación de texto latino y búsqueda flexible:** Soporte por defecto para **ISO/IEC 8859-15 / UTF-8** según **ABNT NBR 15603-2** (manteniendo autodetección de japonés JIS) y búsqueda de programas insensible a tildes y mayúsculas.
+* **Subtítulos Closed Caption (CC) ISDB-Tb:** Incluye en este repositorio el plugin complementario **[`TVCaptionISDBTb`](TVCaptionISDBTb/)** para decodificar y mostrar subtítulos cerrados **ABNT NBR 15606-1** sobre el video.
 
-### 3. OSD y Navegación Adaptados a Latinoamérica
-* **OSD de información del programa (`EventInfoOSD`):**
-  * **Badge de clasificación parental** con colores oficiales (`L`, `10`, `12`, `14`, `16`, `18`) junto al título.
-  * **Etiquetas de señal y metadatos:** píldoras de resolución (`HD` / `SD`), formato de audio (`5.1ch`, `Estéreo`, `Mono`, `Dual`) y género ISDB-Tb.
-  * **Barra de progreso** del programa en emisión.
-  * **Priorización de sinopsis** en español y portugués (`Sinopsis`, `Sinopse`, `Descripción`, `Descrição`, `Resumen`, `Resumo`).
-* **Entrada directa `Mayor.Menor`:** Permite escribir subcanales con `.` o `-` (ej. `7.1`, `11.1`, `7.31`) desde teclado principal o numérico, con borrado mediante `Backspace`.
-* **Valores por defecto:** OSD de programa activado al cambiar de canal (**3 segundos**), atajo **`I`** para mostrar/ocultar el OSD de programa y entrada numérica en modo **Múltiples teclas**.
-* **Cargador automático de logos locales (`LogoManager`):** Carga archivos `.png` (con transparencia), `.bmp` o `.jpg` desde la carpeta `Logo\` (o `Logos\`) junto a `TVTest.exe` sin necesidad de tabla CDT ni plugins, asociándolos automáticamente por nombre del canal (`TVN.png`, `TVN HD.png`), número virtual (`7.1.png`) o `NID_SID` / `SID`. Ver [`data/Logo/LEEME.txt`](data/Logo/LEEME.txt).
+### 3. OSD Moderno (5 Estilos), Logos y Navegación
+* **Selector de 5 estilos de OSD** en **Configuración → OSD → Estilo**:
+  * **Moderno (Oscuro)** *(predeterminado)* y **Moderno (Claro)**: Tarjetas translúcidas con efecto vidrio esmerilado, logo del canal redondeado sin marco, información técnica en vivo (`1080i`, `HE-AAC`, etc.), panel de información del programa centrado con barra de progreso y control de volumen en cápsula.
+  * **Smart**: Banner de canal en degradado azul cobalto con el título del programa actual, panel EPG ancho en dos columnas con sinopsis e insignias técnicas (`HD`/`SD`, resolución, audio, clasificación por edad), barra de volumen vertical en el borde izquierdo e ícono circular al silenciar.
+  * **Smart2**: Diseño minimalista en gris pizarra translúcido con numeración compacta (`11⁻¹`), distintivo `DTV` con ícono de antena, panel EPG inferior con etiquetas blancas de señal (`HD`, `16:9`, `1080i`, `HE-AAC`, `CC`) y barra vertical minimalista de volumen en el borde derecho.
+  * **Clásico**: Conserva el diseño tradicional original de TVTest.
+* **Escalado automático por resolución:** Los temas OSD ajustan su tamaño proporcionalmente desde **720p y 1080p hasta monitores 2K, 4K y pantallas con escala HiDPI**, con renderizado nativo ligero compatible con todos los renderizadores de video, **Windows HDR** y capturas de pantalla.
+* **Sinopsis priorizada en español y portugués:** Reconoce y prioriza descripciones etiquetadas como `Sinopsis`, `Sinopse`, `Descripción`, `Descrição`, `Resumen` y `Resumo`.
+* **Entrada directa `Mayor.Menor`:** Permite escribir subcanales con `.` o `-` (ej. `7.1`, `11.1`, `7.31`) desde el teclado principal o numérico con borrado mediante `Backspace`, atajo **`I`** para mostrar u ocultar la información del programa y entrada numérica en modo **Múltiple** por defecto.
+* **Cargador automático de logos locales:** Carga imágenes `.png` (con transparencia), `.bmp` o `.jpg` desde la carpeta `Logo\` (o `Logos\`) junto a `TVTest.exe` sin necesidad de logos transmitidos por aire ni plugins externos, asociándolas por nombre del canal (`TVN.png`, `TVN HD.png`), número virtual (`7.1.png`) o `NID_SID` / `SID`. Más detalles en [`data/Logo/LEEME.txt`](data/Logo/LEEME.txt).
+* **Indicadores en barra de estado e interfaz:** Indicador de señal RF y códec en vivo en la barra de estado, junto con visualización de logos de canal en la interfaz.
 
-### 4. Renderizadores Modernos y Captura de Imagen
-* **Soporte nativo de `FrankyRenderer` (`libplacebo` + Direct3D 11):** integración completa con `put_Owner` previo a la conexión del grafo, doble clic a pantalla completa, ocultación automática de cursor y reenvío de rueda del ratón.
-* **Mejoras en `MPC Video Renderer`:** enlace de ventana (`put_Owner`) antes de conectar el grafo para mayor estabilidad.
-* **`TVTest_Image` y upstream:** sincronización de mejoras de recorte/captura desde `DBCTRADO/TVTest` y corrección de redimensionado en 64 bits y *stride* (`ImageResize`).
+### 4. Renderizadores Modernos, Cambio de Canal Estable y Captura
+* **Cambio limpio entre distintos multiplexores RF:** Vaciado automático de paquetes residuales tras resintonizar, reinicio limpio del demultiplexor y del reloj de sincronización al entrar al nuevo canal, y arranque de video H.264 siempre desde un fotograma clave válido (`SPS`/`IDR`), evitando pixelaciones y macrobloques persistentes al saltar entre frecuencias.
+* **Estabilidad A/V en Windows 10/11:** Desactivación de la limitación energética en segundo plano (*Power Throttling / EcoQoS*) para evitar desincronización de audio y video cuando la ventana está minimizada o en segundo plano.
+* **Soporte nativo de `FrankyRenderer` (`libplacebo` + Direct3D 11):** Integración nativa con inicialización estable de ventana, doble clic a pantalla completa, ocultación automática del cursor, control con rueda del ratón y capturas con relación de aspecto correcta en canales anamórficos.
+* **Mejoras en `MPC Video Renderer`:** Inicialización más estable de la ventana de video y mejor manejo del ratón y del cursor.
+* **Captura de pantalla en segundo plano (`TVTest_Image`):** El redimensionado, codificación y guardado de capturas se realiza en un hilo de baja prioridad para evitar tirones durante la reproducción, junto con correcciones de alineación de imagen y memoria en 64 bits.
 
-### 5. Sistema Multilenguaje Dinámico (`LanguageManager`)
-* Selector de idioma integrado en el asistente de **Configuración inicial** y en `Configuración > General` (`TVTest.ini`).
-* Soporte nativo *thread-safe* para 4 idiomas (`Languages/*.ini`):
+### 5. Sistema Multilenguaje Dinámico
+* Selector de idioma integrado en el asistente de **Configuración inicial** y en **Configuración → General** (`TVTest.ini`).
+* Soporte nativo para **4 idiomas completos** (`Languages/*.ini`):
   * **Español (`es-ES`)**
   * **Portugués (`pt-BR`)**
   * **Inglés (`en-US`)**
   * **Japonés (`ja-JP`)**
-* Traducción dinámica de menús contextuales (preservando atajos `Texto\tAtajo`), diálogos Win32, pestañas, listas, paneles, barra de estado, pistas e idiomas de audio, OSD, guía EPG y mensajes de registro (`AddLog` / `LibISDB`).
+* Traducción completa de menús contextuales (preservando atajos de teclado), cuadros de diálogo, pestañas, listas, paneles, barra de estado, pistas e idiomas de audio, temas OSD, guía EPG y mensajes del registro.
 
 ---
 
 ## Sintonizadores y BonDrivers (Controladores)
 
-Para que **TVTest** pueda comunicarse con tu sintonizador USB o tarjeta PCIe, se requiere una librería **BonDriver** (un archivo `.dll` junto con su correspondiente `.ini`) colocada en la misma carpeta raíz donde se encuentra `TVTest.exe`.
+Para que **TVTest** se comunique con un sintonizador USB o PCIe, requiere una librería **BonDriver** (archivo `.dll` junto con su `.ini`) en la misma carpeta donde se encuentra `TVTest.exe`.
 
-### Sintonizadores probados y compatibles:
+### Sintonizadores probados y compatibles
 * **TBS 5530** (USB DVB-S2X/S2/T2/T/C2/C/ISDB-T):
   * Funciona muy bien con **`BonDriver_BDA`** (recomendado) y también es compatible con **`BonDriver_PX_S1UD`**.
-* **Sintonizadores BDA Genéricos (USB / PCI / PCIe)**:
+* **Sintonizadores BDA Genéricos (USB / PCI / PCIe):**
   * Compatibles mediante **`BonDriver_BDA`** (TBS, MyGica, Geniatech, AverMedia, etc.).
-* **PLEX PX-S1UD** (v1 / v2) y dongles USB basados en chips Siano / IT9135 (como **MyGica S880 / S870**):
+* **PLEX PX-S1UD** (v1 / v2) y sintonizadores USB con chips Siano / IT9135 (como **MyGica S880 / S870**):
   * Compatibles con **`BonDriver_BDA`** y de forma nativa con **`BonDriver_PX_S1UD`**.
 
-### Enlaces de descarga recomendados:
-* **[BonDriver_BDA (Releases con binarios precompilados)](https://github.com/tsukumijima/BonDriver_BDA/releases)** — Recomendado para la **TBS 5530** y sintonizadores BDA en general.  
+### Enlaces de descarga recomendados
+* **[BonDriver_BDA (Releases con binarios precompilados)](https://github.com/tsukumijima/BonDriver_BDA/releases)** — Recomendado para **TBS 5530** y sintonizadores BDA en general.  
   *(Código fuente original: [radi-sh/BonDriver_BDA](https://github.com/radi-sh/BonDriver_BDA))*
-* **BonDriver_PX_S1UD**: Alternativa nativa para dongles USB ISDB-T (PX-S1UD / Siano) y compatible con la **TBS 5530**.
-* **[BonDriver_Pipe](https://github.com/nns779/BonDriver_Pipe)**: Para recibir flujos TS mediante tuberías de red / streaming.
+* **BonDriver_PX_S1UD**: Alternativa nativa para sintonizadores USB ISDB-T (PX-S1UD / Siano) y compatible con **TBS 5530**.
+* **[BonDriver_Pipe](https://github.com/nns779/BonDriver_Pipe)**: Para recibir flujos TS externos desde otras aplicaciones o por red mediante entrada de tubería local (*named pipe*).
 
 ### Configuración de Frecuencias ISDB-Tb (Latinoamérica)
-En Latinoamérica, las transmisiones de televisión digital abierta operan principalmente en la banda **UHF (canales 14 al 51: 473.143 MHz a 695.143 MHz)** y opcionalmente en **VHF Alto (canales 7 al 13: 177.143 MHz a 213.143 MHz)**, con un ancho de canal de **6 MHz** y un desplazamiento de frecuencia de **+1/7 MHz (+143 kHz)**.
+En Latinoamérica, la televisión digital abierta opera principalmente en **UHF (canales 14 al 51: 473.143 MHz a 695.143 MHz, con el canal 37 reservado para radioastronomía)** y opcionalmente en **VHF Alto (canales 7 al 13: 177.143 MHz a 213.143 MHz)**, con un ancho de canal de **6 MHz** y un desplazamiento de frecuencia de **+1/7 MHz (+142.857 kHz)**.
 
-Puedes usar como base la plantilla incluida en el repositorio (formato `BonDriver_BDA` con la tabla UHF 14–51 lista para usar):
-* [`data/BonDriver_PX_S1UD.sample.ini`](data/BonDriver_PX_S1UD.sample.ini) *(renómbralo para que coincida con el nombre de tu `.dll`, por ejemplo `BonDriver_BDA.ini`)*
+TVTest incluye un **Asistente de sintonizador BDA (ISDB-Tb)** integrado para detectar tu sintonizador en Windows y generar la configuración automáticamente; también puedes usar como base la plantilla incluida en el repositorio (formato `BonDriver_BDA` con las tablas UHF 14–51 y VHF 7–13 listas para usar):
+* [`data/BonDriver_BDA.sample.ini`](data/BonDriver_BDA.sample.ini) *(renómbralo a `BonDriver_BDA.ini`, o al nombre que corresponda a tu `.dll`)*
 
 Ejemplo de tabla de canales UHF (`[TuningSpace00]`):
 ```ini
@@ -80,25 +91,29 @@ CH001=0,479.143, ,0,UHF 15
 CH002=0,485.143, ,0,UHF 16
 CH003=0,491.143, ,0,UHF 17
 ...
-CH037=0,695.143, ,0,UHF 51
+; Canal UHF 37 (608-614 MHz) reservado para radioastronomía
+CH022=0,605.143, ,0,UHF 36
+CH023=0,617.143, ,0,UHF 38
+...
+CH036=0,695.143, ,0,UHF 51
 ```
 
 ---
 
 ## Decodificadores y Renderizadores Recomendados
 
-Para obtener la mejor calidad de imagen, estabilidad y aceleración por hardware (GPU) en video MPEG-2, H.264/AVC y H.265/HEVC, se recomienda utilizar la siguiente combinación:
+Para obtener la mejor calidad de imagen, estabilidad y aceleración por hardware (GPU) en video MPEG-2, H.264/AVC y H.265/HEVC, se recomienda la siguiente combinación:
 
-* **Filtros de Decodificación:** **[LAV Filters](https://github.com/nevcairiel/lavfilters)**
-  * Paquete de filtros DirectShow de código abierto basado en FFmpeg. Ofrece decodificación rápida, compatibilidad total con aceleración por hardware (D3D11 / DXVA2 copy-back) y excelente estabilidad.
+* **Decodificador de Video:** **[LAV Filters](https://github.com/nevcairiel/lavfilters)**
+  * Paquete de filtros DirectShow de código abierto basado en FFmpeg, con decodificación rápida, aceleración por hardware (`D3D11` / `DXVA2 Copy-Back`) y excelente estabilidad.
   * Descargas: [LAV Filters Releases](https://github.com/nevcairiel/lavfilters/releases)
 
-* **Renderizador de Video:** **[MPC Video Renderer](https://github.com/Aleksoid1978/VideoRenderer)** / **[FrankyRenderer](https://github.com/mryx007/FrankyRenderer)**
-  * **MPC Video Renderer**: Renderizador de video moderno basado en Direct3D 11. Proporciona bajo consumo de CPU/GPU, sincronización precisa y desentrelazado de alta fidelidad para transmisiones de TV abierta ([MPC Video Renderer Releases](https://github.com/Aleksoid1978/VideoRenderer/releases)).
-  * **FrankyRenderer**: Renderizador de video DirectShow (x64) de alto rendimiento impulsado por **libplacebo** y **Direct3D 11**, con soporte nativo integrado en este fork (doble clic a pantalla completa, rueda del ratón, ocultación de cursor, escalado avanzado y mapeo de tonos HDR) ([FrankyRenderer Releases](https://github.com/mryx007/FrankyRenderer/releases)).
+* **Renderizador de Video:** **[MPC Video Renderer](https://github.com/Aleksoid1978/VideoRenderer)** o **[FrankyRenderer](https://github.com/mryx007/FrankyRenderer)**
+  * **MPC Video Renderer**: Renderizador moderno basado en Direct3D 11 con bajo consumo, sincronización precisa y desentrelazado de alta calidad para TV en vivo ([MPC Video Renderer Releases](https://github.com/Aleksoid1978/VideoRenderer/releases)).
+  * **FrankyRenderer**: Renderizador DirectShow (x64) impulsado por **libplacebo** y **Direct3D 11**, con escalado avanzado, manejo de HDR (*tone mapping*) y soporte nativo en este fork ([FrankyRenderer Releases](https://github.com/mryx007/FrankyRenderer/releases)).
 
-> **Configuración en TVTest:**  
-> En **Configuración > Video**, configure:
+> **Configuración recomendada en TVTest:**  
+> En **Configuración → Video**, selecciona:
 > * **Renderizador de video:** `MPC Video Renderer`, `FrankyRenderer` (o `EVR Custom Presenter`)
 > * **Decodificador de video:** `LAV Video Decoder`
 
@@ -106,12 +121,13 @@ Para obtener la mejor calidad de imagen, estabilidad y aceleración por hardware
 
 ## Compilación
 
-* **Entorno recomendado:** Visual Studio 2022 (`v143`) o Visual Studio 2026 (`v145`)
-* **Arquitectura:** `x64` (recomendada) / `x86`
+* **Entorno recomendado:** Visual Studio 2022 (`v143`) *(compatible también con Visual Studio 2019 `v142` y Visual Studio 2026 `v145`)*
+* **Arquitectura:** `x64` *(recomendada y objetivo principal de los lanzamientos)* / `x86`
 * **Orden de compilación:**
   1. Compilar primero **`src/LibISDB/Projects/LibISDB.sln`** (`Release | x64`)
   2. Compilar luego **`src/TVTest.sln`** (`Release | x64`)
-  3. Copiar la carpeta **`data/Languages/`** junto a `TVTest.exe` para disponer de los 4 idiomas.
+  3. *(Opcional)* Compilar el plugin de subtítulos en **`TVCaptionISDBTb/`** y copiar el archivo `.tvtp` resultante en la carpeta `Plugins\`
+  4. Copiar la carpeta **`data/Languages/`** junto a `TVTest.exe` para disponer de los 4 idiomas.
 
 ### Dependencias
 * [DirectShow BaseClasses](https://github.com/Microsoft/Windows-classic-samples/tree/master/Samples/Win7Samples/multimedia/directshow/baseclasses)
@@ -135,4 +151,4 @@ Para obtener la mejor calidad de imagen, estabilidad y aceleración por hardware
 ## Licencia
 
 Este proyecto se distribuye bajo la licencia **GNU General Public License v2.0 or later (GPL-2.0-or-later)**.  
-Consulte [doc/License.txt](doc/License.txt) para más detalles.
+Consulta [doc/License.txt](doc/License.txt) para más detalles.
