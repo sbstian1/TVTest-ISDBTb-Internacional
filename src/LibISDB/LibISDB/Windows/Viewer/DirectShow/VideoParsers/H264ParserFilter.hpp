@@ -130,6 +130,10 @@ namespace LibISDB::DirectShow
 		SampleDataQueue m_SampleQueue;
 		bool m_ChangeSize;
 		bool m_Discontinuity;
+		bool m_WaitForKeyFrame;
+		bool m_SeenSPS;
+		bool m_SeenPPS;
+		DWORD m_DroppedSamples;
 		CCritSec m_OutputQueueLock;
 		std::shared_ptr<::COutputQueue> m_OutputQueue;
 	};

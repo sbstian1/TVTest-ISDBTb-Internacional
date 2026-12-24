@@ -252,7 +252,8 @@ bool TSSourceStream::InputData(DataBuffer *pData)
 				LIBISDB_TRACE(
 					LIBISDB_STR("Reset Audio PTS : Diff={} Cur={:X} Prev={:X}\n"),
 					Diff, m_AudioPTS, m_AudioPTSPrev);
-				AddPoolPackets();
+				m_PacketPool.Clear();
+				m_Discontinuity.store(true, std::memory_order_release);
 				ResetSync();
 				AudioPTS = -1;
 			}
@@ -291,7 +292,8 @@ bool TSSourceStream::InputData(DataBuffer *pData)
 				LIBISDB_TRACE(
 					LIBISDB_STR("Reset Video PTS : Diff={} Cur={:X} Prev={:X}\n"),
 					Diff, m_VideoPTS, m_VideoPTSPrev);
-				AddPoolPackets();
+				m_PacketPool.Clear();
+				m_Discontinuity.store(true, std::memory_order_release);
 				ResetSync();
 				VideoPTS = -1;
 			}
@@ -330,8 +332,10 @@ bool TSSourceStream::InputData(DataBuffer *pData)
 
 void TSSourceStream::AddData(const uint8_t *pData)
 {
-	if (m_PacketQueue.IsFull())
+	if (m_PacketQueue.IsFull()) {
 		m_PacketQueue.Pop(std::max<size_t>(m_QueueSize / 16, 1));
+		m_Discontinuity.store(true, std::memory_order_release);
+	}
 	m_PacketQueue.Write(pData);
 }
 
@@ -638,6 +642,7 @@ void TSSourceStream::Reset()
 
 	ResetSync();
 	ResetPCRFallback();
+	m_Discontinuity.store(false, std::memory_order_release);
 	//m_PacketQueue.Clear();
 	m_PacketQueue.Free();
 }

@@ -201,7 +201,7 @@ bool TSSourcePin::InputData(DataBuffer *pData)
 void TSSourcePin::Reset()
 {
 	m_SrcStream.Reset();
-	m_NewSegment.store(true, std::memory_order_release);
+	m_NewSegment.store(true, std::memory_order_release); m_PendingDiscontinuity = false;
 }
 
 
@@ -311,7 +311,7 @@ void TSSourcePin::StreamingLoop()
 {
 	::CoInitialize(nullptr);
 
-	m_NewSegment.store(true, std::memory_order_release);
+	m_NewSegment.store(true, std::memory_order_release); m_PendingDiscontinuity = false;
 
 	StreamingThread::StreamingLoop();
 
@@ -376,7 +376,7 @@ bool TSSourcePin::ProcessStream()
 						}
 					}
 					pSample->SetActualDataLength(static_cast<long>(Size * TS_PACKET_SIZE));
-					pSample->SetDiscontinuity(m_PendingDiscontinuity);
+					pSample->SetDiscontinuity((m_PendingDiscontinuity || m_SrcStream.ConsumeDiscontinuity()) ? TRUE : FALSE);
 					Deliver(pSample);
 					m_PendingDiscontinuity = false;
 				}

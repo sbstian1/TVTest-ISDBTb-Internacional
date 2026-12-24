@@ -60,7 +60,7 @@ namespace LibISDB::DirectShow
 		HRESULT GetMediaType(int iPosition, CMediaType *pMediaType) override;
 		HRESULT StartStreaming() override;
 		HRESULT StopStreaming() override;
-		HRESULT BeginFlush() override;
+		HRESULT BeginFlush() override; HRESULT EndFlush() override;
 		HRESULT NewSegment(REFERENCE_TIME tStart, REFERENCE_TIME tStop, double dRate) override;
 		HRESULT Receive(IMediaSample *pSample) override;
 

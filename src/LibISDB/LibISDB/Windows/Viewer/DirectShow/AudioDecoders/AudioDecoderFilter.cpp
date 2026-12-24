@@ -337,6 +337,25 @@ HRESULT AudioDecoderFilter::BeginFlush()
 }
 
 
+HRESULT AudioDecoderFilter::EndFlush()
+{
+	// Reset again after upstream streaming has stopped so no in-flight sample from
+	// the old mux can leave stale decoder/timestamp state across BeginFlush().
+	{
+		CAutoLock AutoLock(&m_cPropLock);
+
+		if (m_Decoder) {
+			m_Decoder->Reset();
+		}
+
+		ResetSync();
+		ResetAudioDescription();
+	}
+
+	return CTransformFilter::EndFlush();
+}
+
+
 HRESULT AudioDecoderFilter::NewSegment(REFERENCE_TIME tStart, REFERENCE_TIME tStop, double dRate)
 {
 	const HRESULT hr = CTransformFilter::NewSegment(tStart, tStop, dRate);

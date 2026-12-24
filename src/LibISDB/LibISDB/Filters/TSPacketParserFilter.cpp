@@ -237,12 +237,12 @@ void TSPacketParserFilter::SyncPacket(const uint8_t *pData, size_t Size)
 		if (CurSize == 0) {
 			// 同期バイト待ち中
 			do {
-				if (pData[CurPos++] == SYNC_BYTE) {
+				if (pData[CurPos] == SYNC_BYTE && ((CurPos + TS_PACKET_SIZE >= Size) || (pData[CurPos + TS_PACKET_SIZE] == SYNC_BYTE))) { CurPos++;
 					// 同期バイト発見
 					m_Packet.AddByte(SYNC_BYTE);
 					break;
 				}
-				m_OutOfSyncCount++;
+				CurPos++; m_OutOfSyncCount++;
 			} while (CurPos < Size);
 		} else {
 			if (CurSize < TS_PACKET_SIZE) {
@@ -258,7 +258,7 @@ void TSPacketParserFilter::SyncPacket(const uint8_t *pData, size_t Size)
 				// パケットサイズ分データが揃った
 				const TSPacket::ParseResult Result = m_Packet.ParsePacket(m_ContinuityCounter.data());
 
-				if (((Result == TSPacket::ParseResult::FormatError) && (m_OutOfSyncCount > 0))
+				if ((Result == TSPacket::ParseResult::FormatError)
 						|| ((Result == TSPacket::ParseResult::TransportError)
 							&& (m_OutOfSyncCount > TS_PACKET_SIZE_MAX - TS_PACKET_SIZE))) {
 

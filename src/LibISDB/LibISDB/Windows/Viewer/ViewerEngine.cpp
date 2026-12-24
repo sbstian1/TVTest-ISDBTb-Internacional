@@ -304,7 +304,11 @@ void ViewerEngine::OnNITUpdated(AnalyzerFilter *pAnalyzer)
 	if ((m_pViewer != nullptr) && (m_CurServiceID != SERVICE_ID_INVALID)) {
 		const int ServiceIndex = pAnalyzer->GetServiceIndexByID(m_CurServiceID);
 		if (ServiceIndex >= 0) {
-			m_pViewer->Set1SegMode(pAnalyzer->Is1SegService(ServiceIndex));
+			const bool b1Seg = pAnalyzer->Is1SegService(ServiceIndex);
+			if (b1Seg != m_pViewer->Get1SegMode()) {
+				m_pViewer->Set1SegMode(b1Seg);
+				m_pViewer->Flush();
+			}
 		}
 	}
 }

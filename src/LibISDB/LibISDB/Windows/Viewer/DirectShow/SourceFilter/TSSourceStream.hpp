@@ -84,6 +84,7 @@ namespace LibISDB::DirectShow
 		void SetServiceInfo(uint16_t ServiceID, uint16_t PMTPID);
 		void MapAudioPID(uint16_t AudioPID, uint16_t MapPID);
 		long long GetPTSDuration() const noexcept { return m_PTSDuration.load(std::memory_order_acquire); }
+		bool ConsumeDiscontinuity() noexcept { return m_Discontinuity.exchange(false, std::memory_order_acq_rel); }
 
 	private:
 		struct PacketPTSData {
@@ -121,6 +122,7 @@ namespace LibISDB::DirectShow
 		long long m_AudioPTS;
 		long long m_AudioPTSPrev;
 		std::atomic<long long> m_PTSDuration;
+		std::atomic<bool> m_Discontinuity{false};
 		uint16_t m_VideoPID;
 		uint16_t m_ADPID;
 		uint16_t m_AudioPID;

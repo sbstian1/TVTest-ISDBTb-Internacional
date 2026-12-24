@@ -382,7 +382,9 @@ bool TSEngine::SelectService(uint16_t ServiceID, bool No1Seg)
 	SetVideoPID(VideoPID, true);
 	SetAudioPID(AudioPID, true);
 
-	if (ServiceChanged && (OldServiceID != SERVICE_ID_INVALID))
+	// Always flush downstream viewer/demuxer after mapping PIDs on a service or mux transition
+	// so MPEG2Demultiplexer resets its PCR clock base and H.264 decoder drops old mux state.
+	if (ServiceChanged)
 		OnServiceSwitched(ServiceID);
 
 #if 0
@@ -802,6 +804,11 @@ void TSEngine::ResetStatus()
 {
 	m_CurTransportStreamID = TRANSPORT_STREAM_ID_INVALID;
 	m_CurServiceID = SERVICE_ID_INVALID;
+	m_CurVideoStream = -1;
+	m_CurVideoComponentTag = COMPONENT_TAG_INVALID;
+	m_CurAudioStream = -1;
+	m_CurAudioComponentTag = COMPONENT_TAG_INVALID;
+	m_CurEventID = EVENT_ID_INVALID;
 }
 
 

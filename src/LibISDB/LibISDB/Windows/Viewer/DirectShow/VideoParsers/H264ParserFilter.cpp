@@ -68,6 +68,78 @@ constexpr REFERENCE_TIME CalcFrameTime(LONGLONG Frames, bool OneSeg = false) {
 	return Frames * REFERENCE_TIME_SECOND * FRAME_RATE_FACTOR / (OneSeg ? FRAME_RATE_1SEG_NUM : FRAME_RATE_NUM);
 }
 
+// Scan Annex-B H.264 ES buffer for SPS (7), PPS (8), IDR (5), and Recovery Point SEI (6, payloadType 6).
+void ScanH264EntryPoint(
+	const uint8_t *pData, size_t Size,
+	bool *pHasSPS, bool *pHasPPS, bool *pHasIDR, bool *pHasRecoverySEI,
+	size_t *pSPSOffset) noexcept
+{
+	*pHasSPS = false;
+	*pHasPPS = false;
+	*pHasIDR = false;
+	*pHasRecoverySEI = false;
+	*pSPSOffset = SIZE_MAX;
+
+	if (pData == nullptr || Size < 4)
+		return;
+
+	size_t i = 0;
+	while (i + 3 < Size) {
+		if (pData[i] == 0x00 && pData[i + 1] == 0x00 && pData[i + 2] == 0x01) {
+			const size_t StartCodePos = i;
+			const size_t NalPos = i + 3;
+			const uint8_t NalType = pData[NalPos] & 0x1F;
+			if (NalType == 7) {
+				*pHasSPS = true;
+				if (*pSPSOffset == SIZE_MAX)
+					*pSPSOffset = StartCodePos;
+			} else if (NalType == 8) {
+				*pHasPPS = true;
+			} else if (NalType == 5) {
+				*pHasIDR = true;
+			} else if (NalType == 6) {
+				// Parse SEI payload headers (ITU-T H.264 7.3.2.3.1); payloadType 6 = recovery_point
+				size_t p = NalPos + 1;
+				while (p < Size) {
+					if (pData[p] == 0x80)
+						break;
+					if (p + 2 < Size && pData[p] == 0x00 && pData[p + 1] == 0x00
+							&& (pData[p + 2] == 0x01 || pData[p + 2] == 0x00))
+						break;
+					unsigned int PayloadType = 0;
+					while (p < Size && pData[p] == 0xFF) {
+						PayloadType += 255;
+						p++;
+					}
+					if (p >= Size)
+						break;
+					PayloadType += pData[p++];
+
+					unsigned int PayloadSize = 0;
+					while (p < Size && pData[p] == 0xFF) {
+						PayloadSize += 255;
+						p++;
+					}
+					if (p >= Size)
+						break;
+					PayloadSize += pData[p++];
+
+					if (PayloadType == 6) {
+						*pHasRecoverySEI = true;
+						break;
+					}
+					if (PayloadSize > Size - p)
+						break;
+					p += PayloadSize;
+				}
+			}
+			i = NalPos + 1;
+		} else {
+			i++;
+		}
+	}
+}
+
 } // namespace
 
 
@@ -81,6 +153,10 @@ H264ParserFilter::H264ParserFilter(LPUNKNOWN pUnk, HRESULT *phr)
 	, m_SampleCount(0)
 	, m_ChangeSize(false)
 	, m_Discontinuity(true)
+	, m_WaitForKeyFrame(true)
+	, m_SeenSPS(false)
+	, m_SeenPPS(false)
+	, m_DroppedSamples(0)
 {
 	LIBISDB_TRACE(LIBISDB_STR("H264ParserFilter::H264ParserFilter() {}\n"), static_cast<void *>(this));
 
@@ -303,6 +379,15 @@ HRESULT H264ParserFilter::BeginFlush()
 
 HRESULT H264ParserFilter::EndFlush()
 {
+	// Reset after upstream delivery has fully stopped so no in-flight sample from
+	// the previous mux can leave stale H264Parser/VideoInfo/Discontinuity state.
+	{
+		CAutoLock Lock(&m_ParserLock);
+
+		Reset();
+		m_VideoInfo.Reset();
+	}
+
 	std::shared_ptr<::COutputQueue> OutputQueue;
 	{
 		CAutoLock QueueLock(&m_OutputQueueLock);
@@ -335,6 +420,15 @@ HRESULT H264ParserFilter::EndOfStream()
 
 HRESULT H264ParserFilter::NewSegment(REFERENCE_TIME tStart, REFERENCE_TIME tStop, double dRate)
 {
+	{
+		CAutoLock Lock(&m_ParserLock);
+		m_Discontinuity = true;
+		m_WaitForKeyFrame = true;
+		m_SeenSPS = false;
+		m_SeenPPS = false;
+		m_DroppedSamples = 0;
+	}
+
 	std::shared_ptr<::COutputQueue> OutputQueue;
 	{
 		CAutoLock QueueLock(&m_OutputQueueLock);
@@ -386,6 +480,9 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 	pOut->SetActualDataLength(0);
 
 	m_ChangeSize = false;
+	const bool bInputDiscontinuity = (pIn->IsDiscontinuity() == S_OK);
+	bool bHasSPS = false;
+	int ProbeWidth = 0, ProbeHeight = 0;
 
 	{
 		CAutoLock Lock(&m_ParserLock);
@@ -453,10 +550,50 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 
 			hr = S_OK;
 		} else {
+			bool bHasPPS = false, bHasIDR = false, bHasRecoverySEI = false;
+			size_t SPSOffset = SIZE_MAX;
+			ScanH264EntryPoint(pInData, InDataSize, &bHasSPS, &bHasPPS, &bHasIDR, &bHasRecoverySEI, &SPSOffset);
+
+			if (bHasSPS)
+				m_SeenSPS = true;
+			if (bHasPPS)
+				m_SeenPPS = true;
+
+			if (m_WaitForKeyFrame) {
+				// Gate output after flush/mux-switch until a clean random-access point arrives
+				// (Closed-GOP IDR or Open-GOP Recovery Point SEI + SPS/PPS), with safety fallbacks
+				// so non-compliant encoders never stall.
+				const bool bCleanRandomAccess =
+					(bHasSPS && (bHasIDR || bHasRecoverySEI))
+					|| (m_SeenSPS && m_SeenPPS && (bHasIDR || bHasRecoverySEI))
+					|| (bHasSPS && bHasPPS && m_DroppedSamples >= 30);
+
+				if (bCleanRandomAccess || m_DroppedSamples >= 90) {
+					m_WaitForKeyFrame = false;
+					m_DroppedSamples = 0;
+					m_Discontinuity = true;
+				} else {
+					m_H264Parser.StoreES(pInData, InDataSize);
+					m_DroppedSamples++;
+					return S_FALSE;
+				}
+			}
+
+			if (m_AttachMediaType && bHasSPS && SPSOffset != SIZE_MAX && SPSOffset < InDataSize) {
+				H264AccessUnit ProbeAU;
+				if (ProbeAU.SetData(pInData + SPSOffset, InDataSize - SPSOffset)
+						&& ProbeAU.ParseHeader()
+						&& ProbeAU.GetHorizontalSize() > 0
+						&& ProbeAU.GetVerticalSize() > 0) {
+					ProbeWidth = ProbeAU.GetHorizontalSize();
+					ProbeHeight = ProbeAU.GetVerticalSize();
+				}
+			}
+
 			hr = pOut->SetActualDataLength(InDataSize);
 			if (SUCCEEDED(hr)) {
 				::CopyMemory(pOutData, pInData, InDataSize);
-				pOut->SetDiscontinuity(m_Discontinuity ? TRUE : FALSE);
+				pOut->SetDiscontinuity((m_Discontinuity || bInputDiscontinuity) ? TRUE : FALSE);
 				m_Discontinuity = false;
 			}
 			m_H264Parser.StoreES(pInData, InDataSize);
@@ -498,7 +635,7 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 					else
 						pTargetSample->SetMediaType(nullptr);
 
-					pTargetSample->SetDiscontinuity(m_Discontinuity ? TRUE : FALSE);
+					pTargetSample->SetDiscontinuity((m_Discontinuity || bInputDiscontinuity) ? TRUE : FALSE);
 					m_Discontinuity = false;
 
 					hr = DeliverSample(pTargetSample);
@@ -518,7 +655,10 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 
 	if (SUCCEEDED(hr)) {
 		if (!bDeliveredQueue && pOut->GetActualDataLength() > 0) {
-			if (m_ChangeSize) {
+			if (ProbeWidth > 0 && ProbeHeight > 0) {
+				// Attach dynamic MediaType directly onto the SPS/keyframe sample (never one AU late on a P/B slice)
+				AttachMediaType(pOut, ProbeWidth, ProbeHeight);
+			} else if (m_ChangeSize && bHasSPS) {
 				int Width = 0, Height = 0;
 				{
 					CAutoLock Lock(&m_ParserLock);
@@ -591,8 +731,14 @@ void H264ParserFilter::Reset()
 	m_H264Parser.Reset();
 	m_PrevTime = -1;
 	m_SampleCount = 0;
+	m_ChangeSize = false;
 	m_Discontinuity = true;
+	m_WaitForKeyFrame = true;
+	m_SeenSPS = false;
+	m_SeenPPS = false;
+	m_DroppedSamples = 0;
 	ClearSampleDataQueue(&m_SampleQueue);
+	ClearSampleDataQueue(&m_OutSampleQueue);
 }
 
 

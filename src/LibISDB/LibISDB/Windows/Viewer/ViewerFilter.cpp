@@ -262,13 +262,14 @@ void ViewerFilter::Reset()
 		return;
 	}
 
-	Flush();
-
 	SetActiveVideoPID(PID_INVALID, false);
 	SetActiveAudioPID(PID_INVALID, false);
 	SetAudioDescriptionPID(PID_INVALID);
 	SetActivePCRPID(PID_INVALID, false);
 	SetActivePMTPID(SERVICE_ID_INVALID, PID_INVALID);
+	Set1SegMode(false);
+
+	Flush();
 
 	//m_VideoInfo.Reset();
 }
