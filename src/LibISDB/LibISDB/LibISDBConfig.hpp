@@ -45,5 +45,9 @@
 #define LIBISDB_HAS_FDK_AAC
 #endif
 
+#if defined(_WIN64) && __has_include("../Thirdparty/ffmpeg/include/libavcodec/avcodec.h")
+#define LIBISDB_HAS_FFMPEG
+#endif
+
 
 #endif // ifndef LIBISDB_CONFIG_H

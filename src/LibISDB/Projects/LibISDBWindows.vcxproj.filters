@@ -231,6 +231,9 @@
     <ClInclude Include="..\LibISDB\Windows\Viewer\DirectShow\AudioDecoders\AACDecoder_FDK.hpp">
       <Filter>Viewer\DirectShow\AudioDecoders\Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\LibISDB\Windows\Viewer\DirectShow\AudioDecoders\AACDecoder_FFmpeg.hpp">
+      <Filter>Viewer\DirectShow\AudioDecoders\Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\LibISDB\Windows\Viewer\DirectShow\AudioDecoders\AACDecoder.hpp">
       <Filter>Viewer\DirectShow\AudioDecoders\Header Files</Filter>
     </ClInclude>
@@ -360,6 +363,9 @@
       <Filter>Viewer\DirectShow\VideoRenderers\Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\LibISDB\Windows\Viewer\DirectShow\AudioDecoders\AACDecoder_FDK.cpp">
+      <Filter>Viewer\DirectShow\AudioDecoders\Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibISDB\Windows\Viewer\DirectShow\AudioDecoders\AACDecoder_FFmpeg.cpp">
       <Filter>Viewer\DirectShow\AudioDecoders\Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\LibISDB\Windows\Viewer\DirectShow\AudioDecoders\AACDecoder.cpp">

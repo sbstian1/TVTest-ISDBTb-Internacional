@@ -641,22 +641,10 @@ bool ViewerFilter::OpenViewer(const OpenSettings &Settings)
 			if (m_SourceFilter)
 				m_SourceFilter->SetSidebandPacketCallback(m_ADSidebandCallback.get());
 			if (m_ADPID != PID_INVALID) {
-				m_AudioDecoder->SetAudioDescriptionDecoderType(
-					m_ADStreamType == STREAM_TYPE_AAC ?
-#ifdef LIBISDB_HAS_FDK_AAC
-						(m_AACDecoderType == AACDecoderType::FDK_AAC ?
-							DirectShow::AudioDecoderFilter::DecoderType::FDK_AAC :
-							DirectShow::AudioDecoderFilter::DecoderType::AAC) :
-#else
-						DirectShow::AudioDecoderFilter::DecoderType::AAC :
-#endif
-					m_ADStreamType == STREAM_TYPE_MPEG4_AUDIO ?
-						DirectShow::AudioDecoderFilter::DecoderType::AAC_LATM :
-					m_ADStreamType == STREAM_TYPE_MPEG1_AUDIO || m_ADStreamType == STREAM_TYPE_MPEG2_AUDIO ?
-						DirectShow::AudioDecoderFilter::DecoderType::MPEGAudio :
-					m_ADStreamType == STREAM_TYPE_AC3 ?
-						DirectShow::AudioDecoderFilter::DecoderType::AC3 :
-						DirectShow::AudioDecoderFilter::DecoderType::AAC_LATM);
+				auto ADType = ResolveAudioDecoderType(m_ADStreamType);
+				if (ADType == DirectShow::AudioDecoderFilter::DecoderType::Invalid)
+					ADType = ResolveAudioDecoderType(STREAM_TYPE_MPEG4_AUDIO);
+				m_AudioDecoder->SetAudioDescriptionDecoderType(ADType);
 				m_AudioDecoder->SetAudioDescriptionEnabled(true);
 				if (m_SourceFilter)
 					m_SourceFilter->SetAudioDescriptionPID(m_ADPID);
@@ -1909,22 +1897,10 @@ bool ViewerFilter::SetAudioDescriptionPID(uint16_t PID, uint8_t StreamType)
 
 	if (m_AudioDecoder) {
 		if (m_ADPID != PID_INVALID) {
-			m_AudioDecoder->SetAudioDescriptionDecoderType(
-				m_ADStreamType == STREAM_TYPE_AAC ?
-#ifdef LIBISDB_HAS_FDK_AAC
-					(m_AACDecoderType == AACDecoderType::FDK_AAC ?
-						DirectShow::AudioDecoderFilter::DecoderType::FDK_AAC :
-						DirectShow::AudioDecoderFilter::DecoderType::AAC) :
-#else
-					DirectShow::AudioDecoderFilter::DecoderType::AAC :
-#endif
-				m_ADStreamType == STREAM_TYPE_MPEG4_AUDIO ?
-					DirectShow::AudioDecoderFilter::DecoderType::AAC_LATM :
-				m_ADStreamType == STREAM_TYPE_MPEG1_AUDIO || m_ADStreamType == STREAM_TYPE_MPEG2_AUDIO ?
-					DirectShow::AudioDecoderFilter::DecoderType::MPEGAudio :
-				m_ADStreamType == STREAM_TYPE_AC3 ?
-					DirectShow::AudioDecoderFilter::DecoderType::AC3 :
-					DirectShow::AudioDecoderFilter::DecoderType::AAC_LATM);
+			auto ADType = ResolveAudioDecoderType(m_ADStreamType);
+			if (ADType == DirectShow::AudioDecoderFilter::DecoderType::Invalid)
+				ADType = ResolveAudioDecoderType(STREAM_TYPE_MPEG4_AUDIO);
+			m_AudioDecoder->SetAudioDescriptionDecoderType(ADType);
 			m_AudioDecoder->SetAudioDescriptionEnabled(true);
 		} else {
 			m_AudioDecoder->SetAudioDescriptionEnabled(false);
@@ -1943,8 +1919,13 @@ bool ViewerFilter::SetAACDecoderType(AACDecoderType Type)
 
 	if (m_AACDecoderType != Type) {
 		m_AACDecoderType = Type;
-		if (m_AudioStreamType == STREAM_TYPE_AAC)
+		if (m_AudioStreamType != STREAM_TYPE_INVALID && m_AudioStreamType != STREAM_TYPE_UNINITIALIZED)
 			SetAudioDecoderType(m_AudioStreamType);
+		if (m_AudioDecoder && m_ADPID != PID_INVALID) {
+			auto ADType = ResolveAudioDecoderType(m_ADStreamType);
+			if (ADType != DirectShow::AudioDecoderFilter::DecoderType::Invalid)
+				m_AudioDecoder->SetAudioDescriptionDecoderType(ADType);
+		}
 	}
 
 	return true;
@@ -1960,6 +1941,11 @@ LPCTSTR ViewerFilter::GetAACDecoderName(AACDecoderType Type)
 #ifdef LIBISDB_HAS_FDK_AAC
 	case AACDecoderType::FDK_AAC:
 		return TEXT("Fraunhofer FDK AAC");
+#endif
+
+#ifdef LIBISDB_HAS_FFMPEG
+	case AACDecoderType::FFmpeg:
+		return TEXT("FFmpeg");
 #endif
 	}
 
@@ -1982,6 +1968,12 @@ bool ViewerFilter::GetAACDecoderVersion(AACDecoderType Type, std::string *pVersi
 #ifdef LIBISDB_HAS_FDK_AAC
 	case AACDecoderType::FDK_AAC:
 		Decoder = DirectShow::AudioDecoderFilter::DecoderType::FDK_AAC;
+		break;
+#endif
+
+#ifdef LIBISDB_HAS_FFMPEG
+	case AACDecoderType::FFmpeg:
+		Decoder = DirectShow::AudioDecoderFilter::DecoderType::FFmpeg_AAC;
 		break;
 #endif
 
@@ -2470,25 +2462,57 @@ void ViewerFilter::ApplyAdjustVideoSampleOptions()
 }
 
 
+DirectShow::AudioDecoderFilter::DecoderType ViewerFilter::ResolveAudioDecoderType(uint8_t StreamType) const noexcept
+{
+	if (StreamType == STREAM_TYPE_AAC) {
+#ifdef LIBISDB_HAS_FFMPEG
+		if (m_AACDecoderType == AACDecoderType::FFmpeg)
+			return DirectShow::AudioDecoderFilter::DecoderType::FFmpeg_AAC;
+#endif
+#ifdef LIBISDB_HAS_FDK_AAC
+		if (m_AACDecoderType == AACDecoderType::FDK_AAC)
+			return DirectShow::AudioDecoderFilter::DecoderType::FDK_AAC;
+#endif
+		return DirectShow::AudioDecoderFilter::DecoderType::AAC;
+	}
+
+	if (StreamType == STREAM_TYPE_MPEG4_AUDIO) {
+#ifdef LIBISDB_HAS_FFMPEG
+		if (m_AACDecoderType == AACDecoderType::FFmpeg)
+			return DirectShow::AudioDecoderFilter::DecoderType::FFmpeg_AAC_LATM;
+#endif
+		return DirectShow::AudioDecoderFilter::DecoderType::AAC_LATM;
+	}
+
+	if (StreamType == STREAM_TYPE_MPEG1_AUDIO || StreamType == STREAM_TYPE_MPEG2_AUDIO) {
+#ifdef LIBISDB_HAS_FFMPEG
+		if (m_AACDecoderType == AACDecoderType::FFmpeg)
+			return DirectShow::AudioDecoderFilter::DecoderType::FFmpeg_MPEGAudio;
+#endif
+		return DirectShow::AudioDecoderFilter::DecoderType::MPEGAudio;
+	}
+
+	if (StreamType == STREAM_TYPE_AC3) {
+#ifdef LIBISDB_HAS_FFMPEG
+		if (m_AACDecoderType == AACDecoderType::FFmpeg)
+			return DirectShow::AudioDecoderFilter::DecoderType::FFmpeg_AC3;
+#endif
+		return DirectShow::AudioDecoderFilter::DecoderType::AC3;
+	}
+
+#ifdef LIBISDB_HAS_FFMPEG
+	if (StreamType == STREAM_TYPE_DOLBY_DIGITAL_PLUS)
+		return DirectShow::AudioDecoderFilter::DecoderType::FFmpeg_EAC3;
+#endif
+
+	return DirectShow::AudioDecoderFilter::DecoderType::Invalid;
+}
+
+
 void ViewerFilter::SetAudioDecoderType(BYTE StreamType)
 {
 	if (m_AudioDecoder) {
-		m_AudioDecoder->SetDecoderType(
-			StreamType == STREAM_TYPE_AAC ?
-				(
-#ifdef LIBISDB_HAS_FDK_AAC
-				m_AACDecoderType == AACDecoderType::FDK_AAC ?
-					DirectShow::AudioDecoderFilter::DecoderType::FDK_AAC :
-#endif
-					DirectShow::AudioDecoderFilter::DecoderType::AAC) :
-			StreamType == STREAM_TYPE_MPEG4_AUDIO ?
-				DirectShow::AudioDecoderFilter::DecoderType::AAC_LATM :
-			StreamType == STREAM_TYPE_MPEG1_AUDIO ||
-			StreamType == STREAM_TYPE_MPEG2_AUDIO ?
-				DirectShow::AudioDecoderFilter::DecoderType::MPEGAudio :
-			StreamType == STREAM_TYPE_AC3 ?
-				DirectShow::AudioDecoderFilter::DecoderType::AC3 :
-				DirectShow::AudioDecoderFilter::DecoderType::Invalid);
+		m_AudioDecoder->SetDecoderType(ResolveAudioDecoderType(StreamType));
 	}
 }
 

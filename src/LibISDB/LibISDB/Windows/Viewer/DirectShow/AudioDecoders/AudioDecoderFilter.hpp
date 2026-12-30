@@ -77,6 +77,13 @@ namespace LibISDB::DirectShow
 #ifdef LIBISDB_HAS_FDK_AAC
 			FDK_AAC,
 #endif
+#ifdef LIBISDB_HAS_FFMPEG
+			FFmpeg_AAC,
+			FFmpeg_AAC_LATM,
+			FFmpeg_AC3,
+			FFmpeg_EAC3,
+			FFmpeg_MPEGAudio,
+#endif
 		};
 
 		enum class DualMonoMode {

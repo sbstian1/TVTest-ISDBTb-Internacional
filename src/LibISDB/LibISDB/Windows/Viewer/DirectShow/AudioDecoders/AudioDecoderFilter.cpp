@@ -31,6 +31,9 @@
 #ifdef LIBISDB_HAS_FDK_AAC
 #include "AACDecoder_FDK.hpp"
 #endif
+#ifdef LIBISDB_HAS_FFMPEG
+#include "AACDecoder_FFmpeg.hpp"
+#endif
 #include "MPEGAudioDecoder.hpp"
 #include "AC3Decoder.hpp"
 #include <mmreg.h>
@@ -455,6 +458,58 @@ HRESULT AudioDecoderFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 			size_t DecodeSize = DataSize;
 			const uint8_t *pData = (DataSize > 0) ? &pInData[InDataPos] : nullptr;
 			if (!m_Decoder->Decode(pData, &DecodeSize, &FrameInfo)) {
+#ifdef LIBISDB_HAS_FDK_AAC
+				// Handle broadcasters that declare stream_type 0x0F (ADTS) in PMT while transmitting LOAS/LATM.
+				// FAAD2 cannot decode LOAS/LATM, so fall back to AAC_LATM (FDK-AAC) automatically.
+				if (m_DecoderType == DecoderType::AAC && pData != nullptr && DataSize >= 6) {
+					bool HasLOAS = false;
+					bool HasADTS = false;
+					for (size_t i = 0; i + 4 <= DataSize; ++i) {
+						if (pData[i] == 0x56 && (pData[i + 1] & 0xE0) == 0xE0) {
+							const uint16_t MuxLen = static_cast<uint16_t>(((pData[i + 1] & 0x1F) << 8) | pData[i + 2]);
+							if (MuxLen >= 3 && MuxLen <= 8192) {
+								const size_t NextPos = i + 3 + MuxLen;
+								if (NextPos + 3 <= DataSize) {
+									if (pData[NextPos] == 0x56 && (pData[NextPos + 1] & 0xE0) == 0xE0) {
+										HasLOAS = true;
+										break;
+									}
+								} else if (i == 0 && 3 + MuxLen == DataSize) {
+									HasLOAS = true;
+									break;
+								}
+							}
+						}
+					}
+					if (HasLOAS) {
+						for (size_t i = 0; i + 7 <= DataSize; ++i) {
+							if (pData[i] == 0xFF && (pData[i + 1] & 0xF6) == 0xF0) {
+								const uint8_t SFI = (pData[i + 2] & 0x3C) >> 2;
+								const uint16_t FrameLen = static_cast<uint16_t>(
+									((pData[i + 3] & 0x03) << 11) | (pData[i + 4] << 3) | ((pData[i + 5] & 0xE0) >> 5));
+								if (SFI < 12 && FrameLen >= 7 && FrameLen <= 8192) {
+									const size_t NextPos = i + FrameLen;
+									if ((NextPos + 2 <= DataSize && pData[NextPos] == 0xFF && (pData[NextPos + 1] & 0xF6) == 0xF0)
+											|| (i == 0 && FrameLen == DataSize)) {
+										HasADTS = true;
+										break;
+									}
+								}
+							}
+						}
+					}
+					if (HasLOAS && !HasADTS) {
+						LIBISDB_TRACE(LIBISDB_STR("AudioDecoderFilter: LOAS/LATM detected on stream_type 0x0F with FAAD2 -> falling back to AAC_LATM\n"));
+						m_DecoderType = DecoderType::AAC_LATM;
+						m_Decoder.reset(CreateDecoder(m_DecoderType));
+						if (m_Decoder) {
+							m_Decoder->SetDownmixToStereo(m_DownMixSurround && !m_EnableCustomDownMixMatrix);
+							m_Decoder->Open();
+							continue;
+						}
+					}
+				}
+#endif
 				if (DecodeSize < DataSize && DecodeSize > 0) {
 					InDataPos += DecodeSize;
 					continue;
@@ -1599,6 +1654,43 @@ AudioDecoder * AudioDecoderFilter::CreateDecoder(DecoderType Type)
 		}
 #endif
 
+#ifdef LIBISDB_HAS_FFMPEG
+	case DecoderType::FFmpeg_AAC:
+		{
+			auto *pDecoder = new AACDecoder_FFmpeg;
+			pDecoder->SetCodecMode(AACDecoder_FFmpeg::CodecMode::AAC);
+			return pDecoder;
+		}
+
+	case DecoderType::FFmpeg_AAC_LATM:
+		{
+			auto *pDecoder = new AACDecoder_FFmpeg;
+			pDecoder->SetCodecMode(AACDecoder_FFmpeg::CodecMode::AAC_LATM);
+			return pDecoder;
+		}
+
+	case DecoderType::FFmpeg_AC3:
+		{
+			auto *pDecoder = new AACDecoder_FFmpeg;
+			pDecoder->SetCodecMode(AACDecoder_FFmpeg::CodecMode::AC3);
+			return pDecoder;
+		}
+
+	case DecoderType::FFmpeg_EAC3:
+		{
+			auto *pDecoder = new AACDecoder_FFmpeg;
+			pDecoder->SetCodecMode(AACDecoder_FFmpeg::CodecMode::EAC3);
+			return pDecoder;
+		}
+
+	case DecoderType::FFmpeg_MPEGAudio:
+		{
+			auto *pDecoder = new AACDecoder_FFmpeg;
+			pDecoder->SetCodecMode(AACDecoder_FFmpeg::CodecMode::MPEGAudio);
+			return pDecoder;
+		}
+#endif
+
 	}
 
 	return nullptr;
@@ -1627,6 +1719,16 @@ bool AudioDecoderFilter::GetDecoderVersion(DecoderType Type, std::string *pVersi
 	case DecoderType::FDK_AAC:
 	case DecoderType::AAC_LATM:
 		AACDecoder_FDK::GetVersion(pVersion);
+		return true;
+#endif
+
+#ifdef LIBISDB_HAS_FFMPEG
+	case DecoderType::FFmpeg_AAC:
+	case DecoderType::FFmpeg_AAC_LATM:
+	case DecoderType::FFmpeg_AC3:
+	case DecoderType::FFmpeg_EAC3:
+	case DecoderType::FFmpeg_MPEGAudio:
+		AACDecoder_FFmpeg::GetVersion(pVersion);
 		return true;
 #endif
 	}

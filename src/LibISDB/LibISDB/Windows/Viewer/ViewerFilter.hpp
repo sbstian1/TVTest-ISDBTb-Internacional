@@ -109,6 +109,11 @@ namespace LibISDB
 			FAAD2,
 #ifdef LIBISDB_HAS_FDK_AAC
 			FDK_AAC,
+#endif
+#ifdef LIBISDB_HAS_FFMPEG
+			FFmpeg,
+#endif
+#ifdef LIBISDB_HAS_FDK_AAC
 			Default = FDK_AAC,
 #else
 			Default = FAAD2,
@@ -259,6 +264,7 @@ namespace LibISDB
 		bool MapVideoPID(uint16_t PID);
 		bool MapAudioPID(uint16_t PID);
 		void ApplyAdjustVideoSampleOptions();
+		DirectShow::AudioDecoderFilter::DecoderType ResolveAudioDecoderType(uint8_t StreamType) const noexcept;
 		void SetAudioDecoderType(BYTE StreamType);
 
 	// AudioDecoderFilter::EventListener

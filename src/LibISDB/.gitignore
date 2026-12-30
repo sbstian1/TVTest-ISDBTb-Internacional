@@ -18,6 +18,8 @@
 [Rr]elease/
 [Rr]eleases/
 x64/
+!Thirdparty/ffmpeg/lib/x64/
+!Thirdparty/ffmpeg/lib/x64/*.lib
 x86/
 [Ww]in32/
 bld/

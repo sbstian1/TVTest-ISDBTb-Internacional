@@ -107,8 +107,11 @@ bool CAudioOptions::ReadSettings(CSettings &Settings)
 	Settings.Read(TEXT("AudioDeviceMoniker"), &m_AudioDevice.MonikerName);
 	Settings.Read(TEXT("AudioFilter"), &m_AudioFilterName);
 	int AACDecoder;
-	if (Settings.Read(TEXT("AACDecoder"), &AACDecoder))
-		m_AACDecoder = static_cast<AACDecoderType>(AACDecoder);
+	if (Settings.Read(TEXT("AACDecoder"), &AACDecoder)) {
+		const auto Type = static_cast<AACDecoderType>(AACDecoder);
+		if (LibISDB::ViewerFilter::GetAACDecoderName(Type) != nullptr)
+			m_AACDecoder = Type;
+	}
 	int SpdifMode;
 	if (Settings.Read(TEXT("SpdifMode"), &SpdifMode))
 		m_SPDIFOptions.Mode = static_cast<LibISDB::DirectShow::AudioDecoderFilter::SPDIFMode>(SpdifMode);
@@ -346,7 +349,7 @@ INT_PTR CAudioOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lPara
 					break;
 				std::string Version;
 				LibISDB::ViewerFilter::GetAACDecoderVersion(Type, &Version);
-				WCHAR szVersionW[32];
+				WCHAR szVersionW[64];
 				::MultiByteToWideChar(CP_ACP, 0, Version.c_str(), -1, szVersionW, lengthof(szVersionW));
 				String Text;
 				StringFormat(&Text, TEXT("{} ({})"), pszDecoder, szVersionW);
