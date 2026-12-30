@@ -1,10 +1,8 @@
 # TVTest - ISDB-Tb Internacional
 
 Fork de **TVTest** y **LibISDB** adaptado a la norma de televisión digital terrestre **ISDB-Tb (SBTVD)** utilizada en Latinoamérica (Chile, Argentina, Brasil, Perú, Ecuador, Uruguay, Paraguay, Bolivia, Costa Rica, entre otros).
-
-<img width="2884" height="1725" alt="Captura de pantalla de TVTest ISDB-Tb" src="https://github.com/user-attachments/assets/690394c8-e840-4b51-9af1-0b68534ba54a" />
-
-<img width="2146" height="1345" alt="Guía de programas EPG en TVTest ISDB-Tb" src="https://github.com/user-attachments/assets/eec62ccc-78b7-4749-b8c0-cbd93cc17f04" />
+<img width="2884" height="1728" alt="Captura de pantalla 2026-12-30 150117" src="https://github.com/user-attachments/assets/c3a58772-4603-40ac-b0fe-5967b96dbba8" />
+<img width="2153" height="1345" alt="Captura de pantalla 2026-12-30 150033" src="https://github.com/user-attachments/assets/3161b858-f1d4-46c7-bda4-51308b1b12d4" />
 
 ---
 
