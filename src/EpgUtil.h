@@ -56,6 +56,13 @@ namespace TVTest
 
 		static constexpr int MAX_EVENT_TIME_LENGTH = 64;
 
+		size_t FormatDate(
+			int Year, int Month, int Day, int DayOfWeek,
+			LPTSTR pszText, size_t MaxLength, bool fZeroPad = false);
+		size_t FormatShortDate(
+			int Month, int Day, int DayOfWeek,
+			LPTSTR pszText, size_t MaxLength, bool fZeroPad = false);
+
 		int FormatEventTime(
 			const LibISDB::EventInfo &EventInfo,
 			LPTSTR pszTime, int MaxLength, FormatEventTimeFlag Flags = FormatEventTimeFlag::None);

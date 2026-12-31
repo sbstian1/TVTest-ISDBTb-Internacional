@@ -2086,9 +2086,7 @@ void CProgramGuide::DrawDayHeader(int Day, HDC hdc, const RECT &Rect, Theme::CTh
 	const HFONT hfontOld = DrawUtil::SelectObject(hdc, m_TitleFont);
 	const COLORREF OldTextColor = ::SetTextColor(hdc, m_Theme.ColorList[COLOR_CHANNELNAMETEXT]);
 	TCHAR szText[64];
-	StringFormat(
-		szText, TEXT("{}/{}({})"),
-		Time.Month, Time.Day, GetDayOfWeekText(Time.DayOfWeek));
+	EpgUtil::FormatShortDate(Time.Month, Time.Day, Time.DayOfWeek, szText, lengthof(szText));
 	RECT rc = Rect;
 	rc.left += m_Style.HeaderPadding.Left;
 	rc.right -= m_Style.HeaderPadding.Right;
@@ -2162,11 +2160,11 @@ void CProgramGuide::DrawTimeBar(HDC hdc, const RECT &Rect, Theme::CThemeDraw &Th
 
 		TCHAR szText[64];
 		if (m_ListMode == ListMode::Services && (i == 0 || DispTime.Hour % 3 == 0)) {
+			TCHAR szDate[32];
+			EpgUtil::FormatShortDate(DispTime.Month, DispTime.Day, DispTime.DayOfWeek, szDate, lengthof(szDate));
 			StringFormat(
-				szText, TEXT("{}/{}({}) {:02}:00"),
-				DispTime.Month, DispTime.Day,
-				GetDayOfWeekText(DispTime.DayOfWeek),
-				DispTime.Hour);
+				szText, TEXT("{} {:02}:00"),
+				szDate, DispTime.Hour);
 		} else {
 			StringFormat(szText, TEXT("{}"), DispTime.Hour);
 		}
@@ -2925,35 +2923,41 @@ void CProgramGuide::SetCaption()
 					Info.EndTime.OffsetHours(-1);
 					EpgUtil::EpgTimeToDisplayTime(&Info.BeginningTime);
 					EpgUtil::EpgTimeToDisplayTime(&Info.EndTime);
+					TCHAR szBeginDate[32], szEndDate[32];
+					EpgUtil::FormatShortDate(
+						Info.BeginningTime.Month, Info.BeginningTime.Day, Info.BeginningTime.DayOfWeek,
+						szBeginDate, lengthof(szBeginDate));
+					EpgUtil::FormatShortDate(
+						Info.EndTime.Month, Info.EndTime.Day, Info.EndTime.DayOfWeek,
+						szEndDate, lengthof(szEndDate));
 					StringFormat(
 						szText,
-						TEXT("{} - {}{}{}/{}({}) {:02}:00 ~ {}/{}({}) {:02}:00"),
+						TEXT("{} - {}{}{} {:02}:00 ~ {} {:02}:00"),
 						GetAppClass().LanguageManager.Translate(TITLE_TEXT),
 						Info.pszRelativeDayText != nullptr ? Info.pszRelativeDayText : TEXT(""),
 						Info.pszRelativeDayText != nullptr ? TEXT(" ") : TEXT(""),
-						Info.BeginningTime.Month,
-						Info.BeginningTime.Day,
-						GetDayOfWeekText(Info.BeginningTime.DayOfWeek),
+						szBeginDate,
 						Info.BeginningTime.Hour,
-						Info.EndTime.Month,
-						Info.EndTime.Day,
-						GetDayOfWeekText(Info.EndTime.DayOfWeek),
+						szEndDate,
 						Info.EndTime.Hour);
 				} else {
 					EpgUtil::EpgTimeToDisplayTime(&Info.BeginningTime);
 					LibISDB::DateTime Last = Info.BeginningTime;
 					Last.OffsetDays(6);
+					TCHAR szBeginDate[32], szLastDate[32];
+					EpgUtil::FormatShortDate(
+						Info.BeginningTime.Month, Info.BeginningTime.Day, Info.BeginningTime.DayOfWeek,
+						szBeginDate, lengthof(szBeginDate));
+					EpgUtil::FormatShortDate(
+						Last.Month, Last.Day, Last.DayOfWeek,
+						szLastDate, lengthof(szLastDate));
 					StringFormat(
 						szText,
-						TEXT("{} - {} {}/{}({}) ~ {}/{}({})"),
+						TEXT("{} - {} {} ~ {}"),
 						GetAppClass().LanguageManager.Translate(TITLE_TEXT),
 						m_ServiceList.GetItem(m_WeekListService)->GetServiceName(),
-						Info.BeginningTime.Month,
-						Info.BeginningTime.Day,
-						GetDayOfWeekText(Info.BeginningTime.DayOfWeek),
-						Last.Month,
-						Last.Day,
-						GetDayOfWeekText(Last.DayOfWeek));
+						szBeginDate,
+						szLastDate);
 				}
 				m_pFrame->SetCaption(szText);
 			}
@@ -4936,9 +4940,11 @@ void CProgramGuide::ShowPopupMenu(int x, int y)
 		mii.cch = lengthof(szText);
 		::GetMenuItemInfo(hmenuPopup, i, FALSE, &mii);
 		const int Length = ::lstrlen(szText);
+		TCHAR szDate[32];
+		EpgUtil::FormatShortDate(Time.Month, Time.Day, Time.DayOfWeek, szDate, lengthof(szDate));
 		StringFormat(
-			szText + Length, lengthof(szText) - Length, TEXT(" {}/{}({}) {:02}:00 ~"),
-			Time.Month, Time.Day, GetDayOfWeekText(Time.DayOfWeek), Time.Hour);
+			szText + Length, lengthof(szText) - Length, TEXT(" {} {:02}:00 ~"),
+			szDate, Time.Hour);
 		::SetMenuItemInfo(hmenuPopup, i, FALSE, &mii);
 	}
 
@@ -5714,12 +5720,15 @@ public:
 
 			m_pProgramGuide->GetCurrentDateInfo(&Info);
 			EpgUtil::EpgTimeToDisplayTime(&Info.BeginningTime);
+			TCHAR szDate[32];
+			EpgUtil::FormatShortDate(
+				Info.BeginningTime.Month, Info.BeginningTime.Day, Info.BeginningTime.DayOfWeek,
+				szDate, lengthof(szDate));
 			StringFormat(
-				szText, TEXT("{}{}{}/{}({}) {:02}:00 ~"),
+				szText, TEXT("{}{}{} {:02}:00 ~"),
 				Info.pszRelativeDayText != nullptr ? Info.pszRelativeDayText : TEXT(""),
 				Info.pszRelativeDayText != nullptr ? TEXT(" ") : TEXT(""),
-				Info.BeginningTime.Month, Info.BeginningTime.Day,
-				GetDayOfWeekText(Info.BeginningTime.DayOfWeek),
+				szDate,
 				Info.BeginningTime.Hour);
 			DrawText(hdc, DrawRect, szText);
 		} else {
@@ -5743,13 +5752,15 @@ public:
 
 					m_pProgramGuide->GetDateInfo(i, &Info);
 					EpgUtil::EpgTimeToDisplayTime(&Info.BeginningTime);
+					TCHAR szDate[32];
+					EpgUtil::FormatShortDate(
+						Info.BeginningTime.Month, Info.BeginningTime.Day, Info.BeginningTime.DayOfWeek,
+						szDate, lengthof(szDate));
 					StringFormat(
-						szText, TEXT("{}{}{}/{}({}) {:02}:00 ~"),
+						szText, TEXT("{}{}{} {:02}:00 ~"),
 						Info.pszRelativeDayText != nullptr ? Info.pszRelativeDayText : TEXT(""),
 						Info.pszRelativeDayText != nullptr ? TEXT(" ") : TEXT(""),
-						Info.BeginningTime.Month,
-						Info.BeginningTime.Day,
-						GetDayOfWeekText(Info.BeginningTime.DayOfWeek),
+						szDate,
 						Info.BeginningTime.Hour);
 					m_Menu.AppendItem(new CDropDownMenu::CItem(CM_PROGRAMGUIDE_DAY_FIRST + i, szText));
 				}
@@ -6601,10 +6612,7 @@ bool CDateToolbar::SetButtons(const LibISDB::DateTime *pDateList, int Days, int 
 		TCHAR szText[32];
 
 		tbb.idCommand = FirstCommand + i;
-		StringFormat(
-			szText,
-			TEXT("{}/{}({})"),
-			Date.Month, Date.Day, GetDayOfWeekText(Date.DayOfWeek));
+		EpgUtil::FormatShortDate(Date.Month, Date.Day, Date.DayOfWeek, szText, lengthof(szText));
 		tbb.iString = reinterpret_cast<INT_PTR>(szText);
 		tbb.dwData = (static_cast<DWORD>(Date.Month) << 16) | (static_cast<DWORD>(Date.Day) << 8) | Date.DayOfWeek;
 		if (i == 0 && Days > 1 && Date.Day == pDateList[i + 1].Day)
@@ -6618,10 +6626,7 @@ bool CDateToolbar::SetButtons(const LibISDB::DateTime *pDateList, int Days, int 
 	for (int i = 0; i < Days; i++) {
 		const LibISDB::DateTime &Date = pDateList[i];
 		TCHAR szText[32];
-		StringFormat(
-			szText,
-			TEXT("{:02}/{:02}({})"), // {:02} にしているのは幅を揃えるため
-			Date.Month, Date.Day, GetDayOfWeekText(Date.DayOfWeek));
+		EpgUtil::FormatShortDate(Date.Month, Date.Day, Date.DayOfWeek, szText, lengthof(szText), true);
 		RECT rc = {0, 0, 0, 0};
 		::DrawText(hdc, szText, -1, &rc, DT_SINGLELINE | DT_NOPREFIX | DT_CALCRECT);
 		if (rc.right > ButtonSize.cx)
@@ -6670,11 +6675,11 @@ void CDateToolbar::OnCustomDraw(NMTBCUSTOMDRAW *pnmtb, HDC hdc)
 	if ((pnmtb->nmcd.lItemlParam & ITEM_FLAG_NOW) != 0) {
 		StringCopy(szText, GetAppClass().LanguageManager.Translate(TEXT("Hoy")));
 	} else {
-		StringFormat(
-			szText, TEXT("{}/{}({})"),
+		EpgUtil::FormatShortDate(
 			static_cast<int>(pnmtb->nmcd.lItemlParam >> 16),
 			static_cast<int>((pnmtb->nmcd.lItemlParam >> 8) & 0xFF),
-			GetDayOfWeekText(DayOfWeek));
+			DayOfWeek,
+			szText, lengthof(szText));
 	}
 	RECT rc = pnmtb->nmcd.rc;
 	Style::Subtract(&rc, m_Padding);

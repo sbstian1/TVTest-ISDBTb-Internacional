@@ -53,6 +53,90 @@ VideoType GetVideoType(BYTE ComponentType)
 }
 
 
+namespace
+{
+
+enum class DateOrder {
+	DMY, // Español / Portugués: 31/12/2026, 31/12
+	MDY, // English: 12/31/2026, 12/31
+	YMD, // 日本語: 2026/12/31, 12/31
+};
+
+DateOrder GetCurrentDateOrder()
+{
+	LPCTSTR pszLang = GetAppClass().LanguageManager.GetCurrentLanguage();
+	if (pszLang != nullptr) {
+		if (::StrCmpNI(pszLang, TEXT("ja"), 2) == 0)
+			return DateOrder::YMD;
+		if (::StrCmpNI(pszLang, TEXT("en"), 2) == 0)
+			return DateOrder::MDY;
+	}
+	return DateOrder::DMY;
+}
+
+} // namespace
+
+
+size_t FormatDate(
+	int Year, int Month, int Day, int DayOfWeek,
+	LPTSTR pszText, size_t MaxLength, bool fZeroPad)
+{
+	if (pszText == nullptr || MaxLength < 1)
+		return 0;
+
+	TCHAR szDayOfWeek[16];
+	if (DayOfWeek >= 0 && DayOfWeek <= 6) {
+		StringFormat(szDayOfWeek, TEXT("({})"), GetDayOfWeekText(DayOfWeek));
+	} else {
+		szDayOfWeek[0] = _T('\0');
+	}
+
+	switch (GetCurrentDateOrder()) {
+	case DateOrder::YMD:
+		if (fZeroPad)
+			return StringFormat(pszText, MaxLength, TEXT("{}/{:02}/{:02}{}"), Year, Month, Day, szDayOfWeek);
+		return StringFormat(pszText, MaxLength, TEXT("{}/{}/{}{}"), Year, Month, Day, szDayOfWeek);
+
+	case DateOrder::MDY:
+		if (fZeroPad)
+			return StringFormat(pszText, MaxLength, TEXT("{:02}/{:02}/{}{}"), Month, Day, Year, szDayOfWeek);
+		return StringFormat(pszText, MaxLength, TEXT("{}/{}/{}{}"), Month, Day, Year, szDayOfWeek);
+
+	case DateOrder::DMY:
+	default:
+		if (fZeroPad)
+			return StringFormat(pszText, MaxLength, TEXT("{:02}/{:02}/{}{}"), Day, Month, Year, szDayOfWeek);
+		return StringFormat(pszText, MaxLength, TEXT("{}/{}/{}{}"), Day, Month, Year, szDayOfWeek);
+	}
+}
+
+
+size_t FormatShortDate(
+	int Month, int Day, int DayOfWeek,
+	LPTSTR pszText, size_t MaxLength, bool fZeroPad)
+{
+	if (pszText == nullptr || MaxLength < 1)
+		return 0;
+
+	TCHAR szDayOfWeek[16];
+	if (DayOfWeek >= 0 && DayOfWeek <= 6) {
+		StringFormat(szDayOfWeek, TEXT("({})"), GetDayOfWeekText(DayOfWeek));
+	} else {
+		szDayOfWeek[0] = _T('\0');
+	}
+
+	if (GetCurrentDateOrder() == DateOrder::DMY) {
+		if (fZeroPad)
+			return StringFormat(pszText, MaxLength, TEXT("{:02}/{:02}{}"), Day, Month, szDayOfWeek);
+		return StringFormat(pszText, MaxLength, TEXT("{}/{}{}"), Day, Month, szDayOfWeek);
+	}
+
+	if (fZeroPad)
+		return StringFormat(pszText, MaxLength, TEXT("{:02}/{:02}{}"), Month, Day, szDayOfWeek);
+	return StringFormat(pszText, MaxLength, TEXT("{}/{}{}"), Month, Day, szDayOfWeek);
+}
+
+
 int FormatEventTime(
 	const LibISDB::EventInfo &EventInfo,
 	LPTSTR pszTime, int MaxLength, FormatEventTimeFlag Flags)
@@ -96,18 +180,20 @@ int FormatEventTime(
 
 	TCHAR szDate[32];
 	if (!!(Flags & FormatEventTimeFlag::Date)) {
-		size_t Length = 0;
+		size_t Length;
 		if (!!(Flags & FormatEventTimeFlag::Year)) {
-			Length = StringFormat(
-				szDate, TEXT("{}/"),
-				stStart.wYear);
+			Length = FormatDate(
+				stStart.wYear, stStart.wMonth, stStart.wDay, stStart.wDayOfWeek,
+				szDate, lengthof(szDate) - 1);
+		} else {
+			Length = FormatShortDate(
+				stStart.wMonth, stStart.wDay, stStart.wDayOfWeek,
+				szDate, lengthof(szDate) - 1);
 		}
-		StringFormat(
-			szDate + Length, lengthof(szDate) - Length,
-			TEXT("{}/{}({}) "),
-			stStart.wMonth,
-			stStart.wDay,
-			GetDayOfWeekText(stStart.wDayOfWeek));
+		if (Length + 1 < lengthof(szDate)) {
+			szDate[Length] = _T(' ');
+			szDate[Length + 1] = _T('\0');
+		}
 	} else {
 		szDate[0] = _T('\0');
 	}

@@ -1086,16 +1086,20 @@ LRESULT CProgramListPanel::OnMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM
 					if (EventInfo.m_Duration > 0 && EventInfo.GetEndTime(&stEnd)) {
 						StringFormat(
 							szEndTime,
-							TEXT("～{}:{:02}"), stEnd.wHour, stEnd.wMinute);
+							TEXT(" - {}:{:02}"), stEnd.wHour, stEnd.wMinute);
 					} else {
 						szEndTime[0] = '\0';
 					}
-					StringFormat(
-						szText,
-						TEXT("{}/{}({}) {}:{:02}{}\n{}\n\n{}{}{}{}"),
+					TCHAR szDate[32];
+					EpgUtil::FormatShortDate(
 						EventInfo.m_StartTime.wMonth,
 						EventInfo.m_StartTime.wDay,
-						GetDayOfWeekText(EventInfo.m_StartTime.wDayOfWeek),
+						EventInfo.m_StartTime.wDayOfWeek,
+						szDate, lengthof(szDate));
+					StringFormat(
+						szText,
+						TEXT("{} {}:{:02}{}\n{}\n\n{}{}{}{}"),
+						szDate,
 						EventInfo.m_StartTime.wHour,
 						EventInfo.m_StartTime.wMinute,
 						szEndTime,

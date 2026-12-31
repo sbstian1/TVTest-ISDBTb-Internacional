@@ -2314,11 +2314,12 @@ bool CProgramSearchDialog::AddSearchResult(CSearchEventInfo *pEventInfo)
 	EpgUtil::EpgTimeToDisplayTime(pEventInfo->StartTime, &Start);
 	pEventInfo->GetEndTime(&End);
 	EpgUtil::EpgTimeToDisplayTime(&End);
+	TCHAR szDate[32];
+	EpgUtil::FormatShortDate(Start.Month, Start.Day, Start.DayOfWeek, szDate, lengthof(szDate), true);
 	StringFormat(
 		szText,
-		TEXT("{:02}/{:02}({}) {:02}:{:02}～{:02}:{:02}"),
-		Start.Month, Start.Day,
-		GetDayOfWeekText(Start.DayOfWeek),
+		TEXT("{} {:02}:{:02} - {:02}:{:02}"),
+		szDate,
 		Start.Hour, Start.Minute,
 		End.Hour, End.Minute);
 	lvi.mask = LVIF_TEXT;
@@ -2430,12 +2431,13 @@ size_t CProgramSearchDialog::FormatEventTimeText(const LibISDB::EventInfo *pEven
 	} else {
 		szEndTime[0] = '\0';
 	}
+	TCHAR szDate[32];
+	EpgUtil::FormatDate(
+		StartTime.Year, StartTime.Month, StartTime.Day, StartTime.DayOfWeek,
+		szDate, lengthof(szDate));
 	return StringFormat(
-		pszText, MaxLength, TEXT("{}/{}/{}({}) {}:{:02}{}\r\n"),
-		StartTime.Year,
-		StartTime.Month,
-		StartTime.Day,
-		GetDayOfWeekText(StartTime.DayOfWeek),
+		pszText, MaxLength, TEXT("{} {}:{:02}{}\r\n"),
+		szDate,
 		StartTime.Hour,
 		StartTime.Minute,
 		szEndTime);
