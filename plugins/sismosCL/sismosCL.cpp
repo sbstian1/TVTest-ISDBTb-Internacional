@@ -52,9 +52,12 @@ constexpr wchar_t kWorkerWndClass[]    = L"TVTestSismosCL_WorkerWnd";
 constexpr UINT WM_APP_NEW_QUAKE  = WM_APP + 101;
 constexpr UINT WM_APP_SYNC_POS   = WM_APP + 102;
 
-constexpr UINT_PTR TIMER_ID_HIDE = 1;
-constexpr UINT_PTR TIMER_ID_FADE = 2;
-constexpr UINT_PTR TIMER_ID_POS  = 3;
+constexpr UINT_PTR TIMER_ID_HIDE  = 1;
+constexpr UINT_PTR TIMER_ID_FADE  = 2;
+constexpr UINT_PTR TIMER_ID_POS   = 3;
+constexpr UINT_PTR TIMER_ID_INTRO = 4;
+
+constexpr DWORD kIntroDurationMs  = 2600;
 
 enum CommandID : int
 {
@@ -584,6 +587,137 @@ std::unique_ptr<Gdiplus::Bitmap> LoadBitmapFromMemory(const std::vector<uint8_t>
 	return pBmp;
 }
 
+std::unique_ptr<Gdiplus::Bitmap> LoadBitmapFromResource(HINSTANCE hInst, UINT ResId, LPCWSTR pResType)
+{
+	HRSRC hRes = ::FindResourceW(hInst, MAKEINTRESOURCEW(ResId), pResType);
+	if (hRes == nullptr)
+		return nullptr;
+	const DWORD Size = ::SizeofResource(hInst, hRes);
+	if (Size == 0)
+		return nullptr;
+	HGLOBAL hData = ::LoadResource(hInst, hRes);
+	if (hData == nullptr)
+		return nullptr;
+	const void *pData = ::LockResource(hData);
+	if (pData == nullptr)
+		return nullptr;
+
+	std::vector<uint8_t> Bytes(Size);
+	std::memcpy(Bytes.data(), pData, Size);
+	return LoadBitmapFromMemory(Bytes);
+}
+
+// Render a transparent PNG logo with a thick smooth NHK-style black broadcast outline
+// so white letters and colored graphics remain 100% legible on any bright or dark TV scene.
+std::unique_ptr<Gdiplus::Bitmap> CreateOutlinedLogoBitmap(
+	Gdiplus::Bitmap &SrcLogo, int TargetW, int TargetH, float StrokeRadius)
+{
+	const int R = std::max(2, static_cast<int>(std::ceil(StrokeRadius)));
+	const int ShadowOff = std::max(1, R / 3);
+	const int Pad = R + ShadowOff + 2;
+	const int W = TargetW + Pad * 2;
+	const int H = TargetH + Pad * 2;
+
+	// 1. High-quality scaled copy into padded canvas
+	Gdiplus::Bitmap Scaled(W, H, PixelFormat32bppARGB);
+	{
+		Gdiplus::Graphics G(&Scaled);
+		G.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+		G.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+		G.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+		G.Clear(Gdiplus::Color(0, 0, 0, 0));
+		G.DrawImage(&SrcLogo, Pad, Pad, TargetW, TargetH);
+	}
+
+	auto pOut = std::make_unique<Gdiplus::Bitmap>(W, H, PixelFormat32bppARGB);
+	Gdiplus::Rect FullRect(0, 0, W, H);
+	Gdiplus::BitmapData SrcData = {};
+	Gdiplus::BitmapData DstData = {};
+	if (Scaled.LockBits(&FullRect, Gdiplus::ImageLockModeRead, PixelFormat32bppARGB, &SrcData) != Gdiplus::Ok)
+		return nullptr;
+	if (pOut->LockBits(&FullRect, Gdiplus::ImageLockModeWrite, PixelFormat32bppARGB, &DstData) != Gdiplus::Ok) {
+		Scaled.UnlockBits(&SrcData);
+		return nullptr;
+	}
+
+	const uint8_t *pSrcBase = static_cast<const uint8_t *>(SrcData.Scan0);
+	uint8_t *pDstBase = static_cast<uint8_t *>(DstData.Scan0);
+
+	// Precompute radial kernel weights for crisp anti-aliased stroke dilatation
+	struct KernelTap { int dx; int dy; float weight; };
+	std::vector<KernelTap> Taps;
+	Taps.reserve(static_cast<size_t>((2 * R + 1) * (2 * R + 1)));
+	for (int dy = -R; dy <= R; ++dy) {
+		for (int dx = -R; dx <= R; ++dx) {
+			const float Dist = std::sqrt(static_cast<float>(dx * dx + dy * dy));
+			if (Dist <= StrokeRadius + 0.75f) {
+				const float Wgt = std::clamp(StrokeRadius + 0.75f - Dist, 0.0f, 1.0f);
+				Taps.push_back({ dx, dy, Wgt });
+			}
+		}
+	}
+
+	for (int y = 0; y < H; ++y) {
+		uint8_t *pDstRow = pDstBase + y * DstData.Stride;
+		const uint8_t *pSrcRow = pSrcBase + y * SrcData.Stride;
+
+		for (int x = 0; x < W; ++x) {
+			// Max dilated alpha for black outline
+			float OutA = 0.0f;
+			for (const auto &Tap : Taps) {
+				const int sx = x + Tap.dx;
+				const int sy = y + Tap.dy;
+				if (sx >= 0 && sx < W && sy >= 0 && sy < H) {
+					const float sa = static_cast<float>(pSrcBase[sy * SrcData.Stride + sx * 4 + 3]) / 255.0f;
+					const float cand = sa * Tap.weight;
+					if (cand > OutA) {
+						OutA = cand;
+						if (OutA >= 0.999f)
+							break;
+					}
+				}
+			}
+
+			// Subtle drop shadow slightly offset bottom-right
+			if (OutA < 0.6f) {
+				const int shx = x - ShadowOff;
+				const int shy = y - ShadowOff;
+				if (shx >= 0 && shx < W && shy >= 0 && shy < H) {
+					const float sa = static_cast<float>(pSrcBase[shy * SrcData.Stride + shx * 4 + 3]) / 255.0f;
+					const float shA = sa * 0.55f;
+					if (shA > OutA)
+						OutA = shA;
+				}
+			}
+
+			// Composite original logo pixel OVER the black outline (standard Porter-Duff Over)
+			const uint8_t sb = pSrcRow[x * 4 + 0];
+			const uint8_t sg = pSrcRow[x * 4 + 1];
+			const uint8_t sr = pSrcRow[x * 4 + 2];
+			const float sa = static_cast<float>(pSrcRow[x * 4 + 3]) / 255.0f;
+
+			const float FinalA = sa + OutA * (1.0f - sa);
+			if (FinalA <= 0.001f) {
+				pDstRow[x * 4 + 0] = 0;
+				pDstRow[x * 4 + 1] = 0;
+				pDstRow[x * 4 + 2] = 0;
+				pDstRow[x * 4 + 3] = 0;
+			} else {
+				// Outline color is pure black (0,0,0), so RGB comes purely from source weighted by sa/FinalA
+				const float ScaleRGB = sa / FinalA;
+				pDstRow[x * 4 + 0] = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(sb * ScaleRGB)), 0, 255));
+				pDstRow[x * 4 + 1] = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(sg * ScaleRGB)), 0, 255));
+				pDstRow[x * 4 + 2] = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(sr * ScaleRGB)), 0, 255));
+				pDstRow[x * 4 + 3] = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(FinalA * 255.0f)), 0, 255));
+			}
+		}
+	}
+
+	pOut->UnlockBits(&DstData);
+	Scaled.UnlockBits(&SrcData);
+	return pOut;
+}
+
 // Auto-crop CSN GMT map white margins and black/white zebra degree border to the clean inner map
 Gdiplus::RectF ComputeCleanCSNMapCrop(Gdiplus::Bitmap &Bmp)
 {
@@ -682,6 +816,7 @@ public:
 	void Destroy()
 	{
 		if (m_hwnd != nullptr) {
+			::KillTimer(m_hwnd, TIMER_ID_INTRO);
 			::KillTimer(m_hwnd, TIMER_ID_HIDE);
 			::KillTimer(m_hwnd, TIMER_ID_FADE);
 			::KillTimer(m_hwnd, TIMER_ID_POS);
@@ -693,6 +828,7 @@ public:
 			m_hwndMap = nullptr;
 		}
 		FreeBitmaps();
+		m_pCSNLogo.reset();
 	}
 
 	void ShowAlert(HWND hwndApp, const QuakeInfo &Quake, const PluginSettings &Settings)
@@ -745,8 +881,14 @@ public:
 		const int VideoW = std::max<int>(320, rcContainer.right - rcContainer.left);
 		const int VideoH = std::max<int>(180, rcContainer.bottom - rcContainer.top);
 
-		if (!RenderBitmaps(VideoW, VideoH))
-			return;
+		// Phase 1: NHK-style CSN logo intro ("CSN  ALERTA DE SISMO") synced with the chime
+		m_InIntro = true;
+		if (!RenderIntroBitmap(VideoW, VideoH)) {
+			// Fallback directly to details if intro bitmap failed
+			m_InIntro = false;
+			if (!RenderBitmaps(VideoW, VideoH))
+				return;
+		}
 
 		m_Visible = true;
 		m_FadingOut = false;
@@ -756,7 +898,7 @@ public:
 		::ShowWindow(m_hwnd, SW_SHOWNOACTIVATE);
 		::BringWindowToTop(m_hwnd);
 		if (m_hwndMap != nullptr) {
-			if (m_hMapBitmap != nullptr) {
+			if (!m_InIntro && m_hMapBitmap != nullptr) {
 				::ShowWindow(m_hwndMap, SW_SHOWNOACTIVATE);
 				::BringWindowToTop(m_hwndMap);
 			} else {
@@ -765,7 +907,13 @@ public:
 		}
 
 		::KillTimer(m_hwnd, TIMER_ID_FADE);
-		::SetTimer(m_hwnd, TIMER_ID_HIDE, m_DurationMs, nullptr);
+		::KillTimer(m_hwnd, TIMER_ID_HIDE);
+		::KillTimer(m_hwnd, TIMER_ID_INTRO);
+		if (m_InIntro) {
+			::SetTimer(m_hwnd, TIMER_ID_INTRO, kIntroDurationMs, nullptr);
+		} else {
+			::SetTimer(m_hwnd, TIMER_ID_HIDE, m_DurationMs, nullptr);
+		}
 		::SetTimer(m_hwnd, TIMER_ID_POS, 120, nullptr);
 	}
 
@@ -773,7 +921,9 @@ public:
 	{
 		m_Visible = false;
 		m_FadingOut = false;
+		m_InIntro = false;
 		if (m_hwnd != nullptr) {
+			::KillTimer(m_hwnd, TIMER_ID_INTRO);
 			::KillTimer(m_hwnd, TIMER_ID_HIDE);
 			::KillTimer(m_hwnd, TIMER_ID_FADE);
 			::KillTimer(m_hwnd, TIMER_ID_POS);
@@ -805,7 +955,10 @@ public:
 		const int VideoW = std::max<int>(320, rc.right - rc.left);
 		const int VideoH = std::max<int>(180, rc.bottom - rc.top);
 		if (std::abs(VideoW - m_LastVideoW) > 16 || std::abs(VideoH - m_LastVideoH) > 16) {
-			RenderBitmaps(VideoW, VideoH);
+			if (m_InIntro)
+				RenderIntroBitmap(VideoW, VideoH);
+			else
+				RenderBitmaps(VideoW, VideoH);
 		}
 
 		UpdateWindowsPositionAndAlpha(hwndContainer);
@@ -813,7 +966,7 @@ public:
 			::ShowWindow(m_hwnd, SW_SHOWNOACTIVATE);
 		::BringWindowToTop(m_hwnd);
 		if (m_hwndMap != nullptr) {
-			if (m_hMapBitmap != nullptr) {
+			if (!m_InIntro && m_hMapBitmap != nullptr) {
 				if (!::IsWindowVisible(m_hwndMap))
 					::ShowWindow(m_hwndMap, SW_SHOWNOACTIVATE);
 				::BringWindowToTop(m_hwndMap);
@@ -824,6 +977,149 @@ public:
 	}
 
 private:
+	void TransitionToDetails()
+	{
+		if (!m_Visible || m_hwnd == nullptr || m_hwndApp == nullptr)
+			return;
+
+		m_InIntro = false;
+		HWND hwndContainer = FindTVTestVideoContainer(m_hwndApp);
+		if (hwndContainer == nullptr)
+			return;
+
+		RECT rc = {};
+		::GetClientRect(hwndContainer, &rc);
+		const int VideoW = std::max<int>(320, rc.right - rc.left);
+		const int VideoH = std::max<int>(180, rc.bottom - rc.top);
+
+		if (!RenderBitmaps(VideoW, VideoH)) {
+			HideAlert();
+			return;
+		}
+
+		m_Alpha = 255;
+		UpdateWindowsPositionAndAlpha(hwndContainer);
+		::ShowWindow(m_hwnd, SW_SHOWNOACTIVATE);
+		::BringWindowToTop(m_hwnd);
+		if (m_hwndMap != nullptr) {
+			if (m_hMapBitmap != nullptr) {
+				::ShowWindow(m_hwndMap, SW_SHOWNOACTIVATE);
+				::BringWindowToTop(m_hwndMap);
+			} else {
+				::ShowWindow(m_hwndMap, SW_HIDE);
+			}
+		}
+
+		::SetTimer(m_hwnd, TIMER_ID_HIDE, m_DurationMs, nullptr);
+	}
+
+	static HBITMAP CreateClearedDIB(int W, int H)
+	{
+		BITMAPINFO bmi = {};
+		bmi.bmiHeader.biSize        = sizeof(BITMAPINFOHEADER);
+		bmi.bmiHeader.biWidth       = W;
+		bmi.bmiHeader.biHeight      = -H;
+		bmi.bmiHeader.biPlanes      = 1;
+		bmi.bmiHeader.biBitCount    = 32;
+		bmi.bmiHeader.biCompression = BI_RGB;
+		void *pBits = nullptr;
+		HDC hScreenDC = ::GetDC(nullptr);
+		HBITMAP hBmp = ::CreateDIBSection(hScreenDC, &bmi, DIB_RGB_COLORS, &pBits, nullptr, 0);
+		::ReleaseDC(nullptr, hScreenDC);
+		if (hBmp != nullptr && pBits != nullptr)
+			std::memset(pBits, 0, static_cast<size_t>(W) * static_cast<size_t>(H) * 4);
+		return hBmp;
+	}
+
+	// Phase 1: NHK-style italic outlined intro ("[CSN logo]  ALERTA DE SISMO")
+	bool RenderIntroBitmap(int VideoW, int VideoH)
+	{
+		FreeBitmaps();
+
+		m_LastVideoW = VideoW;
+		m_LastVideoH = VideoH;
+
+		const float Scale = std::clamp(static_cast<float>(VideoH) / 1080.0f, 0.52f, 2.2f);
+		const float FontSize = std::max(20.0f, 44.0f * Scale);
+		const float Outline = std::max(5.0f, FontSize * 0.25f);
+		const float PadOuter = std::max(8.0f, 12.0f * Scale);
+		const float GapAfterLogo = std::max(10.0f, 18.0f * Scale);
+
+		const std::wstring IntroText = L"INFORME SÍSMICO";
+
+		Gdiplus::FontFamily Family(L"Segoe UI");
+		const bool HasSegoe = (Family.GetLastStatus() == Gdiplus::Ok);
+		Gdiplus::FontFamily FallbackFamily(L"Arial");
+		const Gdiplus::FontFamily &FontFam = HasSegoe ? Family : FallbackFamily;
+
+		Gdiplus::StringFormat Fmt(Gdiplus::StringFormat::GenericTypographic());
+		Fmt.SetFormatFlags(Fmt.GetFormatFlags() | Gdiplus::StringFormatFlagsNoWrap | Gdiplus::StringFormatFlagsMeasureTrailingSpaces);
+
+		Gdiplus::GraphicsPath MeasureP;
+		MeasureP.AddString(IntroText.c_str(), -1, &FontFam, Gdiplus::FontStyleBoldItalic, FontSize, Gdiplus::PointF(0, 0), &Fmt);
+		Gdiplus::Pen MeasurePen(Gdiplus::Color(255, 0, 0, 0), Outline);
+		MeasurePen.SetLineJoin(Gdiplus::LineJoinRound);
+		Gdiplus::RectF rText;
+		MeasureP.GetBounds(&rText, nullptr, &MeasurePen);
+
+		// Load and outline embedded CSN PNG logo
+		std::unique_ptr<Gdiplus::Bitmap> pOutlinedLogo;
+		if (!m_pCSNLogo)
+			m_pCSNLogo = LoadBitmapFromResource(m_hInst, IDR_CSN_LOGO_PNG, RT_RCDATA);
+		if (m_pCSNLogo) {
+			const float Aspect = static_cast<float>(m_pCSNLogo->GetWidth()) / static_cast<float>(std::max<UINT>(1, m_pCSNLogo->GetHeight()));
+			const int LogoH = std::max(38, static_cast<int>(std::lround(84.0f * Scale)));
+			const int LogoW = std::max(44, static_cast<int>(std::lround(LogoH * Aspect)));
+			const float LogoStroke = std::max(3.0f, 5.2f * Scale);
+			pOutlinedLogo = CreateOutlinedLogoBitmap(*m_pCSNLogo, LogoW, LogoH, LogoStroke);
+		}
+
+		const float LogoDrawW = pOutlinedLogo ? static_cast<float>(pOutlinedLogo->GetWidth()) : 0.0f;
+		const float LogoDrawH = pOutlinedLogo ? static_cast<float>(pOutlinedLogo->GetHeight()) : 0.0f;
+
+		const float ContentW = (pOutlinedLogo ? (LogoDrawW + GapAfterLogo) : 0.0f) + rText.Width + Outline;
+		const float ContentH = std::max(LogoDrawH, rText.Height + Outline);
+
+		const int BmpW = static_cast<int>(std::ceil(PadOuter * 2.0f + ContentW));
+		const int BmpH = static_cast<int>(std::ceil(PadOuter * 2.0f + ContentH));
+		if (BmpW <= 0 || BmpH <= 0)
+			return false;
+
+		m_hBitmap = CreateClearedDIB(BmpW, BmpH);
+		if (m_hBitmap == nullptr)
+			return false;
+		m_BmpW = BmpW;
+		m_BmpH = BmpH;
+
+		HDC hMemDC = ::CreateCompatibleDC(nullptr);
+		HGDIOBJ hOldBmp = ::SelectObject(hMemDC, m_hBitmap);
+
+		{
+			Gdiplus::Graphics G(hMemDC);
+			G.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+			G.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+			G.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+			G.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+
+			float CurX = PadOuter;
+			if (pOutlinedLogo) {
+				const float LogoY = PadOuter + (ContentH - LogoDrawH) * 0.5f;
+				G.DrawImage(pOutlinedLogo.get(), CurX, LogoY, LogoDrawW, LogoDrawH);
+				CurX += LogoDrawW + GapAfterLogo;
+			}
+
+			// Optically align bold italic text with the CSN letters (slightly above vertical center)
+			const float TextY = PadOuter + (ContentH - rText.Height) * 0.45f - rText.Y;
+			DrawOutlinedBroadcastText(
+				G, IntroText, FontFam, Gdiplus::FontStyleBoldItalic,
+				FontSize, CurX - rText.X, TextY, Outline, Fmt);
+		}
+
+		::SelectObject(hMemDC, hOldBmp);
+		::DeleteDC(hMemDC);
+		return true;
+	}
+
 	void FreeBitmaps()
 	{
 		if (m_hBitmap != nullptr) {
@@ -924,23 +1220,6 @@ private:
 		const int BmpH = static_cast<int>(std::ceil(PadOuter * 2.0f + EffBadgeH + EffLineGap + rL2.Height + EffOut2));
 		if (BmpW <= 0 || BmpH <= 0)
 			return false;
-
-		auto CreateClearedDIB = [](int W, int H) -> HBITMAP {
-			BITMAPINFO bmi = {};
-			bmi.bmiHeader.biSize        = sizeof(BITMAPINFOHEADER);
-			bmi.bmiHeader.biWidth       = W;
-			bmi.bmiHeader.biHeight      = -H;
-			bmi.bmiHeader.biPlanes      = 1;
-			bmi.bmiHeader.biBitCount    = 32;
-			bmi.bmiHeader.biCompression = BI_RGB;
-			void *pBits = nullptr;
-			HDC hScreenDC = ::GetDC(nullptr);
-			HBITMAP hBmp = ::CreateDIBSection(hScreenDC, &bmi, DIB_RGB_COLORS, &pBits, nullptr, 0);
-			::ReleaseDC(nullptr, hScreenDC);
-			if (hBmp != nullptr && pBits != nullptr)
-				std::memset(pBits, 0, static_cast<size_t>(W) * static_cast<size_t>(H) * 4);
-			return hBmp;
-		};
 
 		m_hBitmap = CreateClearedDIB(BmpW, BmpH);
 		if (m_hBitmap == nullptr)
@@ -1231,6 +1510,11 @@ private:
 			return MA_NOACTIVATE;
 
 		case WM_TIMER:
+			if (wParam == TIMER_ID_INTRO) {
+				::KillTimer(hwnd, TIMER_ID_INTRO);
+				TransitionToDetails();
+				return 0;
+			}
 			if (wParam == TIMER_ID_HIDE) {
 				::KillTimer(hwnd, TIMER_ID_HIDE);
 				m_FadingOut = true;
@@ -1278,7 +1562,9 @@ private:
 	BYTE      m_Alpha           = 255;
 	bool      m_Visible         = false;
 	bool      m_FadingOut       = false;
+	bool      m_InIntro         = false;
 	QuakeInfo m_Quake;
+	std::unique_ptr<Gdiplus::Bitmap> m_pCSNLogo;
 };
 
 // ---------------------------------------------------------------------------

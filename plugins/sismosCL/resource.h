@@ -1,6 +1,7 @@
 #pragma once
 
 #define IDR_CHIME_WAV           101
+#define IDR_CSN_LOGO_PNG        102
 #define IDD_SETTINGS            201
 
 #define IDC_MIN_MAGNITUDE       1001
