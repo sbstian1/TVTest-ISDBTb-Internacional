@@ -1,6 +1,7 @@
 // sismosCL — TVTest Plugin (ISDB-Tb Internacional)
-// Displays real-time Chilean earthquake telop alerts (NHK broadcast style) over TVTest video
-// using https://api.gael.cloud/general/public/sismos + embedded chime audio.
+// Displays real-time Chilean earthquake telop alerts + CSN epicenter minimap (NHK broadcast style)
+// Primary API: https://api.boostr.cl/earthquakes/recent.json
+// Fallback API: https://api.gael.cloud/general/public/sismos
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -13,6 +14,7 @@
 #include <mmsystem.h>
 #include <winhttp.h>
 #include <objidl.h>
+#include <ole2.h>
 #include <gdiplus.h>
 
 #include <algorithm>
@@ -20,6 +22,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <cwchar>
 #include <memory>
 #include <mutex>
@@ -34,6 +37,7 @@
 #pragma comment(lib, "winhttp.lib")
 #pragma comment(lib, "gdiplus.lib")
 #pragma comment(lib, "winmm.lib")
+#pragma comment(lib, "ole32.lib")
 
 
 namespace
@@ -41,7 +45,7 @@ namespace
 
 constexpr wchar_t kPluginName[]        = L"sismosCL";
 constexpr wchar_t kPluginCopyright[]   = L"TVTest-ISDBTb-Internacional";
-constexpr wchar_t kPluginDescription[] = L"Muestra alertas sísmicas de Chile estilo NHK sobre el video (CSN / Gael Cloud)";
+constexpr wchar_t kPluginDescription[] = L"Muestra alertas sísmicas de Chile estilo NHK con minimapa sobre el video (CSN)";
 constexpr wchar_t kOverlayWndClass[]   = L"TVTestSismosCL_OverlayWnd";
 constexpr wchar_t kWorkerWndClass[]    = L"TVTestSismosCL_WorkerWnd";
 
@@ -67,22 +71,37 @@ enum OverlayPosition : int
 	POS_BOTTOM_LEFT   = 3,
 };
 
+enum MinimapPosition : int
+{
+	MAP_POS_TOP_LEFT     = 0,
+	MAP_POS_TOP_RIGHT    = 1,
+	MAP_POS_BOTTOM_RIGHT = 2,
+	MAP_POS_BOTTOM_LEFT  = 3,
+	MAP_POS_UNDER_TEXT   = 4,
+};
+
 struct QuakeInfo
 {
-	std::wstring Fecha;          // "2026-12-30 23:01:28"
-	std::wstring Profundidad;    // "180"
-	std::wstring MagnitudStr;    // "3.6"
-	double       Magnitud = 0.0; // 3.6
-	std::wstring RefGeografica;  // "79 km al NE de San Pedro de Atacama"
+	std::wstring Fecha;          // "2026-12-31 01:44:13"
+	std::wstring Profundidad;    // "15" (km stripped)
+	std::wstring MagnitudStr;    // "3.2"
+	double       Magnitud = 0.0; // 3.2
+	std::wstring RefGeografica;  // "40 km al oeste de Paposo"
+	std::wstring Latitude;       // "-25.14"
+	std::wstring Longitude;      // "-70.84"
+	std::wstring ImageUrl;       // "https://sismologia.cl/sismicidad/informes/2026/12/400332.jpeg"
+	std::wstring Source;         // "Boostr" or "Gael Cloud"
+	std::vector<uint8_t> MapImageBytes;
 
 	bool IsValid() const noexcept
 	{
 		return !Fecha.empty() && !RefGeografica.empty() && !MagnitudStr.empty();
 	}
 
+	// Origin timestamp is identical between Boostr and Gael Cloud, avoiding duplicate alerts on failover
 	std::wstring MakeKey() const
 	{
-		return Fecha + L"|" + RefGeografica;
+		return Fecha;
 	}
 };
 
@@ -92,13 +111,15 @@ struct PluginSettings
 	int    PollIntervalSec  = 30;
 	int    DisplayDuration  = 15;
 	int    Position         = POS_TOP_CENTER;
+	bool   ShowMinimap      = false;
+	int    MinimapPosition  = MAP_POS_TOP_LEFT;
 	bool   PlaySound        = true;
 	bool   ShowOnStartup    = false;
 	std::wstring CustomWavPath;
 };
 
 // ---------------------------------------------------------------------------
-// UTF-8 & Minimal JSON helpers (no external JSON dependency)
+// UTF-8, HTTP & Minimal JSON helpers (no external JSON dependency)
 // ---------------------------------------------------------------------------
 
 std::wstring Utf8ToWide(const std::string &Utf8)
@@ -110,6 +131,27 @@ std::wstring Utf8ToWide(const std::string &Utf8)
 		return {};
 	std::wstring Out(static_cast<size_t>(Len), L'\0');
 	::MultiByteToWideChar(CP_UTF8, 0, Utf8.data(), static_cast<int>(Utf8.size()), Out.data(), Len);
+	return Out;
+}
+
+std::wstring NormalizeDepth(const std::wstring &Raw)
+{
+	std::wstring Out = Raw;
+	// Trim whitespace
+	while (!Out.empty() && (Out.front() == L' ' || Out.front() == L'\t'))
+		Out.erase(Out.begin());
+	while (!Out.empty() && (Out.back() == L' ' || Out.back() == L'\t'))
+		Out.pop_back();
+	// Strip trailing "km" / "KM" so we never print "15 km km"
+	if (Out.size() >= 2) {
+		const wchar_t a = Out[Out.size() - 2];
+		const wchar_t b = Out[Out.size() - 1];
+		if ((a == L'k' || a == L'K') && (b == L'm' || b == L'M')) {
+			Out.resize(Out.size() - 2);
+			while (!Out.empty() && (Out.back() == L' ' || Out.back() == L'\t'))
+				Out.pop_back();
+		}
+	}
 	return Out;
 }
 
@@ -196,9 +238,9 @@ bool ExtractJsonStringField(const std::string &Obj, const char *pKey, std::wstri
 	return true;
 }
 
-bool ParseFirstQuakeFromJson(const std::string &Json, QuakeInfo &Out)
+bool ExtractFirstJsonObjectFromOffset(const std::string &Json, size_t SearchFrom, std::string &OutObj)
 {
-	const size_t Start = Json.find('{');
+	const size_t Start = Json.find('{', SearchFrom);
 	if (Start == std::string::npos)
 		return false;
 
@@ -233,14 +275,144 @@ bool ParseFirstQuakeFromJson(const std::string &Json, QuakeInfo &Out)
 	if (End == std::string::npos || End <= Start)
 		return false;
 
-	const std::string FirstObj = Json.substr(Start, End - Start + 1);
+	OutObj = Json.substr(Start, End - Start + 1);
+	return true;
+}
+
+bool HttpGetBytes(const std::wstring &Url, std::vector<uint8_t> &OutBytes, size_t MaxBytes = 512 * 1024)
+{
+	OutBytes.clear();
+
+	URL_COMPONENTSW uc = {};
+	uc.dwStructSize = sizeof(uc);
+	wchar_t szHost[256] = {};
+	wchar_t szPath[1024] = {};
+	uc.lpszHostName     = szHost;
+	uc.dwHostNameLength = _countof(szHost);
+	uc.lpszUrlPath      = szPath;
+	uc.dwUrlPathLength  = _countof(szPath);
+
+	if (!::WinHttpCrackUrl(Url.c_str(), static_cast<DWORD>(Url.size()), 0, &uc))
+		return false;
+
+	HINTERNET hSession = ::WinHttpOpen(
+		L"TVTest-sismosCL/1.1",
+		WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+		WINHTTP_NO_PROXY_NAME,
+		WINHTTP_NO_PROXY_BYPASS,
+		0);
+	if (hSession == nullptr)
+		return false;
+
+	::WinHttpSetTimeouts(hSession, 5000, 5000, 5000, 8000);
+
+	HINTERNET hConnect = ::WinHttpConnect(hSession, szHost, uc.nPort, 0);
+	if (hConnect == nullptr) {
+		::WinHttpCloseHandle(hSession);
+		return false;
+	}
+
+	const DWORD ReqFlags = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
+	HINTERNET hRequest = ::WinHttpOpenRequest(
+		hConnect, L"GET", szPath,
+		nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, ReqFlags);
+	if (hRequest == nullptr) {
+		::WinHttpCloseHandle(hConnect);
+		::WinHttpCloseHandle(hSession);
+		return false;
+	}
+
+	bool OK = false;
+	if (::WinHttpSendRequest(
+			hRequest,
+			L"Cache-Control: no-cache\r\n", -1L,
+			WINHTTP_NO_REQUEST_DATA, 0, 0, 0)
+		&& ::WinHttpReceiveResponse(hRequest, nullptr)) {
+
+		DWORD StatusCode = 0;
+		DWORD StatusSize = sizeof(StatusCode);
+		if (::WinHttpQueryHeaders(
+				hRequest,
+				WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+				WINHTTP_HEADER_NAME_BY_INDEX,
+				&StatusCode, &StatusSize, WINHTTP_NO_HEADER_INDEX)
+			&& StatusCode == 200) {
+
+			OutBytes.reserve(16384);
+			DWORD Avail = 0;
+			while (::WinHttpQueryDataAvailable(hRequest, &Avail) && Avail > 0 && OutBytes.size() < MaxBytes) {
+				const DWORD ToRead = std::min<DWORD>(Avail, 8192);
+				uint8_t Buf[8192];
+				DWORD Read = 0;
+				if (!::WinHttpReadData(hRequest, Buf, ToRead, &Read) || Read == 0)
+					break;
+				OutBytes.insert(OutBytes.end(), Buf, Buf + Read);
+			}
+			OK = !OutBytes.empty();
+		}
+	}
+
+	::WinHttpCloseHandle(hRequest);
+	::WinHttpCloseHandle(hConnect);
+	::WinHttpCloseHandle(hSession);
+	return OK;
+}
+
+bool ParseBoostrJson(const std::string &Json, QuakeInfo &Out)
+{
+	// Boostr returns {"status":"success","data":[{...}, ...]}
+	const size_t DataKey = Json.find("\"data\"");
+	if (DataKey == std::string::npos)
+		return false;
+	const size_t ArrayStart = Json.find('[', DataKey);
+	if (ArrayStart == std::string::npos)
+		return false;
+
+	std::string FirstObj;
+	if (!ExtractFirstJsonObjectFromOffset(Json, ArrayStart, FirstObj))
+		return false;
+
 	QuakeInfo Q;
+	std::wstring DateStr, HourStr, DepthRaw;
+	ExtractJsonStringField(FirstObj, "date", DateStr);
+	ExtractJsonStringField(FirstObj, "hour", HourStr);
+	if (!DateStr.empty() && !HourStr.empty())
+		Q.Fecha = DateStr + L" " + HourStr;
+	ExtractJsonStringField(FirstObj, "depth", DepthRaw);
+	Q.Profundidad = NormalizeDepth(DepthRaw);
+	ExtractJsonStringField(FirstObj, "magnitude", Q.MagnitudStr);
+	ExtractJsonStringField(FirstObj, "place", Q.RefGeografica);
+	ExtractJsonStringField(FirstObj, "latitude", Q.Latitude);
+	ExtractJsonStringField(FirstObj, "longitude", Q.Longitude);
+	ExtractJsonStringField(FirstObj, "image", Q.ImageUrl);
+	Q.Source = L"Boostr";
+
+	std::wstring MagNorm = Q.MagnitudStr;
+	std::replace(MagNorm.begin(), MagNorm.end(), L',', L'.');
+	Q.Magnitud = std::wcstod(MagNorm.c_str(), nullptr);
+
+	if (!Q.IsValid())
+		return false;
+
+	Out = std::move(Q);
+	return true;
+}
+
+bool ParseGaelJson(const std::string &Json, QuakeInfo &Out)
+{
+	std::string FirstObj;
+	if (!ExtractFirstJsonObjectFromOffset(Json, 0, FirstObj))
+		return false;
+
+	QuakeInfo Q;
+	std::wstring DepthRaw;
 	ExtractJsonStringField(FirstObj, "Fecha", Q.Fecha);
-	ExtractJsonStringField(FirstObj, "Profundidad", Q.Profundidad);
+	ExtractJsonStringField(FirstObj, "Profundidad", DepthRaw);
+	Q.Profundidad = NormalizeDepth(DepthRaw);
 	ExtractJsonStringField(FirstObj, "Magnitud", Q.MagnitudStr);
 	ExtractJsonStringField(FirstObj, "RefGeografica", Q.RefGeografica);
+	Q.Source = L"Gael Cloud";
 
-	// Normalize comma to dot if ever localized and parse magnitude
 	std::wstring MagNorm = Q.MagnitudStr;
 	std::replace(MagNorm.begin(), MagNorm.end(), L',', L'.');
 	Q.Magnitud = std::wcstod(MagNorm.c_str(), nullptr);
@@ -254,74 +426,26 @@ bool ParseFirstQuakeFromJson(const std::string &Json, QuakeInfo &Out)
 
 bool FetchLatestQuake(QuakeInfo &Out)
 {
-	HINTERNET hSession = ::WinHttpOpen(
-		L"TVTest-sismosCL/1.0",
-		WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-		WINHTTP_NO_PROXY_NAME,
-		WINHTTP_NO_PROXY_BYPASS,
-		0);
-	if (hSession == nullptr)
-		return false;
-
-	::WinHttpSetTimeouts(hSession, 5000, 5000, 5000, 8000);
-
-	HINTERNET hConnect = ::WinHttpConnect(hSession, L"api.gael.cloud", INTERNET_DEFAULT_HTTPS_PORT, 0);
-	if (hConnect == nullptr) {
-		::WinHttpCloseHandle(hSession);
-		return false;
+	// 1. Primary source: Boostr (faster CSN sync + epicenter map JPEG + coordinates)
+	std::vector<uint8_t> Raw;
+	if (HttpGetBytes(L"https://api.boostr.cl/earthquakes/recent.json", Raw, 256 * 1024)) {
+		std::string Json(reinterpret_cast<const char *>(Raw.data()), Raw.size());
+		if (ParseBoostrJson(Json, Out))
+			return true;
 	}
 
-	HINTERNET hRequest = ::WinHttpOpenRequest(
-		hConnect, L"GET", L"/general/public/sismos",
-		nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
-		WINHTTP_FLAG_SECURE);
-	if (hRequest == nullptr) {
-		::WinHttpCloseHandle(hConnect);
-		::WinHttpCloseHandle(hSession);
-		return false;
+	// 2. Fallback source: Gael Cloud (automatic failover if Boostr is unavailable or rate-limited)
+	if (HttpGetBytes(L"https://api.gael.cloud/general/public/sismos", Raw, 256 * 1024)) {
+		std::string Json(reinterpret_cast<const char *>(Raw.data()), Raw.size());
+		if (ParseGaelJson(Json, Out))
+			return true;
 	}
 
-	bool OK = false;
-	if (::WinHttpSendRequest(
-			hRequest,
-			L"Accept: application/json\r\nCache-Control: no-cache\r\n", -1L,
-			WINHTTP_NO_REQUEST_DATA, 0, 0, 0)
-		&& ::WinHttpReceiveResponse(hRequest, nullptr)) {
-
-		DWORD StatusCode = 0;
-		DWORD StatusSize = sizeof(StatusCode);
-		if (::WinHttpQueryHeaders(
-				hRequest,
-				WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-				WINHTTP_HEADER_NAME_BY_INDEX,
-				&StatusCode, &StatusSize, WINHTTP_NO_HEADER_INDEX)
-			&& StatusCode == 200) {
-
-			std::string Body;
-			Body.reserve(8192);
-			constexpr size_t kMaxBody = 256 * 1024;
-			DWORD Avail = 0;
-			while (::WinHttpQueryDataAvailable(hRequest, &Avail) && Avail > 0 && Body.size() < kMaxBody) {
-				const DWORD ToRead = std::min<DWORD>(Avail, 8192);
-				char Buf[8192];
-				DWORD Read = 0;
-				if (!::WinHttpReadData(hRequest, Buf, ToRead, &Read) || Read == 0)
-					break;
-				Body.append(Buf, Read);
-			}
-
-			OK = ParseFirstQuakeFromJson(Body, Out);
-		}
-	}
-
-	::WinHttpCloseHandle(hRequest);
-	::WinHttpCloseHandle(hConnect);
-	::WinHttpCloseHandle(hSession);
-	return OK;
+	return false;
 }
 
 // ---------------------------------------------------------------------------
-// Locate TVTest Video Container window
+// Locate TVTest Video Container window (windowed & fullscreen CFullscreen)
 // ---------------------------------------------------------------------------
 
 struct EnumVideoContainerCtx
@@ -351,8 +475,6 @@ BOOL CALLBACK EnumVideoContainerProc(HWND hwnd, LPARAM lParam)
 
 HWND FindTVTestVideoContainer(HWND hwndApp)
 {
-	// Enumerate ALL top-level windows of this process because TVTest creates a separate
-	// top-level fullscreen window (CFullscreen) and reparents "TVTest Video Container" into it.
 	EnumVideoContainerCtx Ctx = { ::GetCurrentProcessId(), nullptr };
 	::EnumWindows(EnumVideoContainerProc, reinterpret_cast<LPARAM>(&Ctx));
 	if (Ctx.hwndFound != nullptr)
@@ -384,7 +506,7 @@ Gdiplus::Color GetMagnitudeBadgeColor(double Mag)
 	if (Mag >= 4.0)
 		return Gdiplus::Color(245, 224, 174, 0);   // NHK Amber/Yellow (Shindo 4)
 	if (Mag >= 3.0)
-		return Gdiplus::Color(245, 0, 155, 20);    // NHK Green (Shindo 3 — exact photo match)
+		return Gdiplus::Color(245, 0, 155, 20);    // NHK Green (Shindo 3)
 	return Gdiplus::Color(245, 28, 112, 212);      // NHK Info Blue (< 3.0)
 }
 
@@ -429,8 +551,114 @@ void DrawOutlinedBroadcastText(
 	G.FillPath(&FillBrush, &Path);
 }
 
+// Decode JPEG/PNG bytes from memory into a GDI+ Bitmap
+std::unique_ptr<Gdiplus::Bitmap> LoadBitmapFromMemory(const std::vector<uint8_t> &Bytes)
+{
+	if (Bytes.empty())
+		return nullptr;
+
+	HGLOBAL hMem = ::GlobalAlloc(GMEM_MOVEABLE, Bytes.size());
+	if (hMem == nullptr)
+		return nullptr;
+
+	void *pDst = ::GlobalLock(hMem);
+	if (pDst == nullptr) {
+		::GlobalFree(hMem);
+		return nullptr;
+	}
+	std::memcpy(pDst, Bytes.data(), Bytes.size());
+	::GlobalUnlock(hMem);
+
+	IStream *pStream = nullptr;
+	if (FAILED(::CreateStreamOnHGlobal(hMem, TRUE, &pStream)) || pStream == nullptr) {
+		::GlobalFree(hMem);
+		return nullptr;
+	}
+
+	std::unique_ptr<Gdiplus::Bitmap> pBmp(Gdiplus::Bitmap::FromStream(pStream));
+	pStream->Release();
+
+	if (!pBmp || pBmp->GetLastStatus() != Gdiplus::Ok || pBmp->GetWidth() < 40 || pBmp->GetHeight() < 40)
+		return nullptr;
+
+	return pBmp;
+}
+
+// Auto-crop CSN GMT map white margins and black/white zebra degree border to the clean inner map
+Gdiplus::RectF ComputeCleanCSNMapCrop(Gdiplus::Bitmap &Bmp)
+{
+	const int W = static_cast<int>(Bmp.GetWidth());
+	const int H = static_cast<int>(Bmp.GetHeight());
+	const int MidX = W / 2;
+	const int MidY = H / 2;
+
+	auto IsWhite = [](const Gdiplus::Color &C) -> bool {
+		return C.GetR() >= 238 && C.GetG() >= 238 && C.GetB() >= 238;
+	};
+
+	int Left = 0;
+	for (int x = 0; x < MidX; ++x) {
+		Gdiplus::Color C;
+		if (Bmp.GetPixel(x, MidY, &C) == Gdiplus::Ok && !IsWhite(C)) {
+			Left = x;
+			break;
+		}
+	}
+
+	int Right = W - 1;
+	for (int x = W - 1; x > MidX; --x) {
+		Gdiplus::Color C;
+		if (Bmp.GetPixel(x, MidY, &C) == Gdiplus::Ok && !IsWhite(C)) {
+			Right = x;
+			break;
+		}
+	}
+
+	int Top = 0;
+	for (int y = 0; y < MidY; ++y) {
+		Gdiplus::Color C;
+		if (Bmp.GetPixel(MidX, y, &C) == Gdiplus::Ok && !IsWhite(C)) {
+			Top = y;
+			break;
+		}
+	}
+
+	int Bottom = H - 1;
+	for (int y = H - 1; y > MidY; --y) {
+		Gdiplus::Color C;
+		if (Bmp.GetPixel(MidX, y, &C) == Gdiplus::Ok && !IsWhite(C)) {
+			Bottom = y;
+			break;
+		}
+	}
+
+	// Step past the ~6px GMT black/white zebra tick border
+	const int TickPad = std::max(5, std::min(W, H) / 45);
+	Left   = std::min(Left + TickPad, MidX - 10);
+	Right  = std::max(Right - TickPad, MidX + 10);
+	Top    = std::min(Top + TickPad, MidY - 10);
+	Bottom = std::max(Bottom - TickPad, MidY + 10);
+
+	int InnerW = std::max(20, Right - Left + 1);
+	int InnerH = std::max(20, Bottom - Top + 1);
+
+	// The CSN epicenter star is centered vertically; trim ~13% top/bottom so the minimap
+	// stays compact and readable on screen without consuming excessive vertical height.
+	if (InnerH > InnerW * 1.45f) {
+		const int TrimY = static_cast<int>(InnerH * 0.13f);
+		Top    += TrimY;
+		InnerH -= TrimY * 2;
+	}
+
+	return Gdiplus::RectF(
+		static_cast<float>(Left),
+		static_cast<float>(Top),
+		static_cast<float>(InnerW),
+		static_cast<float>(InnerH));
+}
+
 // ---------------------------------------------------------------------------
-// NHK Telop Layered Overlay Window (click-through, per-pixel alpha)
+// NHK Telop + Minimap Layered Child Overlay Window (works in windowed & fullscreen)
 // ---------------------------------------------------------------------------
 
 class CQuakeOverlayWindow
@@ -460,15 +688,21 @@ public:
 			::DestroyWindow(m_hwnd);
 			m_hwnd = nullptr;
 		}
-		FreeBitmap();
+		if (m_hwndMap != nullptr) {
+			::DestroyWindow(m_hwndMap);
+			m_hwndMap = nullptr;
+		}
+		FreeBitmaps();
 	}
 
 	void ShowAlert(HWND hwndApp, const QuakeInfo &Quake, const PluginSettings &Settings)
 	{
-		m_hwndApp   = hwndApp;
-		m_Quake     = Quake;
-		m_Position  = Settings.Position;
-		m_DurationMs = static_cast<DWORD>(std::clamp(Settings.DisplayDuration, 3, 120)) * 1000U;
+		m_hwndApp         = hwndApp;
+		m_Quake           = Quake;
+		m_Position        = Settings.Position;
+		m_ShowMinimap     = Settings.ShowMinimap;
+		m_MinimapPosition = Settings.MinimapPosition;
+		m_DurationMs      = static_cast<DWORD>(std::clamp(Settings.DisplayDuration, 3, 120)) * 1000U;
 
 		HWND hwndContainer = FindTVTestVideoContainer(hwndApp);
 		if (hwndContainer == nullptr)
@@ -492,6 +726,18 @@ public:
 			if (m_hwnd == nullptr)
 				return;
 		}
+		if (m_hwndMap == nullptr) {
+			m_hwndMap = ::CreateWindowExW(
+				WS_EX_LAYERED | WS_EX_TRANSPARENT,
+				kOverlayWndClass,
+				nullptr,
+				WS_CHILD,
+				0, 0, 1, 1,
+				hwndContainer,
+				nullptr,
+				m_hInst,
+				nullptr);
+		}
 		m_hwndContainer = hwndContainer;
 
 		RECT rcContainer = {};
@@ -499,16 +745,24 @@ public:
 		const int VideoW = std::max<int>(320, rcContainer.right - rcContainer.left);
 		const int VideoH = std::max<int>(180, rcContainer.bottom - rcContainer.top);
 
-		if (!RenderTelopBitmap(VideoW, VideoH))
+		if (!RenderBitmaps(VideoW, VideoH))
 			return;
 
 		m_Visible = true;
 		m_FadingOut = false;
 		m_Alpha = 255;
 
-		UpdateWindowPositionAndAlpha(hwndContainer);
+		UpdateWindowsPositionAndAlpha(hwndContainer);
 		::ShowWindow(m_hwnd, SW_SHOWNOACTIVATE);
 		::BringWindowToTop(m_hwnd);
+		if (m_hwndMap != nullptr) {
+			if (m_hMapBitmap != nullptr) {
+				::ShowWindow(m_hwndMap, SW_SHOWNOACTIVATE);
+				::BringWindowToTop(m_hwndMap);
+			} else {
+				::ShowWindow(m_hwndMap, SW_HIDE);
+			}
+		}
 
 		::KillTimer(m_hwnd, TIMER_ID_FADE);
 		::SetTimer(m_hwnd, TIMER_ID_HIDE, m_DurationMs, nullptr);
@@ -525,6 +779,9 @@ public:
 			::KillTimer(m_hwnd, TIMER_ID_POS);
 			::ShowWindow(m_hwnd, SW_HIDE);
 		}
+		if (m_hwndMap != nullptr) {
+			::ShowWindow(m_hwndMap, SW_HIDE);
+		}
 	}
 
 	void SyncPosition()
@@ -538,6 +795,8 @@ public:
 
 		if (::GetParent(m_hwnd) != hwndContainer) {
 			::SetParent(m_hwnd, hwndContainer);
+			if (m_hwndMap != nullptr)
+				::SetParent(m_hwndMap, hwndContainer);
 			m_hwndContainer = hwndContainer;
 		}
 
@@ -546,17 +805,26 @@ public:
 		const int VideoW = std::max<int>(320, rc.right - rc.left);
 		const int VideoH = std::max<int>(180, rc.bottom - rc.top);
 		if (std::abs(VideoW - m_LastVideoW) > 16 || std::abs(VideoH - m_LastVideoH) > 16) {
-			RenderTelopBitmap(VideoW, VideoH);
+			RenderBitmaps(VideoW, VideoH);
 		}
 
-		UpdateWindowPositionAndAlpha(hwndContainer);
+		UpdateWindowsPositionAndAlpha(hwndContainer);
 		if (!::IsWindowVisible(m_hwnd))
 			::ShowWindow(m_hwnd, SW_SHOWNOACTIVATE);
 		::BringWindowToTop(m_hwnd);
+		if (m_hwndMap != nullptr) {
+			if (m_hMapBitmap != nullptr) {
+				if (!::IsWindowVisible(m_hwndMap))
+					::ShowWindow(m_hwndMap, SW_SHOWNOACTIVATE);
+				::BringWindowToTop(m_hwndMap);
+			} else if (::IsWindowVisible(m_hwndMap)) {
+				::ShowWindow(m_hwndMap, SW_HIDE);
+			}
+		}
 	}
 
 private:
-	void FreeBitmap()
+	void FreeBitmaps()
 	{
 		if (m_hBitmap != nullptr) {
 			::DeleteObject(m_hBitmap);
@@ -564,16 +832,21 @@ private:
 		}
 		m_BmpW = 0;
 		m_BmpH = 0;
+		if (m_hMapBitmap != nullptr) {
+			::DeleteObject(m_hMapBitmap);
+			m_hMapBitmap = nullptr;
+		}
+		m_MapBmpW = 0;
+		m_MapBmpH = 0;
 	}
 
-	bool RenderTelopBitmap(int VideoW, int VideoH)
+	bool RenderBitmaps(int VideoW, int VideoH)
 	{
-		FreeBitmap();
+		FreeBitmaps();
 
 		m_LastVideoW = VideoW;
 		m_LastVideoH = VideoH;
 
-		// Scale cleanly with video height (1080p = 1.0x reference, matching NHK broadcast telop proportions)
 		const float Scale = std::clamp(static_cast<float>(VideoH) / 1080.0f, 0.52f, 2.2f);
 		const float FontSize1 = std::max(17.0f, 35.0f * Scale);
 		const float FontSize2 = std::max(15.0f, 31.0f * Scale);
@@ -582,19 +855,17 @@ private:
 		const float Outline2 = std::max(3.6f, FontSize2 * 0.23f);
 		const float BadgeOutline = std::max(3.8f, BadgeFontSize * 0.22f);
 
-		// Format badge & telop lines
 		wchar_t szMag[32];
 		std::swprintf(szMag, _countof(szMag), L"M %.1f", m_Quake.Magnitud);
 		const std::wstring BadgeText = szMag;
 
 		const std::wstring Line1 = L"SISMO  " + m_Quake.RefGeografica;
 
-		std::wstring TimeHM = ExtractTimeHM(m_Quake.Fecha);
+		const std::wstring TimeHM = ExtractTimeHM(m_Quake.Fecha);
 		std::wstring Line2 = L"Profundidad: " + m_Quake.Profundidad + L" km";
 		if (!TimeHM.empty())
 			Line2 += L"   " + TimeHM + L" hrs";
 
-		// Pick crisp bold sans-serif font (Segoe UI Bold / Arial Bold)
 		Gdiplus::FontFamily Family(L"Segoe UI");
 		const bool HasSegoe = (Family.GetLastStatus() == Gdiplus::Ok);
 		Gdiplus::FontFamily FallbackFamily(L"Arial");
@@ -617,39 +888,36 @@ private:
 		const Gdiplus::RectF rcLine1     = MeasurePath(Line1, FontSize1, Outline1);
 		const Gdiplus::RectF rcLine2     = MeasurePath(Line2, FontSize2, Outline2);
 
-		const float PadOuter   = std::max(8.0f, 12.0f * Scale);
-		const float BadgePadX  = std::max(10.0f, 18.0f * Scale);
-		const float BadgePadY  = std::max(4.0f, 7.0f * Scale);
-		const float BadgeBorder = std::max(2.0f, 2.5f * Scale);
+		const float PadOuter      = std::max(8.0f, 12.0f * Scale);
+		const float BadgePadX     = std::max(10.0f, 18.0f * Scale);
+		const float BadgePadY     = std::max(4.0f, 7.0f * Scale);
+		const float BadgeBorder   = std::max(2.0f, 2.5f * Scale);
 		const float GapAfterBadge = std::max(12.0f, 22.0f * Scale);
-		const float LineGap    = std::max(4.0f, 8.0f * Scale);
+		const float LineGap       = std::max(4.0f, 8.0f * Scale);
 
 		const float BadgeW = std::ceil(rcBadgeText.Width + BadgePadX * 2.0f);
-		const float BadgeH = std::ceil(std::max(rcBadgeText.Height, rcLine1.Height) + BadgePadY * 2.0f);
-
 		const float TextBlockW = std::ceil(std::max(rcLine1.Width, rcLine2.Width));
 		const float MaxTotalW = std::max(300.0f, static_cast<float>(VideoW) * 0.92f);
 
-		float TotalW = PadOuter * 2.0f + BadgeW + GapAfterBadge + TextBlockW + Outline1;
+		const float RawTelopW = PadOuter * 2.0f + BadgeW + GapAfterBadge + TextBlockW + Outline1;
 		float FitScale = 1.0f;
-		if (TotalW > MaxTotalW) {
-			FitScale = MaxTotalW / TotalW;
-		}
+		if (RawTelopW > MaxTotalW)
+			FitScale = MaxTotalW / RawTelopW;
 
-		const float EffFont1 = FontSize1 * FitScale;
-		const float EffFont2 = FontSize2 * FitScale;
+		const float EffFont1     = FontSize1 * FitScale;
+		const float EffFont2     = FontSize2 * FitScale;
 		const float EffBadgeFont = BadgeFontSize * FitScale;
-		const float EffOut1 = std::max(3.2f, Outline1 * FitScale);
-		const float EffOut2 = std::max(3.0f, Outline2 * FitScale);
-		const float EffBadgeOut = std::max(3.0f, BadgeOutline * FitScale);
+		const float EffOut1      = std::max(3.2f, Outline1 * FitScale);
+		const float EffOut2      = std::max(3.0f, Outline2 * FitScale);
+		const float EffBadgeOut  = std::max(3.0f, BadgeOutline * FitScale);
 
 		const Gdiplus::RectF rBT = MeasurePath(BadgeText, EffBadgeFont, EffBadgeOut);
 		const Gdiplus::RectF rL1 = MeasurePath(Line1, EffFont1, EffOut1);
 		const Gdiplus::RectF rL2 = MeasurePath(Line2, EffFont2, EffOut2);
 
-		const float EffBadgeW = std::ceil(rBT.Width + (BadgePadX * FitScale) * 2.0f);
-		const float EffBadgeH = std::ceil(std::max(rBT.Height, rL1.Height) + (BadgePadY * FitScale) * 2.0f);
-		const float EffGap    = GapAfterBadge * FitScale;
+		const float EffBadgeW  = std::ceil(rBT.Width + (BadgePadX * FitScale) * 2.0f);
+		const float EffBadgeH  = std::ceil(std::max(rBT.Height, rL1.Height) + (BadgePadY * FitScale) * 2.0f);
+		const float EffGap     = GapAfterBadge * FitScale;
 		const float EffLineGap = LineGap * FitScale;
 
 		const int BmpW = static_cast<int>(std::ceil(PadOuter * 2.0f + EffBadgeW + EffGap + std::max(rL1.Width, rL2.Width) + EffOut1));
@@ -657,50 +925,53 @@ private:
 		if (BmpW <= 0 || BmpH <= 0)
 			return false;
 
-		BITMAPINFO bmi = {};
-		bmi.bmiHeader.biSize        = sizeof(BITMAPINFOHEADER);
-		bmi.bmiHeader.biWidth       = BmpW;
-		bmi.bmiHeader.biHeight      = -BmpH; // top-down DIB
-		bmi.bmiHeader.biPlanes      = 1;
-		bmi.bmiHeader.biBitCount    = 32;
-		bmi.bmiHeader.biCompression = BI_RGB;
+		auto CreateClearedDIB = [](int W, int H) -> HBITMAP {
+			BITMAPINFO bmi = {};
+			bmi.bmiHeader.biSize        = sizeof(BITMAPINFOHEADER);
+			bmi.bmiHeader.biWidth       = W;
+			bmi.bmiHeader.biHeight      = -H;
+			bmi.bmiHeader.biPlanes      = 1;
+			bmi.bmiHeader.biBitCount    = 32;
+			bmi.bmiHeader.biCompression = BI_RGB;
+			void *pBits = nullptr;
+			HDC hScreenDC = ::GetDC(nullptr);
+			HBITMAP hBmp = ::CreateDIBSection(hScreenDC, &bmi, DIB_RGB_COLORS, &pBits, nullptr, 0);
+			::ReleaseDC(nullptr, hScreenDC);
+			if (hBmp != nullptr && pBits != nullptr)
+				std::memset(pBits, 0, static_cast<size_t>(W) * static_cast<size_t>(H) * 4);
+			return hBmp;
+		};
 
-		void *pBits = nullptr;
-		HDC hScreenDC = ::GetDC(nullptr);
-		m_hBitmap = ::CreateDIBSection(hScreenDC, &bmi, DIB_RGB_COLORS, &pBits, nullptr, 0);
-		::ReleaseDC(nullptr, hScreenDC);
-		if (m_hBitmap == nullptr || pBits == nullptr)
+		m_hBitmap = CreateClearedDIB(BmpW, BmpH);
+		if (m_hBitmap == nullptr)
 			return false;
-
-		std::memset(pBits, 0, static_cast<size_t>(BmpW) * static_cast<size_t>(BmpH) * 4);
 		m_BmpW = BmpW;
 		m_BmpH = BmpH;
 
-		HDC hMemDC = ::CreateCompatibleDC(nullptr);
-		HGDIOBJ hOldBmp = ::SelectObject(hMemDC, m_hBitmap);
+		const Gdiplus::Color SeverityColor = GetMagnitudeBadgeColor(m_Quake.Magnitud);
 
+		// Render main NHK telop bitmap
 		{
+			HDC hMemDC = ::CreateCompatibleDC(nullptr);
+			HGDIOBJ hOldBmp = ::SelectObject(hMemDC, m_hBitmap);
+
 			Gdiplus::Graphics G(hMemDC);
 			G.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
 			G.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
 			G.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
 
-			// 1. NHK Magnitude Badge (sharp solid colored rectangle with crisp black frame)
 			const float BadgeX = PadOuter;
 			const float BadgeY = PadOuter;
 			const Gdiplus::RectF BadgeRect(BadgeX, BadgeY, EffBadgeW, EffBadgeH);
 
-			// Subtle drop shadow under badge
 			{
-				Gdiplus::SolidBrush ShadowBrush(Gdiplus::Color(110, 0, 0, 0));
+				Gdiplus::SolidBrush ShadowBrush(Gdiplus::Color(115, 0, 0, 0));
 				G.FillRectangle(&ShadowBrush, BadgeX + 2.0f, BadgeY + 2.0f, EffBadgeW, EffBadgeH);
 			}
-
-			// Solid NHK severity color fill
-			Gdiplus::SolidBrush BadgeBrush(GetMagnitudeBadgeColor(m_Quake.Magnitud));
-			G.FillRectangle(&BadgeBrush, BadgeRect);
-
-			// Subtle top bevel highlight (matches NHK broadcast telop polish)
+			{
+				Gdiplus::SolidBrush BadgeBrush(SeverityColor);
+				G.FillRectangle(&BadgeBrush, BadgeRect);
+			}
 			{
 				Gdiplus::LinearGradientBrush Sheen(
 					Gdiplus::PointF(BadgeX, BadgeY),
@@ -709,39 +980,155 @@ private:
 					Gdiplus::Color(0, 255, 255, 255));
 				G.FillRectangle(&Sheen, BadgeX, BadgeY, EffBadgeW, EffBadgeH * 0.45f);
 			}
+			{
+				Gdiplus::Pen BorderPen(Gdiplus::Color(255, 0, 0, 0), BadgeBorder);
+				BorderPen.SetAlignment(Gdiplus::PenAlignmentInset);
+				G.DrawRectangle(&BorderPen, BadgeRect);
+			}
 
-			// Crisp black frame around badge (exact NHK 震度3 box look)
-			Gdiplus::Pen BorderPen(Gdiplus::Color(255, 0, 0, 0), BadgeBorder);
-			BorderPen.SetAlignment(Gdiplus::PenAlignmentInset);
-			G.DrawRectangle(&BorderPen, BadgeRect);
-
-			// Magnitude text centered inside badge
 			const float BadgeTextX = BadgeX + (EffBadgeW - rBT.Width) * 0.5f - rBT.X;
 			const float BadgeTextY = BadgeY + (EffBadgeH - rBT.Height) * 0.5f - rBT.Y;
 			DrawOutlinedBroadcastText(
 				G, BadgeText, FontFam, Gdiplus::FontStyleBold,
 				EffBadgeFont, BadgeTextX, BadgeTextY, EffBadgeOut, Fmt);
 
-			// 2. Line 1: "SISMO  <RefGeografica>" — aligned vertically with the badge
 			const float TextX = BadgeX + EffBadgeW + EffGap;
 			const float Line1Y = BadgeY + (EffBadgeH - rL1.Height) * 0.5f - rL1.Y;
 			DrawOutlinedBroadcastText(
 				G, Line1, FontFam, Gdiplus::FontStyleBold,
 				EffFont1, TextX - rL1.X, Line1Y, EffOut1, Fmt);
 
-			// 3. Line 2: "Profundidad: XX km   HH:MM hrs" — directly below Line 1 (aligned left with Line 1)
 			const float Line2Y = BadgeY + EffBadgeH + EffLineGap - rL2.Y;
 			DrawOutlinedBroadcastText(
 				G, Line2, FontFam, Gdiplus::FontStyleBold,
 				EffFont2, TextX - rL2.X, Line2Y, EffOut2, Fmt);
+
+			::SelectObject(hMemDC, hOldBmp);
+			::DeleteDC(hMemDC);
 		}
 
-		::SelectObject(hMemDC, hOldBmp);
-		::DeleteDC(hMemDC);
+		// Render optional independent CSN epicenter minimap bitmap
+		if (m_ShowMinimap && !m_Quake.MapImageBytes.empty()) {
+			auto pMapBmp = LoadBitmapFromMemory(m_Quake.MapImageBytes);
+			if (pMapBmp) {
+				const Gdiplus::RectF MapCrop = ComputeCleanCSNMapCrop(*pMapBmp);
+				const float Aspect = (MapCrop.Height > 0.0f) ? (MapCrop.Width / MapCrop.Height) : 0.7f;
+				const float TargetMapH = std::clamp(235.0f * Scale, 115.0f, static_cast<float>(VideoH) * 0.34f);
+				const float MapHeaderH = std::max(18.0f, 24.0f * Scale);
+				const float ImgH = std::max(80.0f, TargetMapH - MapHeaderH);
+				const float MapBoxW = std::ceil(ImgH * Aspect);
+				const float MapBoxH = std::ceil(ImgH + MapHeaderH);
+				const float ShadowPad = 6.0f;
+				const int MW = static_cast<int>(std::ceil(MapBoxW + ShadowPad));
+				const int MH = static_cast<int>(std::ceil(MapBoxH + ShadowPad));
+
+				m_hMapBitmap = CreateClearedDIB(MW, MH);
+				if (m_hMapBitmap != nullptr) {
+					m_MapBmpW = MW;
+					m_MapBmpH = MH;
+
+					HDC hMemDC = ::CreateCompatibleDC(nullptr);
+					HGDIOBJ hOldBmp = ::SelectObject(hMemDC, m_hMapBitmap);
+
+					Gdiplus::Graphics G(hMemDC);
+					G.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+					G.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+					G.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+					G.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+
+					const float MapX = 1.0f;
+					const float MapY = 1.0f;
+					const float FrameW = std::max(2.0f, 2.5f * Scale);
+
+					{
+						Gdiplus::SolidBrush MapShadow(Gdiplus::Color(135, 0, 0, 0));
+						G.FillRectangle(&MapShadow, MapX + 3.0f, MapY + 3.0f, MapBoxW, MapBoxH);
+					}
+					{
+						Gdiplus::SolidBrush HeaderBg(Gdiplus::Color(235, 14, 28, 56));
+						G.FillRectangle(&HeaderBg, MapX, MapY, MapBoxW, MapHeaderH);
+
+						const float AccentH = std::max(2.5f, 3.5f * Scale);
+						Gdiplus::SolidBrush AccentBrush(SeverityColor);
+						G.FillRectangle(&AccentBrush, MapX, MapY, MapBoxW, AccentH);
+
+						Gdiplus::Font HeaderFont(&FontFam, std::max(9.0f, 12.5f * Scale), Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+						Gdiplus::StringFormat CenterFmt;
+						CenterFmt.SetAlignment(Gdiplus::StringAlignmentCenter);
+						CenterFmt.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+						Gdiplus::SolidBrush HeaderTextBrush(Gdiplus::Color(255, 245, 248, 255));
+						Gdiplus::RectF HeaderRect(MapX, MapY + AccentH * 0.5f, MapBoxW, MapHeaderH - AccentH * 0.5f);
+						G.DrawString(L"EPICENTRO", -1, &HeaderFont, HeaderRect, &CenterFmt, &HeaderTextBrush);
+					}
+
+					const Gdiplus::RectF MapImgDst(MapX, MapY + MapHeaderH, MapBoxW, MapBoxH - MapHeaderH);
+					G.DrawImage(
+						pMapBmp.get(),
+						MapImgDst,
+						MapCrop.X, MapCrop.Y, MapCrop.Width, MapCrop.Height,
+						Gdiplus::UnitPixel);
+
+					if (!m_Quake.Latitude.empty() && !m_Quake.Longitude.empty()) {
+						const float FootH = std::max(15.0f, 19.0f * Scale);
+						const Gdiplus::RectF FootRect(MapX, MapY + MapBoxH - FootH, MapBoxW, FootH);
+						Gdiplus::SolidBrush FootBg(Gdiplus::Color(185, 8, 14, 26));
+						G.FillRectangle(&FootBg, FootRect);
+
+						const std::wstring Coords = m_Quake.Latitude + L"°, " + m_Quake.Longitude + L"°";
+						Gdiplus::Font FootFont(&FontFam, std::max(8.5f, 11.0f * Scale), Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+						Gdiplus::StringFormat CenterFmt;
+						CenterFmt.SetAlignment(Gdiplus::StringAlignmentCenter);
+						CenterFmt.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+						Gdiplus::SolidBrush FootTextBrush(Gdiplus::Color(245, 235, 242, 255));
+						G.DrawString(Coords.c_str(), -1, &FootFont, FootRect, &CenterFmt, &FootTextBrush);
+					}
+
+					{
+						Gdiplus::Pen InnerPen(Gdiplus::Color(185, 225, 238, 255), 1.0f);
+						InnerPen.SetAlignment(Gdiplus::PenAlignmentInset);
+						G.DrawRectangle(&InnerPen, MapX + FrameW, MapY + FrameW, MapBoxW - FrameW * 2.0f, MapBoxH - FrameW * 2.0f);
+
+						Gdiplus::Pen OuterPen(Gdiplus::Color(255, 0, 0, 0), FrameW);
+						OuterPen.SetAlignment(Gdiplus::PenAlignmentInset);
+						G.DrawRectangle(&OuterPen, MapX, MapY, MapBoxW, MapBoxH);
+					}
+
+					::SelectObject(hMemDC, hOldBmp);
+					::DeleteDC(hMemDC);
+				}
+			}
+		}
+
 		return true;
 	}
 
-	void UpdateWindowPositionAndAlpha(HWND hwndContainer)
+	void ApplyLayeredBitmap(HWND hwnd, HBITMAP hBmp, int X, int Y, int W, int H) const
+	{
+		if (hwnd == nullptr || hBmp == nullptr || W <= 0 || H <= 0)
+			return;
+
+		::SetWindowPos(hwnd, HWND_TOP, X, Y, W, H, SWP_NOACTIVATE);
+
+		HDC hWndDC = ::GetDC(hwnd);
+		HDC hMemDC = ::CreateCompatibleDC(hWndDC);
+		HGDIOBJ hOldBmp = ::SelectObject(hMemDC, hBmp);
+
+		POINT ptSrc = { 0, 0 };
+		SIZE szDst = { W, H };
+		BLENDFUNCTION bf = {};
+		bf.BlendOp             = AC_SRC_OVER;
+		bf.BlendFlags          = 0;
+		bf.SourceConstantAlpha = m_Alpha;
+		bf.AlphaFormat         = AC_SRC_ALPHA;
+
+		::UpdateLayeredWindow(hwnd, hWndDC, nullptr, &szDst, hMemDC, &ptSrc, 0, &bf, ULW_ALPHA);
+
+		::SelectObject(hMemDC, hOldBmp);
+		::DeleteDC(hMemDC);
+		::ReleaseDC(hwnd, hWndDC);
+	}
+
+	void UpdateWindowsPositionAndAlpha(HWND hwndContainer)
 	{
 		if (m_hwnd == nullptr || m_hBitmap == nullptr || m_BmpW <= 0 || m_BmpH <= 0)
 			return;
@@ -751,50 +1138,69 @@ private:
 
 		const int VideoW = rc.right - rc.left;
 		const int VideoH = rc.bottom - rc.top;
-		const int MarginX = std::max(16, static_cast<int>(VideoW * 0.035f));
+		const int MarginX = std::max(16, static_cast<int>(VideoW * 0.032f));
 		const int MarginY = std::max(14, static_cast<int>(VideoH * 0.030f));
 
-		int X = MarginX;
-		int Y = MarginY;
+		int TelopX = MarginX;
+		int TelopY = MarginY;
 
 		switch (m_Position) {
 		case POS_TOP_CENTER:
-			X = (VideoW - m_BmpW) / 2;
-			Y = MarginY;
+			TelopX = (VideoW - m_BmpW) / 2;
+			TelopY = MarginY;
 			break;
 		case POS_TOP_LEFT:
-			X = MarginX;
-			Y = MarginY;
+			TelopX = MarginX;
+			TelopY = MarginY;
 			break;
 		case POS_BOTTOM_CENTER:
-			X = (VideoW - m_BmpW) / 2;
-			Y = VideoH - m_BmpH - MarginY;
+			TelopX = (VideoW - m_BmpW) / 2;
+			TelopY = VideoH - m_BmpH - MarginY;
 			break;
 		case POS_BOTTOM_LEFT:
-			X = MarginX;
-			Y = VideoH - m_BmpH - MarginY;
+			TelopX = MarginX;
+			TelopY = VideoH - m_BmpH - MarginY;
 			break;
 		}
 
-		::SetWindowPos(m_hwnd, HWND_TOP, X, Y, m_BmpW, m_BmpH, SWP_NOACTIVATE);
+		ApplyLayeredBitmap(m_hwnd, m_hBitmap, TelopX, TelopY, m_BmpW, m_BmpH);
 
-		HDC hWndDC = ::GetDC(m_hwnd);
-		HDC hMemDC = ::CreateCompatibleDC(hWndDC);
-		HGDIOBJ hOldBmp = ::SelectObject(hMemDC, m_hBitmap);
+		if (m_hwndMap != nullptr && m_hMapBitmap != nullptr && m_MapBmpW > 0 && m_MapBmpH > 0) {
+			const int MapGap = std::max(8, static_cast<int>(VideoH * 0.012f));
+			int MapX = MarginX;
+			int MapY = MarginY;
 
-		POINT ptSrc = { 0, 0 };
-		SIZE szDst = { m_BmpW, m_BmpH };
-		BLENDFUNCTION bf = {};
-		bf.BlendOp             = AC_SRC_OVER;
-		bf.BlendFlags          = 0;
-		bf.SourceConstantAlpha = m_Alpha;
-		bf.AlphaFormat         = AC_SRC_ALPHA;
+			switch (m_MinimapPosition) {
+			case MAP_POS_TOP_LEFT:
+				MapX = MarginX;
+				MapY = (m_Position == POS_TOP_LEFT) ? (TelopY + m_BmpH + MapGap) : MarginY;
+				break;
+			case MAP_POS_TOP_RIGHT:
+				MapX = VideoW - m_MapBmpW - MarginX;
+				MapY = MarginY;
+				break;
+			case MAP_POS_BOTTOM_RIGHT:
+				MapX = VideoW - m_MapBmpW - MarginX;
+				MapY = VideoH - m_MapBmpH - MarginY;
+				break;
+			case MAP_POS_BOTTOM_LEFT:
+				MapX = MarginX;
+				MapY = (m_Position == POS_BOTTOM_LEFT) ? (TelopY - m_MapBmpH - MapGap) : (VideoH - m_MapBmpH - MarginY);
+				break;
+			case MAP_POS_UNDER_TEXT:
+				MapX = TelopX + 8;
+				if (m_Position == POS_BOTTOM_CENTER || m_Position == POS_BOTTOM_LEFT)
+					MapY = TelopY - m_MapBmpH - MapGap;
+				else
+					MapY = TelopY + m_BmpH + MapGap;
+				break;
+			}
 
-		::UpdateLayeredWindow(m_hwnd, hWndDC, nullptr, &szDst, hMemDC, &ptSrc, 0, &bf, ULW_ALPHA);
+			MapX = std::clamp(MapX, 4, std::max(4, VideoW - m_MapBmpW - 4));
+			MapY = std::clamp(MapY, 4, std::max(4, VideoH - m_MapBmpH - 4));
 
-		::SelectObject(hMemDC, hOldBmp);
-		::DeleteDC(hMemDC);
-		::ReleaseDC(m_hwnd, hWndDC);
+			ApplyLayeredBitmap(m_hwndMap, m_hMapBitmap, MapX, MapY, m_MapBmpW, m_MapBmpH);
+		}
 	}
 
 	static LRESULT CALLBACK WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
@@ -808,6 +1214,10 @@ private:
 		auto *pThis = reinterpret_cast<CQuakeOverlayWindow *>(::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
 		if (pThis != nullptr)
 			return pThis->HandleMessage(hwnd, uMsg, wParam, lParam);
+		if (uMsg == WM_NCHITTEST)
+			return HTTRANSPARENT;
+		if (uMsg == WM_MOUSEACTIVATE)
+			return MA_NOACTIVATE;
 		return ::DefWindowProcW(hwnd, uMsg, wParam, lParam);
 	}
 
@@ -832,7 +1242,7 @@ private:
 					m_Alpha = static_cast<BYTE>(m_Alpha - 20);
 					HWND hwndContainer = FindTVTestVideoContainer(m_hwndApp);
 					if (hwndContainer != nullptr)
-						UpdateWindowPositionAndAlpha(hwndContainer);
+						UpdateWindowsPositionAndAlpha(hwndContainer);
 				} else {
 					HideAlert();
 				}
@@ -848,20 +1258,26 @@ private:
 		return ::DefWindowProcW(hwnd, uMsg, wParam, lParam);
 	}
 
-	HINSTANCE m_hInst         = nullptr;
-	HWND      m_hwnd          = nullptr;
-	HWND      m_hwndApp       = nullptr;
-	HWND      m_hwndContainer = nullptr;
-	HBITMAP   m_hBitmap    = nullptr;
-	int       m_BmpW       = 0;
-	int       m_BmpH       = 0;
-	int       m_LastVideoW = 0;
-	int       m_LastVideoH = 0;
-	int       m_Position   = POS_TOP_CENTER;
-	DWORD     m_DurationMs = 15000;
-	BYTE      m_Alpha      = 255;
-	bool      m_Visible    = false;
-	bool      m_FadingOut  = false;
+	HINSTANCE m_hInst           = nullptr;
+	HWND      m_hwnd            = nullptr;
+	HWND      m_hwndMap         = nullptr;
+	HWND      m_hwndApp         = nullptr;
+	HWND      m_hwndContainer   = nullptr;
+	HBITMAP   m_hBitmap         = nullptr;
+	int       m_BmpW            = 0;
+	int       m_BmpH            = 0;
+	HBITMAP   m_hMapBitmap      = nullptr;
+	int       m_MapBmpW         = 0;
+	int       m_MapBmpH         = 0;
+	int       m_LastVideoW      = 0;
+	int       m_LastVideoH      = 0;
+	int       m_Position        = POS_TOP_CENTER;
+	bool      m_ShowMinimap     = false;
+	int       m_MinimapPosition = MAP_POS_TOP_LEFT;
+	DWORD     m_DurationMs      = 15000;
+	BYTE      m_Alpha           = 255;
+	bool      m_Visible         = false;
+	bool      m_FadingOut       = false;
 	QuakeInfo m_Quake;
 };
 
@@ -869,12 +1285,12 @@ private:
 // Main TVTest Plugin Class
 // ---------------------------------------------------------------------------
 
-class CAlertaSismosPlugin
+class CSismosCLPlugin
 	: public TVTest::CTVTestPlugin
 {
 public:
-	CAlertaSismosPlugin() = default;
-	~CAlertaSismosPlugin() override { Finalize(); }
+	CSismosCLPlugin() = default;
+	~CSismosCLPlugin() override { Finalize(); }
 
 	bool GetPluginInfo(TVTest::PluginInfo *pInfo) override
 	{
@@ -898,7 +1314,6 @@ public:
 		m_Overlay.Initialize(g_hinstDLL);
 		CreateWorkerWindow();
 
-		// Register commands assignable to keyboard shortcuts / TVTest menu
 		m_pApp->RegisterCommand(CMD_SHOW_LATEST, L"ShowLatestQuake", L"sismosCL: Mostrar último sismo");
 		m_pApp->RegisterCommand(CMD_HIDE_ALERT,  L"HideQuakeAlert",  L"sismosCL: Ocultar aviso");
 		m_pApp->RegisterCommand(CMD_REFRESH_NOW, L"RefreshQuakeNow", L"sismosCL: Consultar API ahora");
@@ -929,12 +1344,14 @@ public:
 				Q = m_LatestQuake;
 		}
 		if (!Q.IsValid()) {
-			// Fallback sample if offline or initial fetch hasn't completed yet
-			Q.Fecha         = L"2026-12-30 21:15:36";
-			Q.Profundidad   = L"44";
-			Q.MagnitudStr   = L"4.3";
-			Q.Magnitud      = 4.3;
-			Q.RefGeografica = L"24 km al O de La Ligua";
+			Q.Fecha         = L"2026-12-31 01:44:13";
+			Q.Profundidad   = L"15";
+			Q.MagnitudStr   = L"3.2";
+			Q.Magnitud      = 3.2;
+			Q.RefGeografica = L"40 km al oeste de Paposo";
+			Q.Latitude      = L"-25.14";
+			Q.Longitude     = L"-70.84";
+			Q.Source        = L"Muestra";
 		}
 		DisplayAlertOnUI(Q);
 	}
@@ -944,10 +1361,11 @@ public:
 		std::lock_guard<std::mutex> Lock(m_Mutex);
 		if (!m_HasLatest)
 			return L"Último sismo: aún sin datos (esperando respuesta de la API)...";
-		wchar_t szBuf[256];
+		wchar_t szBuf[320];
 		std::swprintf(
 			szBuf, _countof(szBuf),
-			L"Último sismo: M %.1f — %s (Prof. %s km, %s)",
+			L"Último (%s): M %.1f — %s (Prof. %s km, %s)",
+			m_LatestQuake.Source.empty() ? L"CSN" : m_LatestQuake.Source.c_str(),
 			m_LatestQuake.Magnitud,
 			m_LatestQuake.RefGeografica.c_str(),
 			m_LatestQuake.Profundidad.c_str(),
@@ -1003,6 +1421,10 @@ private:
 			::GetPrivateProfileIntW(L"Settings", L"DisplayDuration", 15, m_IniPath.c_str()), 3, 120);
 		m_Settings.Position = std::clamp<int>(
 			::GetPrivateProfileIntW(L"Settings", L"Position", POS_TOP_CENTER, m_IniPath.c_str()), 0, 3);
+		m_Settings.ShowMinimap =
+			(::GetPrivateProfileIntW(L"Settings", L"ShowMinimap", 0, m_IniPath.c_str()) != 0);
+		m_Settings.MinimapPosition = std::clamp<int>(
+			::GetPrivateProfileIntW(L"Settings", L"MinimapPosition", MAP_POS_TOP_LEFT, m_IniPath.c_str()), 0, 4);
 		m_Settings.PlaySound =
 			(::GetPrivateProfileIntW(L"Settings", L"PlaySound", 1, m_IniPath.c_str()) != 0);
 		m_Settings.ShowOnStartup =
@@ -1018,7 +1440,7 @@ private:
 		if (m_IniPath.empty())
 			return;
 
-		PluginSettings S = GetSettingsCopy();
+		const PluginSettings S = GetSettingsCopy();
 		wchar_t szBuf[64];
 
 		std::swprintf(szBuf, _countof(szBuf), L"%.1f", S.MinMagnitude);
@@ -1033,6 +1455,9 @@ private:
 		std::swprintf(szBuf, _countof(szBuf), L"%d", S.Position);
 		::WritePrivateProfileStringW(L"Settings", L"Position", szBuf, m_IniPath.c_str());
 
+		::WritePrivateProfileStringW(L"Settings", L"ShowMinimap", S.ShowMinimap ? L"1" : L"0", m_IniPath.c_str());
+		std::swprintf(szBuf, _countof(szBuf), L"%d", S.MinimapPosition);
+		::WritePrivateProfileStringW(L"Settings", L"MinimapPosition", szBuf, m_IniPath.c_str());
 		::WritePrivateProfileStringW(L"Settings", L"PlaySound", S.PlaySound ? L"1" : L"0", m_IniPath.c_str());
 		::WritePrivateProfileStringW(L"Settings", L"ShowOnStartup", S.ShowOnStartup ? L"1" : L"0", m_IniPath.c_str());
 		::WritePrivateProfileStringW(L"Settings", L"CustomWavPath", S.CustomWavPath.c_str(), m_IniPath.c_str());
@@ -1089,10 +1514,29 @@ private:
 	void PollLoop()
 	{
 		bool FirstFetch = true;
+		std::wstring CachedMapUrl;
+		std::vector<uint8_t> CachedMapBytes;
 
 		for (;;) {
 			QuakeInfo Q;
 			if (FetchLatestQuake(Q)) {
+				// Download CSN epicenter map JPEG on the background thread (cached per image URL)
+				if (!Q.ImageUrl.empty()) {
+					if (Q.ImageUrl == CachedMapUrl && !CachedMapBytes.empty()) {
+						Q.MapImageBytes = CachedMapBytes;
+					} else {
+						std::vector<uint8_t> ImgBytes;
+						if (HttpGetBytes(Q.ImageUrl, ImgBytes, 512 * 1024)) {
+							CachedMapUrl = Q.ImageUrl;
+							CachedMapBytes = ImgBytes;
+							Q.MapImageBytes = std::move(ImgBytes);
+						}
+					}
+				} else if (m_HasLatest && Q.MakeKey() == m_LastNotifiedKey && !CachedMapBytes.empty()) {
+					// Preserve already-cached map image if this cycle failed over to Gael Cloud
+					Q.MapImageBytes = CachedMapBytes;
+				}
+
 				bool ShouldAlert = false;
 				{
 					std::lock_guard<std::mutex> Lock(m_Mutex);
@@ -1124,7 +1568,7 @@ private:
 			HANDLE Handles[2] = { m_hStopEvent, m_hWakeEvent };
 			const DWORD Wait = ::WaitForMultipleObjects(2, Handles, FALSE, static_cast<DWORD>(IntervalSec) * 1000U);
 			if (Wait == WAIT_OBJECT_0)
-				break; // stop requested
+				break;
 		}
 	}
 
@@ -1170,7 +1614,7 @@ private:
 
 	static LRESULT CALLBACK EventCallback(UINT Event, LPARAM lParam1, LPARAM lParam2, void *pClientData)
 	{
-		auto *pThis = static_cast<CAlertaSismosPlugin *>(pClientData);
+		auto *pThis = static_cast<CSismosCLPlugin *>(pClientData);
 		switch (Event) {
 		case TVTest::EVENT_PLUGINENABLE:
 			pThis->OnPluginEnable(lParam1 != 0);
@@ -1211,7 +1655,7 @@ private:
 			return TRUE;
 		}
 
-		auto *pThis = reinterpret_cast<CAlertaSismosPlugin *>(::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+		auto *pThis = reinterpret_cast<CSismosCLPlugin *>(::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
 		if (pThis != nullptr) {
 			if (uMsg == WM_APP_NEW_QUAKE) {
 				std::unique_ptr<QuakeInfo> pQuake(reinterpret_cast<QuakeInfo *>(lParam));
@@ -1234,7 +1678,7 @@ private:
 		case WM_INITDIALOG:
 			{
 				::SetWindowLongPtrW(hDlg, DWLP_USER, lParam);
-				auto *pThis = reinterpret_cast<CAlertaSismosPlugin *>(lParam);
+				auto *pThis = reinterpret_cast<CSismosCLPlugin *>(lParam);
 				const PluginSettings S = pThis->GetSettingsCopy();
 
 				wchar_t szMag[32];
@@ -1250,6 +1694,17 @@ private:
 				::SendMessageW(hCombo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Abajo izquierda"));
 				::SendMessageW(hCombo, CB_SETCURSEL, static_cast<WPARAM>(S.Position), 0);
 
+				::CheckDlgButton(hDlg, IDC_SHOW_MINIMAP, S.ShowMinimap ? BST_CHECKED : BST_UNCHECKED);
+
+				HWND hMapCombo = ::GetDlgItem(hDlg, IDC_MINIMAP_POSITION);
+				::SendMessageW(hMapCombo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Arriba izquierda"));
+				::SendMessageW(hMapCombo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Arriba derecha"));
+				::SendMessageW(hMapCombo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Abajo derecha"));
+				::SendMessageW(hMapCombo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Abajo izquierda"));
+				::SendMessageW(hMapCombo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Debajo del texto"));
+				::SendMessageW(hMapCombo, CB_SETCURSEL, static_cast<WPARAM>(S.MinimapPosition), 0);
+				::EnableWindow(hMapCombo, S.ShowMinimap ? TRUE : FALSE);
+
 				::CheckDlgButton(hDlg, IDC_PLAY_SOUND, S.PlaySound ? BST_CHECKED : BST_UNCHECKED);
 				::CheckDlgButton(hDlg, IDC_SHOW_ON_STARTUP, S.ShowOnStartup ? BST_CHECKED : BST_UNCHECKED);
 
@@ -1259,7 +1714,7 @@ private:
 
 		case WM_COMMAND:
 			{
-				auto *pThis = reinterpret_cast<CAlertaSismosPlugin *>(::GetWindowLongPtrW(hDlg, DWLP_USER));
+				auto *pThis = reinterpret_cast<CSismosCLPlugin *>(::GetWindowLongPtrW(hDlg, DWLP_USER));
 				if (pThis == nullptr)
 					break;
 
@@ -1275,12 +1730,23 @@ private:
 					const int Sel = static_cast<int>(::SendDlgItemMessageW(hDlg, IDC_POSITION, CB_GETCURSEL, 0, 0));
 					if (Sel >= 0 && Sel <= 3)
 						S.Position = Sel;
+					S.ShowMinimap = (::IsDlgButtonChecked(hDlg, IDC_SHOW_MINIMAP) == BST_CHECKED);
+					const int MapSel = static_cast<int>(::SendDlgItemMessageW(hDlg, IDC_MINIMAP_POSITION, CB_GETCURSEL, 0, 0));
+					if (MapSel >= 0 && MapSel <= 4)
+						S.MinimapPosition = MapSel;
 					S.PlaySound = (::IsDlgButtonChecked(hDlg, IDC_PLAY_SOUND) == BST_CHECKED);
 					S.ShowOnStartup = (::IsDlgButtonChecked(hDlg, IDC_SHOW_ON_STARTUP) == BST_CHECKED);
 					return S;
 				};
 
 				switch (LOWORD(wParam)) {
+				case IDC_SHOW_MINIMAP:
+					{
+						const BOOL Checked = (::IsDlgButtonChecked(hDlg, IDC_SHOW_MINIMAP) == BST_CHECKED);
+						::EnableWindow(::GetDlgItem(hDlg, IDC_MINIMAP_POSITION), Checked);
+					}
+					return TRUE;
+
 				case IDC_TEST_ALERT:
 					pThis->ApplyNewSettings(ReadFromDialog());
 					pThis->TriggerTestAlert();
@@ -1326,5 +1792,5 @@ private:
 
 TVTest::CTVTestPlugin *CreatePluginClass()
 {
-	return new CAlertaSismosPlugin;
+	return new CSismosCLPlugin;
 }

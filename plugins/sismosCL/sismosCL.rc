@@ -4,7 +4,7 @@
 
 IDR_CHIME_WAV WAVE "chime.wav"
 
-IDD_SETTINGS DIALOGEX 0, 0, 236, 178
+IDD_SETTINGS DIALOGEX 0, 0, 236, 212
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Configuración — sismosCL"
 FONT 9, "Segoe UI", 400, 0, 0x1
@@ -21,15 +21,19 @@ BEGIN
     EDITTEXT        IDC_DISPLAY_DURATION, 156, 46, 48, 13, ES_NUMBER | ES_AUTOHSCROLL
     LTEXT           "s", -1, 208, 48, 14, 10
 
-    LTEXT           "Posición en pantalla:", -1, 10, 68, 92, 10
+    LTEXT           "Posición del aviso:", -1, 10, 68, 92, 10
     COMBOBOX        IDC_POSITION, 108, 65, 118, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
 
-    AUTOCHECKBOX    "Reproducir sonido de alerta (estilo NHK)", IDC_PLAY_SOUND, 10, 88, 210, 10
-    AUTOCHECKBOX    "Mostrar último sismo al iniciar el plugin", IDC_SHOW_ON_STARTUP, 10, 103, 210, 10
+    AUTOCHECKBOX    "Mostrar minimapa del epicentro (CSN)", IDC_SHOW_MINIMAP, 10, 86, 210, 10
+    LTEXT           "Posición del minimapa:", -1, 20, 102, 86, 10
+    COMBOBOX        IDC_MINIMAP_POSITION, 108, 99, 118, 90, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
 
-    LTEXT           "Último sismo: consultando API...", IDC_STATUS_TEXT, 10, 122, 216, 24
+    AUTOCHECKBOX    "Reproducir sonido de alerta (estilo NHK)", IDC_PLAY_SOUND, 10, 120, 210, 10
+    AUTOCHECKBOX    "Mostrar último sismo al iniciar el plugin", IDC_SHOW_ON_STARTUP, 10, 135, 210, 10
 
-    PUSHBUTTON      "Probar alerta ahora", IDC_TEST_ALERT, 10, 154, 96, 16
-    DEFPUSHBUTTON   "Aceptar", IDOK, 120, 154, 50, 16
-    PUSHBUTTON      "Cancelar", IDCANCEL, 176, 154, 50, 16
+    LTEXT           "Último sismo: consultando API...", IDC_STATUS_TEXT, 10, 153, 216, 26
+
+    PUSHBUTTON      "Probar alerta ahora", IDC_TEST_ALERT, 10, 188, 96, 16
+    DEFPUSHBUTTON   "Aceptar", IDOK, 120, 188, 50, 16
+    PUSHBUTTON      "Cancelar", IDCANCEL, 176, 188, 50, 16
 END

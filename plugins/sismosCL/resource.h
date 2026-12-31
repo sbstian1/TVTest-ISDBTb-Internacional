@@ -11,3 +11,5 @@
 #define IDC_SHOW_ON_STARTUP     1006
 #define IDC_TEST_ALERT          1007
 #define IDC_STATUS_TEXT         1008
+#define IDC_SHOW_MINIMAP        1009
+#define IDC_MINIMAP_POSITION    1010
