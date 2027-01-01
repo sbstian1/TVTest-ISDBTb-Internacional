@@ -99,7 +99,7 @@ namespace LibISDB::DirectShow
 		std::atomic<bool> m_Flushing{false};
 		MutexLock m_DeliverLock;
 		/** 次に送るサンプルに Discontinuity を付けるか (ストリーミングスレッドのみ使用) */
-		bool m_PendingDiscontinuity;
+		std::atomic<bool> m_PendingDiscontinuity;
 		std::atomic<uint16_t> m_ADPID{PID_INVALID};
 		MutexLock m_SidebandLock;
 		TSSidebandPacketCallback *m_pSidebandCallback = nullptr;

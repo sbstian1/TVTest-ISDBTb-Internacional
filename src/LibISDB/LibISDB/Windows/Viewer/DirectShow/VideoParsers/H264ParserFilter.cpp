@@ -202,6 +202,7 @@ H264ParserFilter::~H264ParserFilter(void)
 	LIBISDB_TRACE(LIBISDB_STR("H264ParserFilter::~H264ParserFilter()\n"));
 
 	ClearSampleDataQueue(&m_SampleQueue);
+	ClearSampleDataQueue(&m_OutSampleQueue);
 }
 
 
@@ -496,14 +497,20 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 		return hr;
 	pOut->SetActualDataLength(0);
 
-	m_ChangeSize = false;
 	const bool bInputDiscontinuity = (pIn->IsDiscontinuity() == S_OK);
 	bool bHasSPS = false;
 	bool bForceMediaType = false;
+	bool bChangeSize = false;
+	bool bQueueDiscontinuity = false;
+	bool bForceMediaType1Seg = false;
 	int ProbeWidth = 0, ProbeHeight = 0;
+	int OutWidth = 0, OutHeight = 0;
+	SampleDataQueue LocalOutQueue;
 
 	{
 		CAutoLock Lock(&m_ParserLock);
+
+		m_ChangeSize = false;
 
 		if (m_AdjustTime) {
 			// タイムスタンプ取得
@@ -630,18 +637,34 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 
 		if (m_pStreamCallback)
 			m_pStreamCallback->OnStream(MAKEFOURCC('H','2','6','4'), pInData, InDataSize);
+
+		bChangeSize = m_ChangeSize;
+		OutWidth = m_VideoInfo.OriginalWidth;
+		OutHeight = m_VideoInfo.OriginalHeight;
+
+		if (!m_OutSampleQueue.empty()) {
+			LocalOutQueue.swap(m_OutSampleQueue);
+			bQueueDiscontinuity = m_Discontinuity;
+			m_Discontinuity = false;
+			m_HasDeliveredVideo = true;
+			if (m_AttachMediaType && m_ForceMediaTypeOnKeyFrame) {
+				bForceMediaType1Seg = true;
+				m_ForceMediaTypeOnKeyFrame = false;
+			}
+		}
 	}
 
 	bool bDeliveredQueue = false;
-	if (!m_OutSampleQueue.empty()) {
+	if (!LocalOutQueue.empty()) {
 		bDeliveredQueue = true;
+		bool bFirstQueueSample = true;
 		do {
-			SampleData *pSampleData = m_OutSampleQueue.front();
-			m_OutSampleQueue.pop_front();
+			SampleData *pSampleData = LocalOutQueue.front();
+			LocalOutQueue.pop_front();
 
 			IMediaSample *pTargetSample = pOut;
 			BYTE *pTargetData = pOutData;
-			const bool bNeedNewSample = !m_OutSampleQueue.empty();
+			const bool bNeedNewSample = !LocalOutQueue.empty();
 
 			if (bNeedNewSample) {
 				hr = InitializeOutputSample(pIn, &pTargetSample);
@@ -659,13 +682,19 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 					else
 						pTargetSample->SetTime(nullptr, nullptr);
 
-					if (pSampleData->m_ChangeSize)
-						AttachMediaType(pTargetSample, pSampleData->m_Width, pSampleData->m_Height);
-					else
+					if (pSampleData->m_ChangeSize) {
+						AttachMediaType(pTargetSample, pSampleData->m_Width, pSampleData->m_Height, bForceMediaType1Seg);
+						bForceMediaType1Seg = false;
+					} else if (bForceMediaType1Seg) {
+						AttachMediaType(pTargetSample, OutWidth, OutHeight, true);
+						bForceMediaType1Seg = false;
+					} else {
 						pTargetSample->SetMediaType(nullptr);
+					}
 
-					pTargetSample->SetDiscontinuity((m_Discontinuity || bInputDiscontinuity) ? TRUE : FALSE);
-					m_Discontinuity = false;
+					const bool bDiscont = bFirstQueueSample && (bQueueDiscontinuity || bInputDiscontinuity);
+					pTargetSample->SetDiscontinuity(bDiscont ? TRUE : FALSE);
+					bFirstQueueSample = false;
 
 					hr = DeliverSample(pTargetSample);
 				}
@@ -677,9 +706,9 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 			m_SampleDataPool.Restore(pSampleData);
 			if (FAILED(hr))
 				break;
-		} while (!m_OutSampleQueue.empty());
+		} while (!LocalOutQueue.empty());
 
-		ClearSampleDataQueue(&m_OutSampleQueue);
+		ClearSampleDataQueue(&LocalOutQueue);
 	}
 
 	if (SUCCEEDED(hr)) {
@@ -689,15 +718,9 @@ HRESULT H264ParserFilter::Transform(IMediaSample *pIn, IMediaSample *pOut)
 				// decoders (e.g. LAV Video D3D11 native) cleanly recreate their decoder session
 				// even across same-resolution (1920x1080 -> 1920x1080) mux switches.
 				AttachMediaType(pOut, ProbeWidth, ProbeHeight, bForceMediaType);
-			} else if (m_ChangeSize && bHasSPS) {
-				int Width = 0, Height = 0;
-				{
-					CAutoLock Lock(&m_ParserLock);
-					Width = m_VideoInfo.OriginalWidth;
-					Height = m_VideoInfo.OriginalHeight;
-				}
-				if (Width > 0 && Height > 0)
-					AttachMediaType(pOut, Width, Height, false);
+			} else if (bChangeSize && bHasSPS) {
+				if (OutWidth > 0 && OutHeight > 0)
+					AttachMediaType(pOut, OutWidth, OutHeight, false);
 			}
 			hr = S_OK;
 		} else {

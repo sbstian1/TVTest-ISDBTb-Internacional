@@ -1340,7 +1340,7 @@ void CUICore::InitTunerMenu(HMENU hmenu)
 	if (fIsTunerOpen && m_App.ChannelManager.NumSpaces() > 0) {
 		if (m_App.ChannelManager.NumSpaces() > 1) {
 			HMENU hmenuSpace = ::CreatePopupMenu();
-			Menu.Append(hmenuSpace, TEXT("&A: Todos"));
+			Menu.Append(hmenuSpace, m_App.LanguageManager.Translate(TEXT("&A: Todos")));
 		}
 
 		for (int i = 0; i < m_App.ChannelManager.NumSpaces(); i++) {
@@ -1350,9 +1350,9 @@ void CUICore::InitTunerMenu(HMENU hmenu)
 			if (pszName != nullptr) {
 				CopyToMenuText(pszName, szText + Length, static_cast<int>(lengthof(szText) - Length));
 			} else {
-				StringFormat(
+				StringVFormat(
 					szText + Length, lengthof(szText) - Length,
-					TEXT("Espacio de sintonización {}"), i);
+					m_App.LanguageManager.Translate(TEXT("Espacio de sintonización {}")), i);
 			}
 			const CChannelList *pChannelList = m_App.ChannelManager.GetChannelList(i);
 			Menu.Append(
@@ -1365,7 +1365,7 @@ void CUICore::InitTunerMenu(HMENU hmenu)
 
 	::LoadString(m_App.GetResourceInstance(), CM_CHANNELDISPLAY, szText, lengthof(szText));
 	Menu.Append(
-		CM_CHANNELDISPLAY, szText,
+		CM_CHANNELDISPLAY, m_App.LanguageManager.Translate(szText),
 		MF_ENABLED | (m_App.ChannelDisplay.GetVisible() ? MF_CHECKED : MF_UNCHECKED));
 	::AppendMenu(hmenu, MF_SEPARATOR, 0, nullptr);
 	int CurDriver = -1;
@@ -1390,7 +1390,7 @@ void CUICore::InitTunerMenu(HMENU hmenu)
 			CM_DRIVER_FIRST + CurDriver);
 	}
 
-	Menu.Append(CM_DRIVER_BROWSE, TEXT("Examinar..."));
+	Menu.Append(CM_DRIVER_BROWSE, m_App.LanguageManager.Translate(TEXT("Examinar...")));
 	Menu.AppendSeparator();
 	m_App.CommandManager.GetCommandText(CM_CLOSETUNER, szText, lengthof(szText));
 	Menu.Append(CM_CLOSETUNER, szText);

@@ -224,16 +224,33 @@ uint16_t ViewerEngine::GetDefaultServiceID() const
 		return m_pAnalyzer->GetServiceID(-1);
 
 	const int ServiceCount = m_pAnalyzer->GetServiceCount();
+	uint16_t LowestFullSegID = SERVICE_ID_INVALID;
+	uint16_t Lowest1SegID = SERVICE_ID_INVALID;
 
+	// ABNT NBR 15603-3: Main service is the Full-Seg service with the lowest service_id.
+	// Do not stall indefinitely on an unacquired PAT index 0 (e.g. data carousel without PMT),
+	// and prefer Full-Seg over 1-Seg so No1Seg mode succeeds even when 1-Seg appears first in PAT.
 	for (int i = 0; i < ServiceCount; i++) {
 		if (!m_pAnalyzer->IsServicePMTAcquired(i))
-			return SERVICE_ID_INVALID;
-		if (IsSelectableService(i)) {
-			return m_pAnalyzer->GetServiceID(i);
+			continue;
+		if (!IsSelectableService(i))
+			continue;
+		const uint16_t SID = m_pAnalyzer->GetServiceID(i);
+		if (SID == SERVICE_ID_INVALID)
+			continue;
+		if (m_pAnalyzer->Is1SegService(i)) {
+			if (Lowest1SegID == SERVICE_ID_INVALID || SID < Lowest1SegID)
+				Lowest1SegID = SID;
+		} else {
+			if (LowestFullSegID == SERVICE_ID_INVALID || SID < LowestFullSegID)
+				LowestFullSegID = SID;
 		}
 	}
 
-	return SERVICE_ID_INVALID;
+	if (LowestFullSegID != SERVICE_ID_INVALID)
+		return LowestFullSegID;
+
+	return Lowest1SegID;
 }
 
 

@@ -128,37 +128,57 @@ bool CFeaturedEventsSearcher::Update()
 	}
 
 	const LibISDB::EPGDatabase &EPGDatabase = GetAppClass().EPGDatabase;
+	LibISDB::EPGDatabase::ServiceList AllServices;
+	EPGDatabase.GetServiceList(&AllServices);
+
+	auto EnumCallback = [&](const CEventSearchServiceList::ServiceKey ServiceKey, const LibISDB::EventInfo &Event) -> bool {
+		if (Event.IsCommonEvent)
+			return true;
+		if (Event.StartTime >= PeriodTime)
+			return true;
+
+		if (Event.Duration > 0) {
+			LibISDB::DateTime EndTime;
+			if (Event.GetEndTime(&EndTime) && EndTime <= StartTime)
+				return true;
+		}
+
+		for (auto &Searcher : SearcherList) {
+			if (!Searcher->GetSearchSettings().fServiceList) {
+				if (!DefaultServiceList.IsExists(ServiceKey))
+					continue;
+			}
+			if (Searcher->Match(&Event)) {
+				m_EventList.emplace_back(std::make_unique<LibISDB::EventInfo>(Event));
+				break;
+			}
+		}
+
+		return true;
+	};
 
 	for (auto itService = ServiceIDList.Begin(); itService != ServiceIDList.End(); ++itService) {
-		EPGDatabase.EnumEventsUnsorted(
-			CEventSearchServiceList::ServiceKey_GetNetworkID(*itService),
-			CEventSearchServiceList::ServiceKey_GetTransportStreamID(*itService),
-			CEventSearchServiceList::ServiceKey_GetServiceID(*itService),
-			[&](const LibISDB::EventInfo & Event) -> bool {
-				if (Event.IsCommonEvent)
-					return true;
-				if (Event.StartTime >= PeriodTime)
-					return true;
-
-				if (Event.Duration > 0) {
-					LibISDB::DateTime EndTime;
-					if (Event.GetEndTime(&EndTime) && EndTime <= StartTime)
-						return true;
-				}
-
-				for (auto &Searcher : SearcherList) {
-					if (!Searcher->GetSearchSettings().fServiceList) {
-						if (!DefaultServiceList.IsExists(*itService))
-							continue;
-					}
-					if (Searcher->Match(&Event)) {
-						m_EventList.emplace_back(std::make_unique<LibISDB::EventInfo>(Event));
-						break;
-					}
-				}
-
-				return true;
-			});
+		const WORD NID = CEventSearchServiceList::ServiceKey_GetNetworkID(*itService);
+		const WORD TSID = CEventSearchServiceList::ServiceKey_GetTransportStreamID(*itService);
+		const WORD SID = CEventSearchServiceList::ServiceKey_GetServiceID(*itService);
+		bool fMatchedAny = false;
+		for (const auto &Svc : AllServices) {
+			if (Svc.NetworkID == NID && Svc.TransportStreamID == TSID && Svc.ServiceID == SID) {
+				fMatchedAny = true;
+				EPGDatabase.EnumEventsUnsorted(
+					Svc,
+					[&](const LibISDB::EventInfo &Event) -> bool {
+						return EnumCallback(*itService, Event);
+					});
+			}
+		}
+		if (!fMatchedAny) {
+			EPGDatabase.EnumEventsUnsorted(
+				NID, TSID, SID,
+				[&](const LibISDB::EventInfo &Event) -> bool {
+					return EnumCallback(*itService, Event);
+				});
+		}
 	}
 
 	return true;
@@ -1022,17 +1042,17 @@ void CFeaturedEventsDialog::UpdateSearchSettingsItem(HWND hDlg, int Item)
 						pszText = EpgGenre.GetText(i, j);
 						if (pszText != nullptr) {
 							if (fFirst) {
-								Genre += TEXT("（");
+								Genre += TEXT(" (");
 								fFirst = false;
 							} else {
-								Genre += TEXT("、");
+								Genre += TEXT(", ");
 							}
 							Genre += pszText;
 						}
 					}
 				}
 				if (!fFirst)
-					Genre += TEXT("）");
+					Genre += TEXT(")");
 			}
 		}
 	}

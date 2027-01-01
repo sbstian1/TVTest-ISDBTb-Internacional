@@ -852,7 +852,7 @@ CProgramInfoStatusItem::CProgramInfoStatusItem()
 void CProgramInfoStatusItem::Draw(HDC hdc, const RECT &ItemRect, const RECT &DrawRect, DrawFlag Flags)
 {
 	if (!!(Flags & DrawFlag::Preview)) {
-		DrawText(hdc, DrawRect, TEXT("1:00~1:30 Noticias de hoy"));
+		DrawText(hdc, DrawRect, TEXT("1:00 - 1:30 Noticias de hoy"));
 		return;
 	}
 

@@ -95,9 +95,11 @@ bool CTVCaptionISDBTb::Initialize() {
 }
 
 bool CTVCaptionISDBTb::Finalize() {
-    if (m_pApp->IsPluginEnabled()) {
+    if (m_pApp->IsPluginEnabled() || hwnd_worker_.load() != nullptr) {
         EnablePlugin(false);
     }
+    overlay_.Finalize();
+    UnregisterClassW(kWorkerWndClass, g_hinstDLL);
     return true;
 }
 

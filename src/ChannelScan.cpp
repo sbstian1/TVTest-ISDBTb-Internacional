@@ -1486,6 +1486,7 @@ INT_PTR CChannelScan::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam
 			return TRUE;
 
 		case PSN_RESET:
+			GetAppClass().UpdateCurrentEPGScope(GetAppClass().ChannelManager.GetCurrentChannelInfo(), false);
 			if (m_fRestorePreview)
 				//SetUpdateFlag(UPDATE_PREVIEW);
 				GetAppClass().UICore.EnableViewer(true);

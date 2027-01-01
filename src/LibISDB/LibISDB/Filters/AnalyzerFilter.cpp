@@ -2765,6 +2765,13 @@ void AnalyzerFilter::UpdateNITCurrentTSInfo()
 	if (const NITTable *pFirstNIT = pNITMultiTable->GetNITTable(0); pFirstNIT != nullptr) {
 		ExtractEmergencyFromDescriptorBlock(pFirstNIT->GetNetworkDescriptorBlock(), &m_NITInfo.EmergencyList);
 	}
+	const size_t NetworkEmergencyCount = m_NITInfo.EmergencyList.size();
+
+	const SDTTable *pActualSDT = nullptr;
+	if (const SDTTableSet *pSDTTableSet = dynamic_cast<const SDTTableSet *>(m_PIDMapManager.GetMapTarget(PID_SDT));
+			pSDTTableSet != nullptr) {
+		pActualSDT = pSDTTableSet->GetActualSDTTable();
+	}
 
 	for (uint16_t SectionNo = 0; SectionNo < pNITMultiTable->GetNITSectionCount(); SectionNo++) {
 		const NITTable *pNITTable = pNITMultiTable->GetNITTable(SectionNo);
@@ -2797,7 +2804,9 @@ void AnalyzerFilter::UpdateNITCurrentTSInfo()
 							const int Index = GetServiceIndexByID(Info.ServiceID);
 							if (Index >= 0) {
 								ServiceInfo &Service = m_ServiceList[Index];
-								if (Service.ServiceType == SERVICE_TYPE_INVALID || !m_SDTUpdated)
+								const bool HasSDTEntry =
+									(pActualSDT != nullptr) && (pActualSDT->GetServiceIndexByID(Info.ServiceID) >= 0);
+								if (Service.ServiceType == SERVICE_TYPE_INVALID || !HasSDTEntry)
 									Service.ServiceType = Info.ServiceType;
 							}
 						}
@@ -2810,6 +2819,7 @@ void AnalyzerFilter::UpdateNITCurrentTSInfo()
 					m_NITInfo.PartialReceptionServiceList.clear();
 					m_NITInfo.TSName.clear();
 					m_NITInfo.RemoteControlKeyID = 0;
+					m_NITInfo.EmergencyList.resize(NetworkEmergencyCount);
 				}
 
 				const PartialReceptionDescriptor *pPartialDesc =

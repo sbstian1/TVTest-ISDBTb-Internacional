@@ -307,7 +307,22 @@ bool TSEngine::SelectService(uint16_t ServiceID, bool No1Seg)
 			return false;
 		}
 		if (No1Seg && m_pAnalyzer->Is1SegService(m_pAnalyzer->GetServiceIndexByID(ServiceID))) {
-			return false;
+			uint16_t FallbackFullSegID = SERVICE_ID_INVALID;
+			const int ServiceCount = m_pAnalyzer->GetServiceCount();
+			for (int i = 0; i < ServiceCount; i++) {
+				if (m_pAnalyzer->IsServicePMTAcquired(i)
+						&& IsSelectableService(i)
+						&& !m_pAnalyzer->Is1SegService(i)) {
+					const uint16_t SID = m_pAnalyzer->GetServiceID(i);
+					if (SID != SERVICE_ID_INVALID
+							&& (FallbackFullSegID == SERVICE_ID_INVALID || SID < FallbackFullSegID)) {
+						FallbackFullSegID = SID;
+					}
+				}
+			}
+			if (FallbackFullSegID == SERVICE_ID_INVALID)
+				return false;
+			ServiceID = FallbackFullSegID;
 		}
 	} else {
 		if (GetSelectableServiceIndexByID(ServiceID) < 0) {

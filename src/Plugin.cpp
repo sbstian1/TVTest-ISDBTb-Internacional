@@ -1987,12 +1987,30 @@ LRESULT CPlugin::OnCallback(PluginParam *pParam, MessageCode Message, LPARAM lPa
 				return reinterpret_cast<LRESULT>(nullptr);
 
 			const LibISDB::EPGDatabase &EPGDatabase = GetAppClass().EPGDatabase;
+			auto ResolvePluginEPGService = [&](uint16_t NID, uint16_t TSID, uint16_t SID) -> LibISDB::EPGDatabase::ServiceInfo {
+				const CAppMain &App = GetAppClass();
+				if (App.EPGDatabase.IsTransportStreamScoped(NID, TSID)) {
+					if (const CChannelInfo *pCur = App.ChannelManager.GetCurrentChannelInfo()) {
+						if (pCur->GetNetworkID() == NID
+								&& pCur->GetTransportStreamID() == TSID
+								&& pCur->GetServiceID() == SID) {
+							return App.GetEPGServiceInfo(*pCur);
+						}
+					}
+					if (const CChannelList *pList = App.ChannelManager.GetAllChannelList()) {
+						const int Index = pList->FindByIDs(NID, TSID, SID);
+						if (Index >= 0)
+							return App.GetEPGServiceInfo(*pList->GetChannelInfo(Index));
+					}
+				}
+				return LibISDB::EPGDatabase::ServiceInfo(NID, TSID, SID);
+			};
+			const LibISDB::EPGDatabase::ServiceInfo ServiceInfo = ResolvePluginEPGService(
+				pQueryInfo->NetworkID, pQueryInfo->TransportStreamID, pQueryInfo->ServiceID);
 			LibISDB::EventInfo EventData;
 			if (pQueryInfo->Type == EPG_EVENT_QUERY_EVENTID) {
 				if (!EPGDatabase.GetEventInfo(
-							pQueryInfo->NetworkID,
-							pQueryInfo->TransportStreamID,
-							pQueryInfo->ServiceID,
+							ServiceInfo,
 							pQueryInfo->EventID,
 							&EventData))
 					return reinterpret_cast<LRESULT>(nullptr);
@@ -2006,9 +2024,7 @@ LRESULT CPlugin::OnCallback(PluginParam *pParam, MessageCode Message, LPARAM lPa
 				if (!LibISDB::UTCTimeToEPGTime(UTCTime, &EPGTime))
 					return reinterpret_cast<LRESULT>(nullptr);
 				if (!EPGDatabase.GetEventInfo(
-							pQueryInfo->NetworkID,
-							pQueryInfo->TransportStreamID,
-							pQueryInfo->ServiceID,
+							ServiceInfo,
 							EPGTime,
 							&EventData))
 					return reinterpret_cast<LRESULT>(nullptr);
@@ -2039,11 +2055,26 @@ LRESULT CPlugin::OnCallback(PluginParam *pParam, MessageCode Message, LPARAM lPa
 			pEventList->EventList = nullptr;
 
 			LibISDB::EPGDatabase::EventList EventList;
+			const CAppMain &App = GetAppClass();
+			LibISDB::EPGDatabase::ServiceInfo ServiceInfo(
+				pEventList->NetworkID, pEventList->TransportStreamID, pEventList->ServiceID);
+			if (App.EPGDatabase.IsTransportStreamScoped(pEventList->NetworkID, pEventList->TransportStreamID)) {
+				if (const CChannelInfo *pCur = App.ChannelManager.GetCurrentChannelInfo();
+						pCur != nullptr
+						&& pCur->GetNetworkID() == pEventList->NetworkID
+						&& pCur->GetTransportStreamID() == pEventList->TransportStreamID
+						&& pCur->GetServiceID() == pEventList->ServiceID) {
+					ServiceInfo = App.GetEPGServiceInfo(*pCur);
+				} else if (const CChannelList *pList = App.ChannelManager.GetAllChannelList()) {
+					const int Index = pList->FindByIDs(
+						pEventList->NetworkID, pEventList->TransportStreamID, pEventList->ServiceID);
+					if (Index >= 0)
+						ServiceInfo = App.GetEPGServiceInfo(*pList->GetChannelInfo(Index));
+				}
+			}
 
-			if (!GetAppClass().EPGDatabase.GetEventListSortedByTime(
-						pEventList->NetworkID,
-						pEventList->TransportStreamID,
-						pEventList->ServiceID,
+			if (!App.EPGDatabase.GetEventListSortedByTime(
+						ServiceInfo,
 						&EventList)
 					|| EventList.empty())
 				return FALSE;
@@ -2360,23 +2391,40 @@ LRESULT CPlugin::OnCallback(PluginParam *pParam, MessageCode Message, LPARAM lPa
 					|| pInfo->Flags != EPG_CAPTURE_STATUS_FLAG_NONE)
 				return FALSE;
 
-			const LibISDB::EPGDatabase &EPGDatabase = GetAppClass().EPGDatabase;
+			const CAppMain &App = GetAppClass();
+			const LibISDB::EPGDatabase &EPGDatabase = App.EPGDatabase;
+			LibISDB::EPGDatabase::ServiceInfo ServiceInfo(
+				pInfo->NetworkID, pInfo->TransportStreamID, pInfo->ServiceID);
+			if (EPGDatabase.IsTransportStreamScoped(pInfo->NetworkID, pInfo->TransportStreamID)) {
+				if (const CChannelInfo *pCur = App.ChannelManager.GetCurrentChannelInfo();
+						pCur != nullptr
+						&& pCur->GetNetworkID() == pInfo->NetworkID
+						&& pCur->GetTransportStreamID() == pInfo->TransportStreamID
+						&& pCur->GetServiceID() == pInfo->ServiceID) {
+					ServiceInfo = App.GetEPGServiceInfo(*pCur);
+				} else if (const CChannelList *pList = App.ChannelManager.GetAllChannelList()) {
+					const int Index = pList->FindByIDs(
+						pInfo->NetworkID, pInfo->TransportStreamID, pInfo->ServiceID);
+					if (Index >= 0)
+						ServiceInfo = App.GetEPGServiceInfo(*pList->GetChannelInfo(Index));
+				}
+			}
 			EpgCaptureStatus Status = EPG_CAPTURE_STATUS_NONE;
 
 			if ((pInfo->Status & EPG_CAPTURE_STATUS_SCHEDULEBASICCOMPLETED) != 0) {
-				if (EPGDatabase.IsScheduleComplete(pInfo->NetworkID, pInfo->TransportStreamID, pInfo->ServiceID, false))
+				if (EPGDatabase.IsScheduleComplete(ServiceInfo, false))
 					Status |= EPG_CAPTURE_STATUS_SCHEDULEBASICCOMPLETED;
 			}
 			if ((pInfo->Status & EPG_CAPTURE_STATUS_SCHEDULEEXTENDEDCOMPLETED) != 0) {
-				if (EPGDatabase.IsScheduleComplete(pInfo->NetworkID, pInfo->TransportStreamID, pInfo->ServiceID, true))
+				if (EPGDatabase.IsScheduleComplete(ServiceInfo, true))
 					Status |= EPG_CAPTURE_STATUS_SCHEDULEEXTENDEDCOMPLETED;
 			}
 			if ((pInfo->Status & EPG_CAPTURE_STATUS_HASSCHEDULEBASIC) != 0) {
-				if (EPGDatabase.HasSchedule(pInfo->NetworkID, pInfo->TransportStreamID, pInfo->ServiceID, false))
+				if (EPGDatabase.HasSchedule(ServiceInfo, false))
 					Status |= EPG_CAPTURE_STATUS_HASSCHEDULEBASIC;
 			}
 			if ((pInfo->Status & EPG_CAPTURE_STATUS_HASSCHEDULEEXTENDED) != 0) {
-				if (EPGDatabase.HasSchedule(pInfo->NetworkID, pInfo->TransportStreamID, pInfo->ServiceID, true))
+				if (EPGDatabase.HasSchedule(ServiceInfo, true))
 					Status |= EPG_CAPTURE_STATUS_HASSCHEDULEEXTENDED;
 			}
 

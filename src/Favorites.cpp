@@ -832,14 +832,15 @@ bool CFavoritesMenu::Create(
 		mii.fType = MFT_OWNERDRAW;
 		mii.fState = MFS_ENABLED;
 
+		const CLanguageManager &LangMgr = GetAppClass().LanguageManager;
 		for (const auto &e : MenuItemList) {
 			mii.wID = e.Command;
 			::InsertMenuItem(m_hmenu, MenuPos, TRUE, &mii);
 			MenuPos++;
 
-			const int Length = ::LoadString(hinstRes, e.TextID, szText, lengthof(szText));
+			::LoadString(hinstRes, e.TextID, szText, lengthof(szText));
 			RECT rc;
-			m_MenuPainter.GetItemTextExtent(hdc, 0, szText, &rc);
+			m_MenuPainter.GetItemTextExtent(hdc, 0, LangMgr.Translate(szText), &rc);
 			if (rc.right > m_TextWidth)
 				m_TextWidth = rc.right;
 		}
@@ -848,12 +849,13 @@ bool CFavoritesMenu::Create(
 	} else {
 		m_LastCommand = Command;
 
-		::AppendMenu(m_hmenu, MF_STRING | MF_GRAYED, 0, TEXT("Ninguno"));
+		const CLanguageManager &LangMgr = GetAppClass().LanguageManager;
+		::AppendMenu(m_hmenu, MF_STRING | MF_GRAYED, 0, LangMgr.Translate(TEXT("Ninguno")));
 		::AppendMenu(m_hmenu, MF_SEPARATOR, 0, nullptr);
 		::LoadString(hinstRes, IDS_MENU_ADDTOFAVORITES, szText, lengthof(szText));
-		::AppendMenu(m_hmenu, MF_STRING | MF_ENABLED, CM_ADDTOFAVORITES, szText);
+		::AppendMenu(m_hmenu, MF_STRING | MF_ENABLED, CM_ADDTOFAVORITES, LangMgr.Translate(szText));
 		::LoadString(hinstRes, IDS_MENU_ORGANIZEFAVORITES, szText, lengthof(szText));
-		::AppendMenu(m_hmenu, MF_STRING | MF_ENABLED, CM_ORGANIZEFAVORITES, szText);
+		::AppendMenu(m_hmenu, MF_STRING | MF_ENABLED, CM_ORGANIZEFAVORITES, LangMgr.Translate(szText));
 	}
 
 	::SelectObject(hdc, hfontOld);
@@ -1107,7 +1109,8 @@ bool CFavoritesMenu::OnDrawItem(HWND hwnd, WPARAM wParam, LPARAM lParam)
 				GetAppClass().GetResourceInstance(),
 				pdis->itemID == CM_ADDTOFAVORITES ? IDS_MENU_ADDTOFAVORITES : IDS_MENU_ORGANIZEFAVORITES,
 				szText, lengthof(szText));
-			m_MenuPainter.DrawItemText(pdis->hDC, pdis->itemState, szText, rc);
+			m_MenuPainter.DrawItemText(
+				pdis->hDC, pdis->itemState, GetAppClass().LanguageManager.Translate(szText), rc);
 		} else if (pdis->itemID == CM_FAVORITESSUBMENU) {
 			const CFolderItem *pItem = reinterpret_cast<const CFolderItem*>(pdis->itemData);
 			if (!!(m_Flags & CreateFlag::ShowLogo)) {

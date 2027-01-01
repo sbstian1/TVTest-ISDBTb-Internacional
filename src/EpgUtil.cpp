@@ -174,8 +174,8 @@ int FormatEventTime(
 
 	if (!!(Flags & FormatEventTimeFlag::NoConvert)) {
 		stStart = StartTime;
-	} else {
-		EpgTimeToDisplayTime(StartTime, &stStart);
+	} else if (!EpgTimeToDisplayTime(StartTime, &stStart)) {
+		stStart = StartTime;
 	}
 
 	TCHAR szDate[32];

@@ -14,6 +14,7 @@ public:
     ~RegionOsdWindow();
 
     static bool RegisterWindowClass(HINSTANCE hinst);
+    static void UnregisterWindowClass(HINSTANCE hinst);
 
     bool Create(HWND hwndContainer, HINSTANCE hinst);
     void Destroy();
@@ -44,6 +45,7 @@ public:
     ~SubtitleOverlayManager();
 
     void Initialize(HINSTANCE hinst);
+    void Finalize();
     void SetContainerWindow(HWND hwndContainer);
     void RenderImages(int stream_index, const std::vector<aribcaption::Image>& images, const RECT& rcVideo, bool is_profile_c);
     void ClearStream(int stream_index);
@@ -53,6 +55,7 @@ public:
 private:
     HINSTANCE hinst_ = nullptr;
     HWND hwnd_container_ = nullptr;
+    HWND hwnd_root_ = nullptr;
     std::vector<std::unique_ptr<RegionOsdWindow>> pool_[2];
     size_t active_count_[2] = {0, 0};
 };

@@ -446,7 +446,7 @@ void CEventInfoOSD::Draw(Graphics::CCanvas &Canvas, const RECT &Rect) const
 			else if (LibISDB::IsAudioComponentTypeMono(AudioType))
 				Badges.push_back({LangMgr.Translate(TEXT("Mono")), Graphics::CColor(65, 85, 110, 220)});
 			else if (LibISDB::IsAudioComponentTypeDualMono(AudioType))
-				Badges.push_back({TEXT("Dual"), Graphics::CColor(65, 85, 110, 220)});
+				Badges.push_back({LangMgr.Translate(TEXT("Dual")), Graphics::CColor(65, 85, 110, 220)});
 		}
 
 		int Genre1 = -1;
@@ -1117,6 +1117,8 @@ void CEventInfoOSD::DrawSmart(Graphics::CCanvas &Canvas, const RECT &Rect) const
 					AudioCodec = TEXT("AAC");
 				} else if (AudioES.StreamType == LibISDB::STREAM_TYPE_AC3) {
 					AudioCodec = TEXT("AC-3");
+				} else if (AudioES.StreamType == LibISDB::STREAM_TYPE_DOLBY_DIGITAL_PLUS) {
+					AudioCodec = TEXT("E-AC-3");
 				}
 			}
 		}
@@ -1229,12 +1231,30 @@ void CEventInfoOSD::DrawSmart(Graphics::CCanvas &Canvas, const RECT &Rect) const
 			RY += BadgeH + std::max(4, static_cast<int>(6.0f * Scale));
 		}
 
-		// Line 3: Current local date & time (localized)
+		// Line 3: Current local date & time (localized to TVTest UI language)
 		SYSTEMTIME stLocal{};
 		::GetLocalTime(&stLocal);
+		LPCWSTR pszLang = GetAppClass().LanguageManager.GetCurrentLanguage();
+		LPCWSTR pszLocale = LOCALE_NAME_USER_DEFAULT;
+		LPCWSTR pszDateFmt = TEXT("ddd, d MMM");
+		if (pszLang != nullptr && pszLang[0] != L'\0') {
+			if (::StrCmpNI(pszLang, TEXT("ja"), 2) == 0) {
+				pszLocale = L"ja-JP";
+				pszDateFmt = TEXT("M/d (ddd)");
+			} else if (::StrCmpNI(pszLang, TEXT("en"), 2) == 0) {
+				pszLocale = L"en-US";
+				pszDateFmt = TEXT("ddd, MMM d");
+			} else if (::StrCmpNI(pszLang, TEXT("pt"), 2) == 0) {
+				pszLocale = L"pt-BR";
+				pszDateFmt = TEXT("ddd, d MMM");
+			} else if (::StrCmpNI(pszLang, TEXT("es"), 2) == 0) {
+				pszLocale = L"es-ES";
+				pszDateFmt = TEXT("ddd, d MMM");
+			}
+		}
 		TCHAR szDate[64] = {}, szClock[32] = {};
-		::GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &stLocal, TEXT("ddd, d MMM"), szDate, lengthof(szDate), nullptr);
-		::GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &stLocal, nullptr, szClock, lengthof(szClock));
+		::GetDateFormatEx(pszLocale, 0, &stLocal, pszDateFmt, szDate, lengthof(szDate), nullptr);
+		::GetTimeFormatEx(pszLocale, TIME_NOSECONDS, &stLocal, nullptr, szClock, lengthof(szClock));
 		if (szDate[0] != _T('\0')) {
 			if (szDate[0] >= _T('a') && szDate[0] <= _T('z'))
 				szDate[0] = static_cast<TCHAR>(szDate[0] - _T('a') + _T('A'));
@@ -1397,9 +1417,21 @@ void CEventInfoOSD::DrawSmart2(Graphics::CCanvas &Canvas, const RECT &Rect) cons
 			const Gdiplus::StringFormat *pTypo = Gdiplus::StringFormat::GenericTypographic();
 			const float majPx = std::max(26.0f, 44.0f * Scale);
 			const float minPx = std::max(15.0f, 25.0f * Scale);
-			Gdiplus::FontFamily fam(L"Segoe UI");
-			Gdiplus::Font majFont(&fam, majPx, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
-			Gdiplus::Font minFont(&fam, minPx, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+			std::unique_ptr<Gdiplus::FontFamily> pNumFam;
+			if (m_TitleFont.lfFaceName[0] != _T('\0')) {
+				auto f = std::make_unique<Gdiplus::FontFamily>(m_TitleFont.lfFaceName);
+				if (f->GetLastStatus() == Gdiplus::Ok)
+					pNumFam = std::move(f);
+			}
+			if (!pNumFam) {
+				auto f = std::make_unique<Gdiplus::FontFamily>(L"Segoe UI");
+				if (f->GetLastStatus() == Gdiplus::Ok)
+					pNumFam = std::move(f);
+			}
+			const Gdiplus::FontFamily *pSafeNumFam =
+				pNumFam ? pNumFam.get() : Gdiplus::FontFamily::GenericSansSerif();
+			Gdiplus::Font majFont(pSafeNumFam, majPx, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+			Gdiplus::Font minFont(pSafeNumFam, minPx, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
 			Gdiplus::SolidBrush whiteBr(Gdiplus::Color(255, 250, 252, 255));
 
 			Gdiplus::RectF majBounds, minBounds;
@@ -1423,10 +1455,9 @@ void CEventInfoOSD::DrawSmart2(Graphics::CCanvas &Canvas, const RECT &Rect) cons
 		}
 	}
 
-	const int LeftColW = std::clamp(
-		std::max(ActualNumW, static_cast<int>(64.0f * Scale)),
-		static_cast<int>(64.0f * Scale),
-		ContentW / 4);
+	const int MinLeftColW = static_cast<int>(64.0f * Scale);
+	const int MaxLeftColW = std::max(MinLeftColW, ContentW / 3);
+	const int LeftColW = std::clamp(std::max(ActualNumW, MinLeftColW), MinLeftColW, MaxLeftColW);
 
 	// Frameless rounded channel logo below "11-1" (matching webOS thumbnail slot)
 	if (m_Style.fShowLogo && LeftY + 22 < MainBottom) {
@@ -1494,14 +1525,17 @@ void CEventInfoOSD::DrawSmart2(Graphics::CCanvas &Canvas, const RECT &Rect) cons
 			lfDtv.lfWidth = 0;
 			lfDtv.lfWeight = FW_BOLD;
 			Graphics::CFont DtvFont(lfDtv);
-			const RECT rcDtv = {TagX, CurY, TagX + static_cast<int>(26.0f * Scale), CurY + ChRowH};
+			SIZE dtvSz = {static_cast<int>(48.0f * Scale), ChRowH};
+			Canvas.GetTextSize(TEXT("DTV"), DtvFont, SingleFlags, &dtvSz);
+			const int DtvW = std::max<int>(dtvSz.cx + static_cast<int>(2.0f * Scale), static_cast<int>(22.0f * Scale));
+			const RECT rcDtv = {TagX, CurY, TagX + DtvW, CurY + ChRowH};
 			Graphics::CBrush DtvBrush(Graphics::CColor(220, 228, 238, 230));
 			Canvas.DrawText(TEXT("DTV"), DtvFont, rcDtv, &DtvBrush, SingleFlags);
 
 			if (Gdiplus::Graphics *pGfx = Canvas.GetNativeGraphics()) {
 				const Gdiplus::SmoothingMode OldM = pGfx->GetSmoothingMode();
 				pGfx->SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-				const float ax = static_cast<float>(TagX) + 33.0f * Scale;
+				const float ax = static_cast<float>(TagX + DtvW) + 8.0f * Scale;
 				const float ay = static_cast<float>(CurY) + static_cast<float>(ChRowH) * 0.52f;
 				const Gdiplus::Pen ap(Gdiplus::Color(230, 232, 238, 246), std::max(1.0f, 1.15f * Scale));
 				const Gdiplus::Pen wp(Gdiplus::Color(200, 224, 232, 242), std::max(0.9f, 1.0f * Scale));
@@ -1659,6 +1693,8 @@ void CEventInfoOSD::DrawSmart2(Graphics::CCanvas &Canvas, const RECT &Rect) cons
 					AudioTag = TEXT("AAC");
 				} else if (AudioES.StreamType == LibISDB::STREAM_TYPE_AC3) {
 					AudioTag = TEXT("AC-3");
+				} else if (AudioES.StreamType == LibISDB::STREAM_TYPE_DOLBY_DIGITAL_PLUS) {
+					AudioTag = TEXT("E-AC-3");
 				}
 			}
 			if (pAnalyzer->GetCaptionESCount(ServiceIndex) > 0)

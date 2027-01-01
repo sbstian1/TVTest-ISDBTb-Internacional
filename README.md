@@ -8,8 +8,11 @@ Fork de **TVTest** y **LibISDB** adaptado a la norma de televisión digital terr
 
 ## Características y Modificaciones Implementadas
 
-### 1. Soporte Nativo de Audio ISDB-Tb (AAC-LATM / LOAS y Audiodescripción)
-* **Decodificación nativa de audio MPEG-4 LATM/LOAS (`0x11`):** Soporte directo mediante **Fraunhofer FDK-AAC** para pistas **AAC-LC**, **HE-AAC v1** (Full-Seg) y **HE-AAC v2** (1-Seg), con visualización de parámetros técnicos del descriptor AAC (`0x7C`) en *Información del stream*.
+### 1. Soporte Nativo de Audio ISDB-Tb (AAC-LATM / LOAS, FFmpeg estático y Audiodescripción)
+* **Decodificación nativa de audio MPEG-4 LATM/LOAS (`0x11`) y códecs extendidos:** Tres motores seleccionables en **Configuración → Audio** sin requerir DLLs externas:
+  * **FFmpeg 9.1 (`libavcodec` enlazado estáticamente, x64):** Decodifica **AAC-LATM/LOAS**, **AAC-ADTS** (con autodetección automática para canales que señalizan `0x0F` transmitiendo LOAS), **AC-3**, **E-AC-3 (Dolby Digital Plus)** y **MPEG-1/2 Layer I/II/III (MP1/MP2/MP3)**.
+  * **Fraunhofer FDK-AAC:** Decodificación directa de pistas **AAC-LC**, **HE-AAC v1** (Full-Seg) y **HE-AAC v2** (1-Seg), con visualización de parámetros técnicos del descriptor AAC (`0x7C`) en *Información del stream*.
+  * **FAAD2 2.11.4:** Actualizado a la última versión para pistas AAC-ADTS (con respaldo automático a FDK-AAC si el canal envía LOAS sobre `0x0F`).
 * **Conversión multicanal y cambios de pista:** Reducción automática a estéreo (*downmix* 5.1/7.1 → 2.0) conforme a **ABNT NBR 15602-2**, recuperación limpia ante cortes de señal y cambio fluido de pistas o subcanales sin desincronización.
 * **Audiodescripción (AD) mezclada:** Detección automática de pistas de audiodescripción con mezcla simultánea sobre el audio principal.
 
@@ -24,7 +27,9 @@ Fork de **TVTest** y **LibISDB** adaptado a la norma de televisión digital terr
 * **Sistema de Alerta de Emergencias (EWBS):** Detección automática de alertas de emergencia (`0xFC`), con aviso visual en tiempo real, opción de cambio automático al canal de emergencia, registro de eventos y detalle en *Información del stream*.
 * **Ajuste automático de relación de aspecto (`Auto-AFD`):** Interpreta la señalización AFD (*Active Format Description*) del video H.264 para adaptar automáticamente la proporción 4:3 / 16:9.
 * **Codificación de texto latino y búsqueda flexible:** Soporte por defecto para **ISO/IEC 8859-15 / UTF-8** según **ABNT NBR 15603-2** (manteniendo autodetección de japonés JIS) y búsqueda de programas insensible a tildes y mayúsculas.
-* **Subtítulos Closed Caption (CC) ISDB-Tb:** Incluye en este repositorio el plugin complementario **[`TVCaptionISDBTb`](TVCaptionISDBTb/)** para decodificar y mostrar subtítulos cerrados **ABNT NBR 15606-1** sobre el video.
+* **Plugins incluidos en el repositorio:**
+  * **[`TVCaptionISDBTb`](plugins/TVCaptionISDBTb/):** Decodifica y muestra subtítulos cerrados (*Closed Caption*) **ABNT NBR 15606-1** sobre el video.
+  * **[`sismosCL`](plugins/sismosCL/):** Muestra alertas sísmicas de Chile en tiempo real sobre el video (ventana y pantalla completa) con introducción animada del logo CSN (`INFORME SÍSMICO`), estilo *telop* NHK, aviso sonoro integrado, respaldo automático de API (`Boostr` + `Gael Cloud`) y minimapa opcional del epicentro.
 
 ### 3. OSD Moderno (5 Estilos), Logos y Navegación
 * **Selector de 5 estilos de OSD** en **Configuración → OSD → Estilo**:
@@ -124,13 +129,14 @@ Para obtener la mejor calidad de imagen, estabilidad y aceleración por hardware
 * **Orden de compilación:**
   1. Compilar primero **`src/LibISDB/Projects/LibISDB.sln`** (`Release | x64`)
   2. Compilar luego **`src/TVTest.sln`** (`Release | x64`)
-  3. *(Opcional)* Compilar el plugin de subtítulos en **`TVCaptionISDBTb/`** y copiar el archivo `.tvtp` resultante en la carpeta `Plugins\`
+  3. *(Opcional)* Compilar los plugins en **`plugins/TVCaptionISDBTb/`** y **`plugins/sismosCL/`** y copiar los archivos `.tvtp` resultantes en la carpeta `Plugins\`
   4. Copiar la carpeta **`data/Languages/`** junto a `TVTest.exe` para disponer de los 4 idiomas.
 
 ### Dependencias
 * [DirectShow BaseClasses](https://github.com/Microsoft/Windows-classic-samples/tree/master/Samples/Win7Samples/multimedia/directshow/baseclasses)
+* [FFmpeg 9.1 (`libavcodec` / `libavutil` estático, LGPLv2.1)](https://ffmpeg.org/)
 * [Fraunhofer FDK AAC](https://github.com/mstorsjo/fdk-aac)
-* [FAAD2](https://github.com/knik0/faad2)
+* [FAAD2 2.11.4](https://github.com/knik0/faad2)
 * [libmad](http://www.underbit.com/products/mad/)
 * [liba52](https://liba52.sourceforge.net/)
 * [libjpeg](https://www.ijg.org/)

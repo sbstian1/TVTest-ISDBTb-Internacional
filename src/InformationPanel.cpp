@@ -1667,10 +1667,11 @@ bool CInformationPanel::CSignalInfoItem::Update()
 						pszAudio = TEXT("AAC-LC");
 				} else {
 					switch (AudioES.StreamType) {
-					case LibISDB::STREAM_TYPE_MPEG4_AUDIO: pszAudio = TEXT("LATM-AAC"); break;
-					case LibISDB::STREAM_TYPE_AAC:         pszAudio = TEXT("ADTS-AAC"); break;
-					case LibISDB::STREAM_TYPE_AC3:         pszAudio = TEXT("AC-3"); break;
-					default:                               pszAudio = LibISDB::GetStreamTypeText(AudioES.StreamType); break;
+					case LibISDB::STREAM_TYPE_MPEG4_AUDIO:        pszAudio = TEXT("LATM-AAC"); break;
+					case LibISDB::STREAM_TYPE_AAC:                pszAudio = TEXT("ADTS-AAC"); break;
+					case LibISDB::STREAM_TYPE_AC3:                pszAudio = TEXT("AC-3"); break;
+					case LibISDB::STREAM_TYPE_DOLBY_DIGITAL_PLUS: pszAudio = TEXT("E-AC-3"); break;
+					default:                                      pszAudio = LibISDB::GetStreamTypeText(AudioES.StreamType); break;
 					}
 				}
 				if (pszAudio != nullptr) {

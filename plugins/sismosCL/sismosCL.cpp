@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <clocale>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -26,6 +27,7 @@
 #include <cwchar>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -158,8 +160,67 @@ std::wstring NormalizeDepth(const std::wstring &Raw)
 	return Out;
 }
 
+bool ParseDoubleInvariant(const std::wstring &Text, double &OutVal)
+{
+	std::wstring Norm = Text;
+	while (!Norm.empty() && (Norm.front() == L' ' || Norm.front() == L'\t'))
+		Norm.erase(Norm.begin());
+	while (!Norm.empty() && (Norm.back() == L' ' || Norm.back() == L'\t'))
+		Norm.pop_back();
+	if (Norm.empty())
+		return false;
+	std::replace(Norm.begin(), Norm.end(), L',', L'.');
+
+	static const _locale_t s_CLocale = ::_create_locale(LC_NUMERIC, "C");
+	wchar_t *pEnd = nullptr;
+	const double Val = (s_CLocale != nullptr)
+		? ::_wcstod_l(Norm.c_str(), &pEnd, s_CLocale)
+		: std::wcstod(Norm.c_str(), &pEnd);
+	if (pEnd == Norm.c_str() || !std::isfinite(Val))
+		return false;
+	OutVal = Val;
+	return true;
+}
+
+bool ParseHex4(const std::string &Str, size_t Offset, unsigned int &OutCode)
+{
+	if (Offset + 4 > Str.size())
+		return false;
+	unsigned int Code = 0;
+	for (int k = 0; k < 4; ++k) {
+		const char h = Str[Offset + k];
+		Code <<= 4;
+		if (h >= '0' && h <= '9') Code |= static_cast<unsigned int>(h - '0');
+		else if (h >= 'a' && h <= 'f') Code |= static_cast<unsigned int>(h - 'a' + 10);
+		else if (h >= 'A' && h <= 'F') Code |= static_cast<unsigned int>(h - 'A' + 10);
+		else return false;
+	}
+	OutCode = Code;
+	return true;
+}
+
+void AppendUtf8CodePoint(std::string &Out, unsigned int Code)
+{
+	if (Code < 0x80) {
+		Out.push_back(static_cast<char>(Code));
+	} else if (Code < 0x800) {
+		Out.push_back(static_cast<char>(0xC0 | (Code >> 6)));
+		Out.push_back(static_cast<char>(0x80 | (Code & 0x3F)));
+	} else if (Code < 0x10000) {
+		Out.push_back(static_cast<char>(0xE0 | (Code >> 12)));
+		Out.push_back(static_cast<char>(0x80 | ((Code >> 6) & 0x3F)));
+		Out.push_back(static_cast<char>(0x80 | (Code & 0x3F)));
+	} else if (Code <= 0x10FFFF) {
+		Out.push_back(static_cast<char>(0xF0 | (Code >> 18)));
+		Out.push_back(static_cast<char>(0x80 | ((Code >> 12) & 0x3F)));
+		Out.push_back(static_cast<char>(0x80 | ((Code >> 6) & 0x3F)));
+		Out.push_back(static_cast<char>(0x80 | (Code & 0x3F)));
+	}
+}
+
 bool ExtractJsonStringField(const std::string &Obj, const char *pKey, std::wstring &OutValue)
 {
+	OutValue.clear();
 	std::string Pattern = "\"";
 	Pattern += pKey;
 	Pattern += "\"";
@@ -176,14 +237,16 @@ bool ExtractJsonStringField(const std::string &Obj, const char *pKey, std::wstri
 	if (Pos >= Obj.size())
 		return false;
 
-	// Handle quoted string or unquoted numeric value
+	// Handle quoted string or unquoted numeric value (reject JSON literals null/true/false)
 	if (Obj[Pos] != '"') {
 		size_t End = Pos;
-		while (End < Obj.size() && Obj[End] != ',' && Obj[End] != '}' && Obj[End] != '\r' && Obj[End] != '\n')
+		while (End < Obj.size() && Obj[End] != ',' && Obj[End] != '}' && Obj[End] != ']' && Obj[End] != '\r' && Obj[End] != '\n')
 			++End;
 		std::string Raw = Obj.substr(Pos, End - Pos);
 		while (!Raw.empty() && (Raw.back() == ' ' || Raw.back() == '\t'))
 			Raw.pop_back();
+		if (Raw.empty() || Raw == "null" || Raw == "true" || Raw == "false")
+			return false;
 		OutValue = Utf8ToWide(Raw);
 		return !OutValue.empty();
 	}
@@ -206,25 +269,21 @@ bool ExtractJsonStringField(const std::string &Obj, const char *pKey, std::wstri
 			case 'r':  DecodedUtf8.push_back('\r'); break;
 			case 't':  DecodedUtf8.push_back('\t'); break;
 			case 'u':
-				if (Pos + 4 <= Obj.size()) {
+				{
 					unsigned int Code = 0;
-					for (int k = 0; k < 4; ++k) {
-						char h = Obj[Pos + k];
-						Code <<= 4;
-						if (h >= '0' && h <= '9') Code |= static_cast<unsigned int>(h - '0');
-						else if (h >= 'a' && h <= 'f') Code |= static_cast<unsigned int>(h - 'a' + 10);
-						else if (h >= 'A' && h <= 'F') Code |= static_cast<unsigned int>(h - 'A' + 10);
-					}
-					Pos += 4;
-					if (Code < 0x80) {
-						DecodedUtf8.push_back(static_cast<char>(Code));
-					} else if (Code < 0x800) {
-						DecodedUtf8.push_back(static_cast<char>(0xC0 | (Code >> 6)));
-						DecodedUtf8.push_back(static_cast<char>(0x80 | (Code & 0x3F)));
-					} else {
-						DecodedUtf8.push_back(static_cast<char>(0xE0 | (Code >> 12)));
-						DecodedUtf8.push_back(static_cast<char>(0x80 | ((Code >> 6) & 0x3F)));
-						DecodedUtf8.push_back(static_cast<char>(0x80 | (Code & 0x3F)));
+					if (ParseHex4(Obj, Pos, Code)) {
+						Pos += 4;
+						// Handle UTF-16 surrogate pairs (\uD800..\uDBFF followed by \uDC00..\uDFFF)
+						if (Code >= 0xD800 && Code <= 0xDBFF
+								&& Pos + 6 <= Obj.size()
+								&& Obj[Pos] == '\\' && Obj[Pos + 1] == 'u') {
+							unsigned int Low = 0;
+							if (ParseHex4(Obj, Pos + 2, Low) && Low >= 0xDC00 && Low <= 0xDFFF) {
+								Pos += 6;
+								Code = 0x10000U + (((Code - 0xD800U) << 10) | (Low - 0xDC00U));
+							}
+						}
+						AppendUtf8CodePoint(DecodedUtf8, Code);
 					}
 				}
 				break;
@@ -241,9 +300,28 @@ bool ExtractJsonStringField(const std::string &Obj, const char *pKey, std::wstri
 	return true;
 }
 
-bool ExtractFirstJsonObjectFromOffset(const std::string &Json, size_t SearchFrom, std::string &OutObj)
+bool ExtractFirstJsonObjectFromOffset(const std::string &Json, size_t SearchFrom, std::string &OutObj, bool StopAtArrayEnd = false)
 {
-	const size_t Start = Json.find('{', SearchFrom);
+	size_t Start = std::string::npos;
+	bool InStrScan = false;
+	bool EscScan = false;
+	for (size_t i = SearchFrom; i < Json.size(); ++i) {
+		const char c = Json[i];
+		if (InStrScan) {
+			if (EscScan) EscScan = false;
+			else if (c == '\\') EscScan = true;
+			else if (c == '"') InStrScan = false;
+		} else {
+			if (c == '"') {
+				InStrScan = true;
+			} else if (StopAtArrayEnd && c == ']') {
+				return false;
+			} else if (c == '{') {
+				Start = i;
+				break;
+			}
+		}
+	}
 	if (Start == std::string::npos)
 		return false;
 
@@ -282,9 +360,62 @@ bool ExtractFirstJsonObjectFromOffset(const std::string &Json, size_t SearchFrom
 	return true;
 }
 
-bool HttpGetBytes(const std::wstring &Url, std::vector<uint8_t> &OutBytes, size_t MaxBytes = 512 * 1024)
+struct HttpCancelContext
+{
+	std::mutex Mutex;
+	HINTERNET  ActiveSession = nullptr;
+	bool       Cancelled     = false;
+
+	void Reset()
+	{
+		std::lock_guard<std::mutex> Lock(Mutex);
+		Cancelled = false;
+		ActiveSession = nullptr;
+	}
+
+	void Cancel()
+	{
+		HINTERNET hToClose = nullptr;
+		{
+			std::lock_guard<std::mutex> Lock(Mutex);
+			Cancelled = true;
+			hToClose = ActiveSession;
+			ActiveSession = nullptr;
+		}
+		if (hToClose != nullptr)
+			::WinHttpCloseHandle(hToClose);
+	}
+
+	bool AttachSession(HINTERNET hSession)
+	{
+		std::lock_guard<std::mutex> Lock(Mutex);
+		if (Cancelled)
+			return false;
+		ActiveSession = hSession;
+		return true;
+	}
+
+	bool DetachSession(HINTERNET hSession)
+	{
+		std::lock_guard<std::mutex> Lock(Mutex);
+		if (ActiveSession == hSession) {
+			ActiveSession = nullptr;
+			return true; // caller still owns closing hSession
+		}
+		return false; // Cancel() already took ownership and closed hSession
+	}
+};
+
+bool HttpGetBytes(
+	const std::wstring &Url,
+	std::vector<uint8_t> &OutBytes,
+	size_t MaxBytes = 512 * 1024,
+	DWORD *pOutStatusCode = nullptr,
+	HttpCancelContext *pCancelCtx = nullptr)
 {
 	OutBytes.clear();
+	if (pOutStatusCode != nullptr)
+		*pOutStatusCode = 0;
 
 	URL_COMPONENTSW uc = {};
 	uc.dwStructSize = sizeof(uc);
@@ -299,38 +430,48 @@ bool HttpGetBytes(const std::wstring &Url, std::vector<uint8_t> &OutBytes, size_
 		return false;
 
 	HINTERNET hSession = ::WinHttpOpen(
-		L"TVTest-sismosCL/1.1",
+		L"TVTest-sismosCL/1.2",
 		WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
 		WINHTTP_NO_PROXY_NAME,
 		WINHTTP_NO_PROXY_BYPASS,
 		0);
+	if (hSession == nullptr) {
+		hSession = ::WinHttpOpen(
+			L"TVTest-sismosCL/1.2",
+			WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+			WINHTTP_NO_PROXY_NAME,
+			WINHTTP_NO_PROXY_BYPASS,
+			0);
+	}
 	if (hSession == nullptr)
 		return false;
 
+	DWORD TlsProtocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
+	::WinHttpSetOption(hSession, WINHTTP_OPTION_SECURE_PROTOCOLS, &TlsProtocols, sizeof(TlsProtocols));
 	::WinHttpSetTimeouts(hSession, 5000, 5000, 5000, 8000);
 
+	if (pCancelCtx != nullptr && !pCancelCtx->AttachSession(hSession)) {
+		::WinHttpCloseHandle(hSession);
+		return false;
+	}
+
 	HINTERNET hConnect = ::WinHttpConnect(hSession, szHost, uc.nPort, 0);
-	if (hConnect == nullptr) {
-		::WinHttpCloseHandle(hSession);
-		return false;
-	}
-
-	const DWORD ReqFlags = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
-	HINTERNET hRequest = ::WinHttpOpenRequest(
-		hConnect, L"GET", szPath,
-		nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, ReqFlags);
-	if (hRequest == nullptr) {
-		::WinHttpCloseHandle(hConnect);
-		::WinHttpCloseHandle(hSession);
-		return false;
-	}
-
+	HINTERNET hRequest = nullptr;
 	bool OK = false;
-	if (::WinHttpSendRequest(
-			hRequest,
-			L"Cache-Control: no-cache\r\n", -1L,
-			WINHTTP_NO_REQUEST_DATA, 0, 0, 0)
-		&& ::WinHttpReceiveResponse(hRequest, nullptr)) {
+
+	if (hConnect != nullptr) {
+		const DWORD ReqFlags = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
+		hRequest = ::WinHttpOpenRequest(
+			hConnect, L"GET", szPath,
+			nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, ReqFlags);
+	}
+
+	if (hRequest != nullptr
+			&& ::WinHttpSendRequest(
+				hRequest,
+				L"Cache-Control: no-cache\r\n", -1L,
+				WINHTTP_NO_REQUEST_DATA, 0, 0, 0)
+			&& ::WinHttpReceiveResponse(hRequest, nullptr)) {
 
 		DWORD StatusCode = 0;
 		DWORD StatusSize = sizeof(StatusCode);
@@ -338,26 +479,52 @@ bool HttpGetBytes(const std::wstring &Url, std::vector<uint8_t> &OutBytes, size_
 				hRequest,
 				WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
 				WINHTTP_HEADER_NAME_BY_INDEX,
-				&StatusCode, &StatusSize, WINHTTP_NO_HEADER_INDEX)
-			&& StatusCode == 200) {
+				&StatusCode, &StatusSize, WINHTTP_NO_HEADER_INDEX)) {
+			if (pOutStatusCode != nullptr)
+				*pOutStatusCode = StatusCode;
 
-			OutBytes.reserve(16384);
-			DWORD Avail = 0;
-			while (::WinHttpQueryDataAvailable(hRequest, &Avail) && Avail > 0 && OutBytes.size() < MaxBytes) {
-				const DWORD ToRead = std::min<DWORD>(Avail, 8192);
-				uint8_t Buf[8192];
-				DWORD Read = 0;
-				if (!::WinHttpReadData(hRequest, Buf, ToRead, &Read) || Read == 0)
-					break;
-				OutBytes.insert(OutBytes.end(), Buf, Buf + Read);
+			if (StatusCode == 200) {
+				OutBytes.reserve(16384);
+				bool ReadFailed = false;
+				bool Truncated = false;
+				for (;;) {
+					DWORD Avail = 0;
+					if (!::WinHttpQueryDataAvailable(hRequest, &Avail)) {
+						ReadFailed = true;
+						break;
+					}
+					if (Avail == 0)
+						break;
+					if (OutBytes.size() >= MaxBytes) {
+						Truncated = true;
+						break;
+					}
+					const DWORD Remaining = static_cast<DWORD>(MaxBytes - OutBytes.size());
+					const DWORD ToRead = std::min<DWORD>(Avail, std::min<DWORD>(8192, Remaining));
+					uint8_t Buf[8192];
+					DWORD Read = 0;
+					if (!::WinHttpReadData(hRequest, Buf, ToRead, &Read)) {
+						ReadFailed = true;
+						break;
+					}
+					if (Read == 0)
+						break;
+					OutBytes.insert(OutBytes.end(), Buf, Buf + Read);
+				}
+				OK = !ReadFailed && !Truncated && !OutBytes.empty();
+				if (!OK)
+					OutBytes.clear();
 			}
-			OK = !OutBytes.empty();
 		}
 	}
 
-	::WinHttpCloseHandle(hRequest);
-	::WinHttpCloseHandle(hConnect);
-	::WinHttpCloseHandle(hSession);
+	if (hRequest != nullptr)
+		::WinHttpCloseHandle(hRequest);
+	if (hConnect != nullptr)
+		::WinHttpCloseHandle(hConnect);
+	if (pCancelCtx == nullptr || pCancelCtx->DetachSession(hSession))
+		::WinHttpCloseHandle(hSession);
+
 	return OK;
 }
 
@@ -372,7 +539,7 @@ bool ParseBoostrJson(const std::string &Json, QuakeInfo &Out)
 		return false;
 
 	std::string FirstObj;
-	if (!ExtractFirstJsonObjectFromOffset(Json, ArrayStart, FirstObj))
+	if (!ExtractFirstJsonObjectFromOffset(Json, ArrayStart + 1, FirstObj, true))
 		return false;
 
 	QuakeInfo Q;
@@ -390,9 +557,10 @@ bool ParseBoostrJson(const std::string &Json, QuakeInfo &Out)
 	ExtractJsonStringField(FirstObj, "image", Q.ImageUrl);
 	Q.Source = L"Boostr";
 
-	std::wstring MagNorm = Q.MagnitudStr;
-	std::replace(MagNorm.begin(), MagNorm.end(), L',', L'.');
-	Q.Magnitud = std::wcstod(MagNorm.c_str(), nullptr);
+	double Mag = 0.0;
+	if (!ParseDoubleInvariant(Q.MagnitudStr, Mag))
+		return false;
+	Q.Magnitud = Mag;
 
 	if (!Q.IsValid())
 		return false;
@@ -403,9 +571,15 @@ bool ParseBoostrJson(const std::string &Json, QuakeInfo &Out)
 
 bool ParseGaelJson(const std::string &Json, QuakeInfo &Out)
 {
+	const size_t ArrayStart = Json.find('[');
 	std::string FirstObj;
-	if (!ExtractFirstJsonObjectFromOffset(Json, 0, FirstObj))
-		return false;
+	if (ArrayStart != std::string::npos) {
+		if (!ExtractFirstJsonObjectFromOffset(Json, ArrayStart + 1, FirstObj, true))
+			return false;
+	} else {
+		if (!ExtractFirstJsonObjectFromOffset(Json, 0, FirstObj, false))
+			return false;
+	}
 
 	QuakeInfo Q;
 	std::wstring DepthRaw;
@@ -416,9 +590,10 @@ bool ParseGaelJson(const std::string &Json, QuakeInfo &Out)
 	ExtractJsonStringField(FirstObj, "RefGeografica", Q.RefGeografica);
 	Q.Source = L"Gael Cloud";
 
-	std::wstring MagNorm = Q.MagnitudStr;
-	std::replace(MagNorm.begin(), MagNorm.end(), L',', L'.');
-	Q.Magnitud = std::wcstod(MagNorm.c_str(), nullptr);
+	double Mag = 0.0;
+	if (!ParseDoubleInvariant(Q.MagnitudStr, Mag))
+		return false;
+	Q.Magnitud = Mag;
 
 	if (!Q.IsValid())
 		return false;
@@ -427,18 +602,26 @@ bool ParseGaelJson(const std::string &Json, QuakeInfo &Out)
 	return true;
 }
 
-bool FetchLatestQuake(QuakeInfo &Out)
+bool FetchLatestQuake(QuakeInfo &Out, ULONGLONG &BoostrCooldownUntil, HttpCancelContext *pCancelCtx)
 {
-	// 1. Primary source: Boostr (faster CSN sync + epicenter map JPEG + coordinates)
+	const ULONGLONG Now = ::GetTickCount64();
 	std::vector<uint8_t> Raw;
-	if (HttpGetBytes(L"https://api.boostr.cl/earthquakes/recent.json", Raw, 256 * 1024)) {
-		std::string Json(reinterpret_cast<const char *>(Raw.data()), Raw.size());
-		if (ParseBoostrJson(Json, Out))
-			return true;
+
+	// 1. Primary source: Boostr (faster CSN sync + epicenter map JPEG + coordinates)
+	if (Now >= BoostrCooldownUntil) {
+		DWORD Status = 0;
+		if (HttpGetBytes(L"https://api.boostr.cl/earthquakes/recent.json", Raw, 256 * 1024, &Status, pCancelCtx)) {
+			std::string Json(reinterpret_cast<const char *>(Raw.data()), Raw.size());
+			if (ParseBoostrJson(Json, Out))
+				return true;
+		} else if (Status == 429) {
+			// Rate-limited by Boostr: cool down for 5 minutes and fall back immediately to Gael Cloud
+			BoostrCooldownUntil = Now + 5ULL * 60ULL * 1000ULL;
+		}
 	}
 
 	// 2. Fallback source: Gael Cloud (automatic failover if Boostr is unavailable or rate-limited)
-	if (HttpGetBytes(L"https://api.gael.cloud/general/public/sismos", Raw, 256 * 1024)) {
+	if (HttpGetBytes(L"https://api.gael.cloud/general/public/sismos", Raw, 256 * 1024, nullptr, pCancelCtx)) {
 		std::string Json(reinterpret_cast<const char *>(Raw.data()), Raw.size());
 		if (ParseGaelJson(Json, Out))
 			return true;
@@ -662,14 +845,28 @@ std::unique_ptr<Gdiplus::Bitmap> CreateOutlinedLogoBitmap(
 		const uint8_t *pSrcRow = pSrcBase + y * SrcData.Stride;
 
 		for (int x = 0; x < W; ++x) {
+			const uint8_t sb = pSrcRow[x * 4 + 0];
+			const uint8_t sg = pSrcRow[x * 4 + 1];
+			const uint8_t sr = pSrcRow[x * 4 + 2];
+			const uint8_t saByte = pSrcRow[x * 4 + 3];
+
+			// Fast path: opaque source pixels completely cover the black outline (saves ~85% work at 4K)
+			if (saByte >= 254) {
+				pDstRow[x * 4 + 0] = sb;
+				pDstRow[x * 4 + 1] = sg;
+				pDstRow[x * 4 + 2] = sr;
+				pDstRow[x * 4 + 3] = 255;
+				continue;
+			}
+
 			// Max dilated alpha for black outline
 			float OutA = 0.0f;
 			for (const auto &Tap : Taps) {
 				const int sx = x + Tap.dx;
 				const int sy = y + Tap.dy;
 				if (sx >= 0 && sx < W && sy >= 0 && sy < H) {
-					const float sa = static_cast<float>(pSrcBase[sy * SrcData.Stride + sx * 4 + 3]) / 255.0f;
-					const float cand = sa * Tap.weight;
+					const float saTap = static_cast<float>(pSrcBase[sy * SrcData.Stride + sx * 4 + 3]) / 255.0f;
+					const float cand = saTap * Tap.weight;
 					if (cand > OutA) {
 						OutA = cand;
 						if (OutA >= 0.999f)
@@ -683,18 +880,15 @@ std::unique_ptr<Gdiplus::Bitmap> CreateOutlinedLogoBitmap(
 				const int shx = x - ShadowOff;
 				const int shy = y - ShadowOff;
 				if (shx >= 0 && shx < W && shy >= 0 && shy < H) {
-					const float sa = static_cast<float>(pSrcBase[shy * SrcData.Stride + shx * 4 + 3]) / 255.0f;
-					const float shA = sa * 0.55f;
+					const float saTap = static_cast<float>(pSrcBase[shy * SrcData.Stride + shx * 4 + 3]) / 255.0f;
+					const float shA = saTap * 0.55f;
 					if (shA > OutA)
 						OutA = shA;
 				}
 			}
 
 			// Composite original logo pixel OVER the black outline (standard Porter-Duff Over)
-			const uint8_t sb = pSrcRow[x * 4 + 0];
-			const uint8_t sg = pSrcRow[x * 4 + 1];
-			const uint8_t sr = pSrcRow[x * 4 + 2];
-			const float sa = static_cast<float>(pSrcRow[x * 4 + 3]) / 255.0f;
+			const float sa = static_cast<float>(saByte) / 255.0f;
 
 			const float FinalA = sa + OutA * (1.0f - sa);
 			if (FinalA <= 0.001f) {
@@ -816,19 +1010,36 @@ public:
 	void Destroy()
 	{
 		if (m_hwnd != nullptr) {
-			::KillTimer(m_hwnd, TIMER_ID_INTRO);
-			::KillTimer(m_hwnd, TIMER_ID_HIDE);
-			::KillTimer(m_hwnd, TIMER_ID_FADE);
-			::KillTimer(m_hwnd, TIMER_ID_POS);
-			::DestroyWindow(m_hwnd);
+			HWND h = m_hwnd;
 			m_hwnd = nullptr;
+			if (::IsWindow(h)) {
+				::KillTimer(h, TIMER_ID_INTRO);
+				::KillTimer(h, TIMER_ID_HIDE);
+				::KillTimer(h, TIMER_ID_FADE);
+				::KillTimer(h, TIMER_ID_POS);
+				::DestroyWindow(h);
+			}
 		}
 		if (m_hwndMap != nullptr) {
-			::DestroyWindow(m_hwndMap);
+			HWND hMap = m_hwndMap;
 			m_hwndMap = nullptr;
+			if (::IsWindow(hMap))
+				::DestroyWindow(hMap);
 		}
 		FreeBitmaps();
+		m_pOutlinedCSNLogo.reset();
+		m_CachedLogoW = 0;
+		m_CachedLogoH = 0;
+		m_CachedLogoStroke = 0.0f;
 		m_pCSNLogo.reset();
+	}
+
+	void UnregisterClass()
+	{
+		if (m_hInst != nullptr) {
+			::UnregisterClassW(kOverlayWndClass, m_hInst);
+			m_hInst = nullptr;
+		}
 	}
 
 	void ShowAlert(HWND hwndApp, const QuakeInfo &Quake, const PluginSettings &Settings)
@@ -843,6 +1054,11 @@ public:
 		HWND hwndContainer = FindTVTestVideoContainer(hwndApp);
 		if (hwndContainer == nullptr)
 			return;
+
+		if (m_hwnd != nullptr && !::IsWindow(m_hwnd))
+			m_hwnd = nullptr;
+		if (m_hwndMap != nullptr && !::IsWindow(m_hwndMap))
+			m_hwndMap = nullptr;
 
 		if (m_hwnd != nullptr && ::GetParent(m_hwnd) != hwndContainer) {
 			Destroy();
@@ -872,7 +1088,7 @@ public:
 				hwndContainer,
 				nullptr,
 				m_hInst,
-				nullptr);
+				this);
 		}
 		m_hwndContainer = hwndContainer;
 
@@ -1013,25 +1229,72 @@ private:
 		::SetTimer(m_hwnd, TIMER_ID_HIDE, m_DurationMs, nullptr);
 	}
 
-	static HBITMAP CreateClearedDIB(int W, int H)
+	static HBITMAP CreateDIBFromPARGBBitmap(Gdiplus::Bitmap &SrcBmp)
 	{
+		const int W = static_cast<int>(SrcBmp.GetWidth());
+		const int H = static_cast<int>(SrcBmp.GetHeight());
+		if (W <= 0 || H <= 0)
+			return nullptr;
+
 		BITMAPINFO bmi = {};
 		bmi.bmiHeader.biSize        = sizeof(BITMAPINFOHEADER);
 		bmi.bmiHeader.biWidth       = W;
-		bmi.bmiHeader.biHeight      = -H;
+		bmi.bmiHeader.biHeight      = -H; // top-down
 		bmi.bmiHeader.biPlanes      = 1;
 		bmi.bmiHeader.biBitCount    = 32;
 		bmi.bmiHeader.biCompression = BI_RGB;
+
 		void *pBits = nullptr;
 		HDC hScreenDC = ::GetDC(nullptr);
 		HBITMAP hBmp = ::CreateDIBSection(hScreenDC, &bmi, DIB_RGB_COLORS, &pBits, nullptr, 0);
 		::ReleaseDC(nullptr, hScreenDC);
-		if (hBmp != nullptr && pBits != nullptr)
-			std::memset(pBits, 0, static_cast<size_t>(W) * static_cast<size_t>(H) * 4);
+		if (hBmp == nullptr || pBits == nullptr) {
+			if (hBmp != nullptr)
+				::DeleteObject(hBmp);
+			return nullptr;
+		}
+
+		Gdiplus::Rect FullRect(0, 0, W, H);
+		Gdiplus::BitmapData Data = {};
+		if (SrcBmp.LockBits(&FullRect, Gdiplus::ImageLockModeRead, PixelFormat32bppPARGB, &Data) != Gdiplus::Ok) {
+			::DeleteObject(hBmp);
+			return nullptr;
+		}
+
+		const size_t RowBytes = static_cast<size_t>(W) * 4;
+		const uint8_t *pSrc = static_cast<const uint8_t *>(Data.Scan0);
+		uint8_t *pDst = static_cast<uint8_t *>(pBits);
+		for (int y = 0; y < H; ++y) {
+			std::memcpy(pDst + static_cast<size_t>(y) * RowBytes, pSrc + static_cast<ptrdiff_t>(y) * Data.Stride, RowBytes);
+		}
+		SrcBmp.UnlockBits(&Data);
 		return hBmp;
 	}
 
-	// Phase 1: NHK-style italic outlined intro ("[CSN logo]  ALERTA DE SISMO")
+	Gdiplus::Bitmap *GetOrCreateOutlinedCSNLogo(int LogoW, int LogoH, float LogoStroke)
+	{
+		if (!m_pCSNLogo)
+			m_pCSNLogo = LoadBitmapFromResource(m_hInst, IDR_CSN_LOGO_PNG, RT_RCDATA);
+		if (!m_pCSNLogo)
+			return nullptr;
+
+		if (m_pOutlinedCSNLogo
+				&& m_CachedLogoW == LogoW
+				&& m_CachedLogoH == LogoH
+				&& std::abs(m_CachedLogoStroke - LogoStroke) < 0.05f) {
+			return m_pOutlinedCSNLogo.get();
+		}
+
+		m_pOutlinedCSNLogo = CreateOutlinedLogoBitmap(*m_pCSNLogo, LogoW, LogoH, LogoStroke);
+		if (m_pOutlinedCSNLogo) {
+			m_CachedLogoW = LogoW;
+			m_CachedLogoH = LogoH;
+			m_CachedLogoStroke = LogoStroke;
+		}
+		return m_pOutlinedCSNLogo.get();
+	}
+
+	// Phase 1: NHK-style italic outlined intro ("[CSN logo]  INFORME SÍSMICO")
 	bool RenderIntroBitmap(int VideoW, int VideoH)
 	{
 		FreeBitmaps();
@@ -1040,10 +1303,10 @@ private:
 		m_LastVideoH = VideoH;
 
 		const float Scale = std::clamp(static_cast<float>(VideoH) / 1080.0f, 0.52f, 2.2f);
-		const float FontSize = std::max(20.0f, 44.0f * Scale);
-		const float Outline = std::max(5.0f, FontSize * 0.25f);
+		float FontSize = std::max(20.0f, 44.0f * Scale);
+		float Outline = std::max(5.0f, FontSize * 0.25f);
 		const float PadOuter = std::max(8.0f, 12.0f * Scale);
-		const float GapAfterLogo = std::max(10.0f, 18.0f * Scale);
+		float GapAfterLogo = std::max(10.0f, 18.0f * Scale);
 
 		const std::wstring IntroText = L"INFORME SÍSMICO";
 
@@ -1055,25 +1318,44 @@ private:
 		Gdiplus::StringFormat Fmt(Gdiplus::StringFormat::GenericTypographic());
 		Fmt.SetFormatFlags(Fmt.GetFormatFlags() | Gdiplus::StringFormatFlagsNoWrap | Gdiplus::StringFormatFlagsMeasureTrailingSpaces);
 
-		Gdiplus::GraphicsPath MeasureP;
-		MeasureP.AddString(IntroText.c_str(), -1, &FontFam, Gdiplus::FontStyleBoldItalic, FontSize, Gdiplus::PointF(0, 0), &Fmt);
-		Gdiplus::Pen MeasurePen(Gdiplus::Color(255, 0, 0, 0), Outline);
-		MeasurePen.SetLineJoin(Gdiplus::LineJoinRound);
-		Gdiplus::RectF rText;
-		MeasureP.GetBounds(&rText, nullptr, &MeasurePen);
+		auto MeasureIntro = [&](float fSize, float fOut) -> Gdiplus::RectF {
+			Gdiplus::GraphicsPath MeasureP;
+			MeasureP.AddString(IntroText.c_str(), -1, &FontFam, Gdiplus::FontStyleBoldItalic, fSize, Gdiplus::PointF(0, 0), &Fmt);
+			Gdiplus::Pen MeasurePen(Gdiplus::Color(255, 0, 0, 0), fOut);
+			MeasurePen.SetLineJoin(Gdiplus::LineJoinRound);
+			Gdiplus::RectF r;
+			MeasureP.GetBounds(&r, nullptr, &MeasurePen);
+			return r;
+		};
 
-		// Load and outline embedded CSN PNG logo
-		std::unique_ptr<Gdiplus::Bitmap> pOutlinedLogo;
+		Gdiplus::RectF rText = MeasureIntro(FontSize, Outline);
+
 		if (!m_pCSNLogo)
 			m_pCSNLogo = LoadBitmapFromResource(m_hInst, IDR_CSN_LOGO_PNG, RT_RCDATA);
-		if (m_pCSNLogo) {
-			const float Aspect = static_cast<float>(m_pCSNLogo->GetWidth()) / static_cast<float>(std::max<UINT>(1, m_pCSNLogo->GetHeight()));
-			const int LogoH = std::max(38, static_cast<int>(std::lround(84.0f * Scale)));
-			const int LogoW = std::max(44, static_cast<int>(std::lround(LogoH * Aspect)));
-			const float LogoStroke = std::max(3.0f, 5.2f * Scale);
-			pOutlinedLogo = CreateOutlinedLogoBitmap(*m_pCSNLogo, LogoW, LogoH, LogoStroke);
+		const float Aspect = m_pCSNLogo
+			? (static_cast<float>(m_pCSNLogo->GetWidth()) / static_cast<float>(std::max<UINT>(1, m_pCSNLogo->GetHeight())))
+			: 1.0f;
+
+		int LogoH = std::max(38, static_cast<int>(std::lround(84.0f * Scale)));
+		int LogoW = std::max(44, static_cast<int>(std::lround(LogoH * Aspect)));
+		float LogoStroke = std::max(3.0f, 5.2f * Scale);
+
+		// Apply FitScale so intro fits comfortably inside narrow windows
+		const float EstLogoW = m_pCSNLogo ? (static_cast<float>(LogoW) + LogoStroke * 2.5f + GapAfterLogo) : 0.0f;
+		const float RawIntroW = PadOuter * 2.0f + EstLogoW + rText.Width + Outline;
+		const float MaxIntroW = std::max(260.0f, static_cast<float>(VideoW) * 0.92f);
+		if (RawIntroW > MaxIntroW) {
+			const float FitScale = MaxIntroW / RawIntroW;
+			FontSize = std::max(14.0f, FontSize * FitScale);
+			Outline = std::max(3.2f, Outline * FitScale);
+			GapAfterLogo = std::max(6.0f, GapAfterLogo * FitScale);
+			LogoH = std::max(24, static_cast<int>(std::lround(LogoH * FitScale)));
+			LogoW = std::max(28, static_cast<int>(std::lround(LogoH * Aspect)));
+			LogoStroke = std::max(2.2f, LogoStroke * FitScale);
+			rText = MeasureIntro(FontSize, Outline);
 		}
 
+		Gdiplus::Bitmap *pOutlinedLogo = GetOrCreateOutlinedCSNLogo(LogoW, LogoH, LogoStroke);
 		const float LogoDrawW = pOutlinedLogo ? static_cast<float>(pOutlinedLogo->GetWidth()) : 0.0f;
 		const float LogoDrawH = pOutlinedLogo ? static_cast<float>(pOutlinedLogo->GetHeight()) : 0.0f;
 
@@ -1085,17 +1367,13 @@ private:
 		if (BmpW <= 0 || BmpH <= 0)
 			return false;
 
-		m_hBitmap = CreateClearedDIB(BmpW, BmpH);
-		if (m_hBitmap == nullptr)
+		Gdiplus::Bitmap Surface(BmpW, BmpH, PixelFormat32bppPARGB);
+		if (Surface.GetLastStatus() != Gdiplus::Ok)
 			return false;
-		m_BmpW = BmpW;
-		m_BmpH = BmpH;
-
-		HDC hMemDC = ::CreateCompatibleDC(nullptr);
-		HGDIOBJ hOldBmp = ::SelectObject(hMemDC, m_hBitmap);
 
 		{
-			Gdiplus::Graphics G(hMemDC);
+			Gdiplus::Graphics G(&Surface);
+			G.Clear(Gdiplus::Color(0, 0, 0, 0));
 			G.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
 			G.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
 			G.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
@@ -1104,7 +1382,7 @@ private:
 			float CurX = PadOuter;
 			if (pOutlinedLogo) {
 				const float LogoY = PadOuter + (ContentH - LogoDrawH) * 0.5f;
-				G.DrawImage(pOutlinedLogo.get(), CurX, LogoY, LogoDrawW, LogoDrawH);
+				G.DrawImage(pOutlinedLogo, CurX, LogoY, LogoDrawW, LogoDrawH);
 				CurX += LogoDrawW + GapAfterLogo;
 			}
 
@@ -1115,8 +1393,11 @@ private:
 				FontSize, CurX - rText.X, TextY, Outline, Fmt);
 		}
 
-		::SelectObject(hMemDC, hOldBmp);
-		::DeleteDC(hMemDC);
+		m_hBitmap = CreateDIBFromPARGBBitmap(Surface);
+		if (m_hBitmap == nullptr)
+			return false;
+		m_BmpW = BmpW;
+		m_BmpH = BmpH;
 		return true;
 	}
 
@@ -1221,69 +1502,70 @@ private:
 		if (BmpW <= 0 || BmpH <= 0)
 			return false;
 
-		m_hBitmap = CreateClearedDIB(BmpW, BmpH);
-		if (m_hBitmap == nullptr)
-			return false;
-		m_BmpW = BmpW;
-		m_BmpH = BmpH;
-
 		const Gdiplus::Color SeverityColor = GetMagnitudeBadgeColor(m_Quake.Magnitud);
 
-		// Render main NHK telop bitmap
+		// Render main NHK telop onto a PixelFormat32bppPARGB surface for exact premultiplied alpha
 		{
-			HDC hMemDC = ::CreateCompatibleDC(nullptr);
-			HGDIOBJ hOldBmp = ::SelectObject(hMemDC, m_hBitmap);
-
-			Gdiplus::Graphics G(hMemDC);
-			G.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-			G.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
-			G.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
-
-			const float BadgeX = PadOuter;
-			const float BadgeY = PadOuter;
-			const Gdiplus::RectF BadgeRect(BadgeX, BadgeY, EffBadgeW, EffBadgeH);
+			Gdiplus::Bitmap Surface(BmpW, BmpH, PixelFormat32bppPARGB);
+			if (Surface.GetLastStatus() != Gdiplus::Ok)
+				return false;
 
 			{
-				Gdiplus::SolidBrush ShadowBrush(Gdiplus::Color(115, 0, 0, 0));
-				G.FillRectangle(&ShadowBrush, BadgeX + 2.0f, BadgeY + 2.0f, EffBadgeW, EffBadgeH);
-			}
-			{
-				Gdiplus::SolidBrush BadgeBrush(SeverityColor);
-				G.FillRectangle(&BadgeBrush, BadgeRect);
-			}
-			{
-				Gdiplus::LinearGradientBrush Sheen(
-					Gdiplus::PointF(BadgeX, BadgeY),
-					Gdiplus::PointF(BadgeX, BadgeY + EffBadgeH * 0.45f),
-					Gdiplus::Color(48, 255, 255, 255),
-					Gdiplus::Color(0, 255, 255, 255));
-				G.FillRectangle(&Sheen, BadgeX, BadgeY, EffBadgeW, EffBadgeH * 0.45f);
-			}
-			{
-				Gdiplus::Pen BorderPen(Gdiplus::Color(255, 0, 0, 0), BadgeBorder);
-				BorderPen.SetAlignment(Gdiplus::PenAlignmentInset);
-				G.DrawRectangle(&BorderPen, BadgeRect);
+				Gdiplus::Graphics G(&Surface);
+				G.Clear(Gdiplus::Color(0, 0, 0, 0));
+				G.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+				G.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+				G.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+
+				const float BadgeX = PadOuter;
+				const float BadgeY = PadOuter;
+				const Gdiplus::RectF BadgeRect(BadgeX, BadgeY, EffBadgeW, EffBadgeH);
+
+				{
+					Gdiplus::SolidBrush ShadowBrush(Gdiplus::Color(115, 0, 0, 0));
+					G.FillRectangle(&ShadowBrush, BadgeX + 2.0f, BadgeY + 2.0f, EffBadgeW, EffBadgeH);
+				}
+				{
+					Gdiplus::SolidBrush BadgeBrush(SeverityColor);
+					G.FillRectangle(&BadgeBrush, BadgeRect);
+				}
+				{
+					Gdiplus::LinearGradientBrush Sheen(
+						Gdiplus::PointF(BadgeX, BadgeY),
+						Gdiplus::PointF(BadgeX, BadgeY + EffBadgeH * 0.45f),
+						Gdiplus::Color(48, 255, 255, 255),
+						Gdiplus::Color(0, 255, 255, 255));
+					G.FillRectangle(&Sheen, BadgeX, BadgeY, EffBadgeW, EffBadgeH * 0.45f);
+				}
+				{
+					Gdiplus::Pen BorderPen(Gdiplus::Color(255, 0, 0, 0), BadgeBorder);
+					BorderPen.SetAlignment(Gdiplus::PenAlignmentInset);
+					G.DrawRectangle(&BorderPen, BadgeRect);
+				}
+
+				const float BadgeTextX = BadgeX + (EffBadgeW - rBT.Width) * 0.5f - rBT.X;
+				const float BadgeTextY = BadgeY + (EffBadgeH - rBT.Height) * 0.5f - rBT.Y;
+				DrawOutlinedBroadcastText(
+					G, BadgeText, FontFam, Gdiplus::FontStyleBold,
+					EffBadgeFont, BadgeTextX, BadgeTextY, EffBadgeOut, Fmt);
+
+				const float TextX = BadgeX + EffBadgeW + EffGap;
+				const float Line1Y = BadgeY + (EffBadgeH - rL1.Height) * 0.5f - rL1.Y;
+				DrawOutlinedBroadcastText(
+					G, Line1, FontFam, Gdiplus::FontStyleBold,
+					EffFont1, TextX - rL1.X, Line1Y, EffOut1, Fmt);
+
+				const float Line2Y = BadgeY + EffBadgeH + EffLineGap - rL2.Y;
+				DrawOutlinedBroadcastText(
+					G, Line2, FontFam, Gdiplus::FontStyleBold,
+					EffFont2, TextX - rL2.X, Line2Y, EffOut2, Fmt);
 			}
 
-			const float BadgeTextX = BadgeX + (EffBadgeW - rBT.Width) * 0.5f - rBT.X;
-			const float BadgeTextY = BadgeY + (EffBadgeH - rBT.Height) * 0.5f - rBT.Y;
-			DrawOutlinedBroadcastText(
-				G, BadgeText, FontFam, Gdiplus::FontStyleBold,
-				EffBadgeFont, BadgeTextX, BadgeTextY, EffBadgeOut, Fmt);
-
-			const float TextX = BadgeX + EffBadgeW + EffGap;
-			const float Line1Y = BadgeY + (EffBadgeH - rL1.Height) * 0.5f - rL1.Y;
-			DrawOutlinedBroadcastText(
-				G, Line1, FontFam, Gdiplus::FontStyleBold,
-				EffFont1, TextX - rL1.X, Line1Y, EffOut1, Fmt);
-
-			const float Line2Y = BadgeY + EffBadgeH + EffLineGap - rL2.Y;
-			DrawOutlinedBroadcastText(
-				G, Line2, FontFam, Gdiplus::FontStyleBold,
-				EffFont2, TextX - rL2.X, Line2Y, EffOut2, Fmt);
-
-			::SelectObject(hMemDC, hOldBmp);
-			::DeleteDC(hMemDC);
+			m_hBitmap = CreateDIBFromPARGBBitmap(Surface);
+			if (m_hBitmap == nullptr)
+				return false;
+			m_BmpW = BmpW;
+			m_BmpH = BmpH;
 		}
 
 		// Render optional independent CSN epicenter minimap bitmap
@@ -1301,79 +1583,79 @@ private:
 				const int MW = static_cast<int>(std::ceil(MapBoxW + ShadowPad));
 				const int MH = static_cast<int>(std::ceil(MapBoxH + ShadowPad));
 
-				m_hMapBitmap = CreateClearedDIB(MW, MH);
-				if (m_hMapBitmap != nullptr) {
-					m_MapBmpW = MW;
-					m_MapBmpH = MH;
-
-					HDC hMemDC = ::CreateCompatibleDC(nullptr);
-					HGDIOBJ hOldBmp = ::SelectObject(hMemDC, m_hMapBitmap);
-
-					Gdiplus::Graphics G(hMemDC);
-					G.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-					G.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
-					G.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
-					G.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
-
-					const float MapX = 1.0f;
-					const float MapY = 1.0f;
-					const float FrameW = std::max(2.0f, 2.5f * Scale);
-
+				Gdiplus::Bitmap MapSurface(MW, MH, PixelFormat32bppPARGB);
+				if (MapSurface.GetLastStatus() == Gdiplus::Ok) {
 					{
-						Gdiplus::SolidBrush MapShadow(Gdiplus::Color(135, 0, 0, 0));
-						G.FillRectangle(&MapShadow, MapX + 3.0f, MapY + 3.0f, MapBoxW, MapBoxH);
+						Gdiplus::Graphics G(&MapSurface);
+						G.Clear(Gdiplus::Color(0, 0, 0, 0));
+						G.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+						G.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+						G.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+						G.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+
+						const float MapX = 1.0f;
+						const float MapY = 1.0f;
+						const float FrameW = std::max(2.0f, 2.5f * Scale);
+
+						{
+							Gdiplus::SolidBrush MapShadow(Gdiplus::Color(135, 0, 0, 0));
+							G.FillRectangle(&MapShadow, MapX + 3.0f, MapY + 3.0f, MapBoxW, MapBoxH);
+						}
+						{
+							Gdiplus::SolidBrush HeaderBg(Gdiplus::Color(235, 14, 28, 56));
+							G.FillRectangle(&HeaderBg, MapX, MapY, MapBoxW, MapHeaderH);
+
+							const float AccentH = std::max(2.5f, 3.5f * Scale);
+							Gdiplus::SolidBrush AccentBrush(SeverityColor);
+							G.FillRectangle(&AccentBrush, MapX, MapY, MapBoxW, AccentH);
+
+							Gdiplus::Font HeaderFont(&FontFam, std::max(9.0f, 12.5f * Scale), Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+							Gdiplus::StringFormat CenterFmt;
+							CenterFmt.SetAlignment(Gdiplus::StringAlignmentCenter);
+							CenterFmt.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+							Gdiplus::SolidBrush HeaderTextBrush(Gdiplus::Color(255, 245, 248, 255));
+							Gdiplus::RectF HeaderRect(MapX, MapY + AccentH * 0.5f, MapBoxW, MapHeaderH - AccentH * 0.5f);
+							G.DrawString(L"EPICENTRO", -1, &HeaderFont, HeaderRect, &CenterFmt, &HeaderTextBrush);
+						}
+
+						const Gdiplus::RectF MapImgDst(MapX, MapY + MapHeaderH, MapBoxW, MapBoxH - MapHeaderH);
+						G.DrawImage(
+							pMapBmp.get(),
+							MapImgDst,
+							MapCrop.X, MapCrop.Y, MapCrop.Width, MapCrop.Height,
+							Gdiplus::UnitPixel);
+
+						if (!m_Quake.Latitude.empty() && !m_Quake.Longitude.empty()) {
+							const float FootH = std::max(15.0f, 19.0f * Scale);
+							const Gdiplus::RectF FootRect(MapX, MapY + MapBoxH - FootH, MapBoxW, FootH);
+							Gdiplus::SolidBrush FootBg(Gdiplus::Color(185, 8, 14, 26));
+							G.FillRectangle(&FootBg, FootRect);
+
+							const std::wstring Coords = m_Quake.Latitude + L"°, " + m_Quake.Longitude + L"°";
+							Gdiplus::Font FootFont(&FontFam, std::max(8.5f, 11.0f * Scale), Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+							Gdiplus::StringFormat CenterFmt;
+							CenterFmt.SetAlignment(Gdiplus::StringAlignmentCenter);
+							CenterFmt.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+							Gdiplus::SolidBrush FootTextBrush(Gdiplus::Color(245, 235, 242, 255));
+							G.DrawString(Coords.c_str(), -1, &FootFont, FootRect, &CenterFmt, &FootTextBrush);
+						}
+
+						{
+							Gdiplus::Pen InnerPen(Gdiplus::Color(185, 225, 238, 255), 1.0f);
+							InnerPen.SetAlignment(Gdiplus::PenAlignmentInset);
+							G.DrawRectangle(&InnerPen, MapX + FrameW, MapY + FrameW, MapBoxW - FrameW * 2.0f, MapBoxH - FrameW * 2.0f);
+
+							Gdiplus::Pen OuterPen(Gdiplus::Color(255, 0, 0, 0), FrameW);
+							OuterPen.SetAlignment(Gdiplus::PenAlignmentInset);
+							G.DrawRectangle(&OuterPen, MapX, MapY, MapBoxW, MapBoxH);
+						}
 					}
-					{
-						Gdiplus::SolidBrush HeaderBg(Gdiplus::Color(235, 14, 28, 56));
-						G.FillRectangle(&HeaderBg, MapX, MapY, MapBoxW, MapHeaderH);
 
-						const float AccentH = std::max(2.5f, 3.5f * Scale);
-						Gdiplus::SolidBrush AccentBrush(SeverityColor);
-						G.FillRectangle(&AccentBrush, MapX, MapY, MapBoxW, AccentH);
-
-						Gdiplus::Font HeaderFont(&FontFam, std::max(9.0f, 12.5f * Scale), Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
-						Gdiplus::StringFormat CenterFmt;
-						CenterFmt.SetAlignment(Gdiplus::StringAlignmentCenter);
-						CenterFmt.SetLineAlignment(Gdiplus::StringAlignmentCenter);
-						Gdiplus::SolidBrush HeaderTextBrush(Gdiplus::Color(255, 245, 248, 255));
-						Gdiplus::RectF HeaderRect(MapX, MapY + AccentH * 0.5f, MapBoxW, MapHeaderH - AccentH * 0.5f);
-						G.DrawString(L"EPICENTRO", -1, &HeaderFont, HeaderRect, &CenterFmt, &HeaderTextBrush);
+					m_hMapBitmap = CreateDIBFromPARGBBitmap(MapSurface);
+					if (m_hMapBitmap != nullptr) {
+						m_MapBmpW = MW;
+						m_MapBmpH = MH;
 					}
-
-					const Gdiplus::RectF MapImgDst(MapX, MapY + MapHeaderH, MapBoxW, MapBoxH - MapHeaderH);
-					G.DrawImage(
-						pMapBmp.get(),
-						MapImgDst,
-						MapCrop.X, MapCrop.Y, MapCrop.Width, MapCrop.Height,
-						Gdiplus::UnitPixel);
-
-					if (!m_Quake.Latitude.empty() && !m_Quake.Longitude.empty()) {
-						const float FootH = std::max(15.0f, 19.0f * Scale);
-						const Gdiplus::RectF FootRect(MapX, MapY + MapBoxH - FootH, MapBoxW, FootH);
-						Gdiplus::SolidBrush FootBg(Gdiplus::Color(185, 8, 14, 26));
-						G.FillRectangle(&FootBg, FootRect);
-
-						const std::wstring Coords = m_Quake.Latitude + L"°, " + m_Quake.Longitude + L"°";
-						Gdiplus::Font FootFont(&FontFam, std::max(8.5f, 11.0f * Scale), Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
-						Gdiplus::StringFormat CenterFmt;
-						CenterFmt.SetAlignment(Gdiplus::StringAlignmentCenter);
-						CenterFmt.SetLineAlignment(Gdiplus::StringAlignmentCenter);
-						Gdiplus::SolidBrush FootTextBrush(Gdiplus::Color(245, 235, 242, 255));
-						G.DrawString(Coords.c_str(), -1, &FootFont, FootRect, &CenterFmt, &FootTextBrush);
-					}
-
-					{
-						Gdiplus::Pen InnerPen(Gdiplus::Color(185, 225, 238, 255), 1.0f);
-						InnerPen.SetAlignment(Gdiplus::PenAlignmentInset);
-						G.DrawRectangle(&InnerPen, MapX + FrameW, MapY + FrameW, MapBoxW - FrameW * 2.0f, MapBoxH - FrameW * 2.0f);
-
-						Gdiplus::Pen OuterPen(Gdiplus::Color(255, 0, 0, 0), FrameW);
-						OuterPen.SetAlignment(Gdiplus::PenAlignmentInset);
-						G.DrawRectangle(&OuterPen, MapX, MapY, MapBoxW, MapBoxH);
-					}
-
-					::SelectObject(hMemDC, hOldBmp);
-					::DeleteDC(hMemDC);
 				}
 			}
 		}
@@ -1491,6 +1773,20 @@ private:
 		}
 
 		auto *pThis = reinterpret_cast<CQuakeOverlayWindow *>(::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+		if (uMsg == WM_NCDESTROY) {
+			if (pThis != nullptr) {
+				if (pThis->m_hwnd == hwnd) {
+					pThis->m_hwnd = nullptr;
+					pThis->m_Visible = false;
+					pThis->m_InIntro = false;
+				}
+				if (pThis->m_hwndMap == hwnd) {
+					pThis->m_hwndMap = nullptr;
+				}
+			}
+			::SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+			return ::DefWindowProcW(hwnd, uMsg, wParam, lParam);
+		}
 		if (pThis != nullptr)
 			return pThis->HandleMessage(hwnd, uMsg, wParam, lParam);
 		if (uMsg == WM_NCHITTEST)
@@ -1565,6 +1861,10 @@ private:
 	bool      m_InIntro         = false;
 	QuakeInfo m_Quake;
 	std::unique_ptr<Gdiplus::Bitmap> m_pCSNLogo;
+	std::unique_ptr<Gdiplus::Bitmap> m_pOutlinedCSNLogo;
+	int   m_CachedLogoW      = 0;
+	int   m_CachedLogoH      = 0;
+	float m_CachedLogoStroke = 0.0f;
 };
 
 // ---------------------------------------------------------------------------
@@ -1591,8 +1891,9 @@ public:
 	bool Initialize() override
 	{
 		Gdiplus::GdiplusStartupInput gdiInput;
-		if (Gdiplus::GdiplusStartup(&m_GdiToken, &gdiInput, nullptr) == Gdiplus::Ok)
-			m_GdiInitialized = true;
+		if (Gdiplus::GdiplusStartup(&m_GdiToken, &gdiInput, nullptr) != Gdiplus::Ok)
+			return false;
+		m_GdiInitialized = true;
 
 		InitIniPath();
 		LoadSettings();
@@ -1610,9 +1911,12 @@ public:
 
 	bool Finalize() override
 	{
+		::PlaySoundW(nullptr, nullptr, 0);
 		StopPollingThread();
 		m_Overlay.Destroy();
+		m_Overlay.UnregisterClass();
 		DestroyWorkerWindow();
+		::UnregisterClassW(kWorkerWndClass, g_hinstDLL);
 
 		if (m_GdiInitialized) {
 			Gdiplus::GdiplusShutdown(m_GdiToken);
@@ -1621,7 +1925,7 @@ public:
 		return true;
 	}
 
-	void TriggerTestAlert()
+	void TriggerTestAlert(const PluginSettings *pOverrideSettings = nullptr)
 	{
 		QuakeInfo Q;
 		{
@@ -1639,7 +1943,7 @@ public:
 			Q.Longitude     = L"-70.84";
 			Q.Source        = L"Muestra";
 		}
-		DisplayAlertOnUI(Q);
+		DisplayAlertOnUI(Q, pOverrideSettings);
 	}
 
 	std::wstring GetStatusSummary() const
@@ -1697,9 +2001,11 @@ private:
 		std::lock_guard<std::mutex> Lock(m_Mutex);
 		wchar_t szBuf[128] = {};
 		::GetPrivateProfileStringW(L"Settings", L"MinMagnitude", L"3.0", szBuf, _countof(szBuf), m_IniPath.c_str());
-		std::wstring MagStr(szBuf);
-		std::replace(MagStr.begin(), MagStr.end(), L',', L'.');
-		m_Settings.MinMagnitude = std::clamp(std::wcstod(MagStr.c_str(), nullptr), 0.0, 9.9);
+		double MagVal = 3.0;
+		if (ParseDoubleInvariant(szBuf, MagVal))
+			m_Settings.MinMagnitude = std::clamp(MagVal, 0.0, 9.9);
+		else
+			m_Settings.MinMagnitude = 3.0;
 
 		m_Settings.PollIntervalSec = std::clamp<int>(
 			::GetPrivateProfileIntW(L"Settings", L"PollIntervalSec", 30, m_IniPath.c_str()), 10, 600);
@@ -1776,6 +2082,7 @@ private:
 		if (m_PollThread.joinable())
 			return;
 
+		m_HttpCancel.Reset();
 		m_hStopEvent = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
 		m_hWakeEvent = ::CreateEventW(nullptr, FALSE, FALSE, nullptr);
 		m_PollThread = std::thread([this]() { PollLoop(); });
@@ -1785,6 +2092,7 @@ private:
 	{
 		if (m_hStopEvent != nullptr)
 			::SetEvent(m_hStopEvent);
+		m_HttpCancel.Cancel();
 		if (m_PollThread.joinable())
 			m_PollThread.join();
 		if (m_hStopEvent != nullptr) {
@@ -1802,25 +2110,38 @@ private:
 		bool FirstFetch = true;
 		std::wstring CachedMapUrl;
 		std::vector<uint8_t> CachedMapBytes;
+		ULONGLONG BoostrCooldownUntil = 0;
 
 		for (;;) {
 			QuakeInfo Q;
-			if (FetchLatestQuake(Q)) {
-				// Download CSN epicenter map JPEG on the background thread (cached per image URL)
-				if (!Q.ImageUrl.empty()) {
-					if (Q.ImageUrl == CachedMapUrl && !CachedMapBytes.empty()) {
-						Q.MapImageBytes = CachedMapBytes;
-					} else {
-						std::vector<uint8_t> ImgBytes;
-						if (HttpGetBytes(Q.ImageUrl, ImgBytes, 512 * 1024)) {
-							CachedMapUrl = Q.ImageUrl;
-							CachedMapBytes = ImgBytes;
-							Q.MapImageBytes = std::move(ImgBytes);
+			if (FetchLatestQuake(Q, BoostrCooldownUntil, &m_HttpCancel)) {
+				bool WantMinimap = false;
+				bool PrevHasLatest = false;
+				std::wstring PrevKey;
+				{
+					std::lock_guard<std::mutex> Lock(m_Mutex);
+					WantMinimap = m_Settings.ShowMinimap;
+					PrevHasLatest = m_HasLatest;
+					PrevKey = m_LastNotifiedKey;
+				}
+
+				// Download CSN epicenter map JPEG only when minimap is enabled (cached per image URL)
+				if (WantMinimap) {
+					if (!Q.ImageUrl.empty()) {
+						if (Q.ImageUrl == CachedMapUrl && !CachedMapBytes.empty()) {
+							Q.MapImageBytes = CachedMapBytes;
+						} else {
+							std::vector<uint8_t> ImgBytes;
+							if (HttpGetBytes(Q.ImageUrl, ImgBytes, 512 * 1024, nullptr, &m_HttpCancel)) {
+								CachedMapUrl = Q.ImageUrl;
+								CachedMapBytes = ImgBytes;
+								Q.MapImageBytes = std::move(ImgBytes);
+							}
 						}
+					} else if (PrevHasLatest && Q.MakeKey() == PrevKey && !CachedMapBytes.empty()) {
+						// Preserve already-cached map image if this cycle failed over to Gael Cloud
+						Q.MapImageBytes = CachedMapBytes;
 					}
-				} else if (m_HasLatest && Q.MakeKey() == m_LastNotifiedKey && !CachedMapBytes.empty()) {
-					// Preserve already-cached map image if this cycle failed over to Gael Cloud
-					Q.MapImageBytes = CachedMapBytes;
 				}
 
 				bool ShouldAlert = false;
@@ -1840,13 +2161,14 @@ private:
 						if (Q.Magnitud >= m_Settings.MinMagnitude)
 							ShouldAlert = true;
 					}
+
+					if (ShouldAlert)
+						m_PendingAlert = Q;
 				}
 				FirstFetch = false;
 
 				if (ShouldAlert && m_hwndWorker != nullptr) {
-					auto *pCopy = new QuakeInfo(Q);
-					if (!::PostMessageW(m_hwndWorker, WM_APP_NEW_QUAKE, 0, reinterpret_cast<LPARAM>(pCopy)))
-						delete pCopy;
+					::PostMessageW(m_hwndWorker, WM_APP_NEW_QUAKE, 0, 0);
 				}
 			}
 
@@ -1870,9 +2192,9 @@ private:
 		}
 	}
 
-	void DisplayAlertOnUI(const QuakeInfo &Quake)
+	void DisplayAlertOnUI(const QuakeInfo &Quake, const PluginSettings *pOverrideSettings = nullptr)
 	{
-		const PluginSettings Settings = GetSettingsCopy();
+		const PluginSettings Settings = (pOverrideSettings != nullptr) ? *pOverrideSettings : GetSettingsCopy();
 		PlayAlertChime(Settings);
 		m_Overlay.ShowAlert(m_pApp->GetAppWindow(), Quake, Settings);
 	}
@@ -1883,6 +2205,7 @@ private:
 		if (Enable) {
 			StartPollingThread();
 		} else {
+			::PlaySoundW(nullptr, nullptr, 0);
 			StopPollingThread();
 			m_Overlay.HideAlert();
 		}
@@ -1944,9 +2267,14 @@ private:
 		auto *pThis = reinterpret_cast<CSismosCLPlugin *>(::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
 		if (pThis != nullptr) {
 			if (uMsg == WM_APP_NEW_QUAKE) {
-				std::unique_ptr<QuakeInfo> pQuake(reinterpret_cast<QuakeInfo *>(lParam));
-				if (pThis->m_Enabled && pQuake && pQuake->IsValid())
-					pThis->DisplayAlertOnUI(*pQuake);
+				std::optional<QuakeInfo> Pending;
+				{
+					std::lock_guard<std::mutex> Lock(pThis->m_Mutex);
+					Pending = std::move(pThis->m_PendingAlert);
+					pThis->m_PendingAlert.reset();
+				}
+				if (pThis->m_Enabled && Pending && Pending->IsValid())
+					pThis->DisplayAlertOnUI(*Pending);
 				return 0;
 			}
 			if (uMsg == WM_APP_SYNC_POS) {
@@ -2008,9 +2336,9 @@ private:
 					PluginSettings S = pThis->GetSettingsCopy();
 					wchar_t szMag[32] = {};
 					::GetDlgItemTextW(hDlg, IDC_MIN_MAGNITUDE, szMag, _countof(szMag));
-					std::wstring MagStr(szMag);
-					std::replace(MagStr.begin(), MagStr.end(), L',', L'.');
-					S.MinMagnitude = std::clamp(std::wcstod(MagStr.c_str(), nullptr), 0.0, 9.9);
+					double MagVal = S.MinMagnitude;
+					if (ParseDoubleInvariant(szMag, MagVal))
+						S.MinMagnitude = std::clamp(MagVal, 0.0, 9.9);
 					S.PollIntervalSec = std::clamp<int>(static_cast<int>(::GetDlgItemInt(hDlg, IDC_POLL_INTERVAL, nullptr, FALSE)), 10, 600);
 					S.DisplayDuration = std::clamp<int>(static_cast<int>(::GetDlgItemInt(hDlg, IDC_DISPLAY_DURATION, nullptr, FALSE)), 3, 120);
 					const int Sel = static_cast<int>(::SendDlgItemMessageW(hDlg, IDC_POSITION, CB_GETCURSEL, 0, 0));
@@ -2034,9 +2362,11 @@ private:
 					return TRUE;
 
 				case IDC_TEST_ALERT:
-					pThis->ApplyNewSettings(ReadFromDialog());
-					pThis->TriggerTestAlert();
-					::SetDlgItemTextW(hDlg, IDC_STATUS_TEXT, pThis->GetStatusSummary().c_str());
+					{
+						const PluginSettings PreviewSettings = ReadFromDialog();
+						pThis->TriggerTestAlert(&PreviewSettings);
+						::SetDlgItemTextW(hDlg, IDC_STATUS_TEXT, pThis->GetStatusSummary().c_str());
+					}
 					return TRUE;
 
 				case IDOK:
@@ -2060,13 +2390,15 @@ private:
 	HWND                  m_hwndWorker     = nullptr;
 	std::wstring          m_IniPath;
 
-	mutable std::mutex    m_Mutex;
-	PluginSettings        m_Settings;
-	QuakeInfo             m_LatestQuake;
-	bool                  m_HasLatest      = false;
-	std::wstring          m_LastNotifiedKey;
+	mutable std::mutex       m_Mutex;
+	PluginSettings           m_Settings;
+	QuakeInfo                m_LatestQuake;
+	std::optional<QuakeInfo> m_PendingAlert;
+	bool                     m_HasLatest      = false;
+	std::wstring             m_LastNotifiedKey;
 
-	HANDLE                m_hStopEvent     = nullptr;
+	HttpCancelContext        m_HttpCancel;
+	HANDLE                   m_hStopEvent     = nullptr;
 	HANDLE                m_hWakeEvent     = nullptr;
 	std::thread           m_PollThread;
 

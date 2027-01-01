@@ -570,7 +570,8 @@ void CServiceInfo::CalcLayout(
 						m_ServiceInfo.NetworkID,
 						m_ServiceInfo.TransportStreamID,
 						pEvent->CommonEvent.ServiceID,
-						pEvent->CommonEvent.EventID);
+						pEvent->CommonEvent.EventID,
+						m_ServiceInfo.ScopeID);
 				if (pCommonEvent != nullptr)
 					pItem->SetCommonEvent(pCommonEvent);
 			}
@@ -831,18 +832,18 @@ int CServiceList::FindItemByIDs(WORD NetworkID, WORD TransportStreamID, WORD Ser
 }
 
 
-LibISDB::EventInfo *CServiceList::GetEventByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID, WORD EventID)
+LibISDB::EventInfo *CServiceList::GetEventByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID, WORD EventID, WORD ScopeID)
 {
-	CServiceInfo *pService = GetItemByIDs(NetworkID, TransportStreamID, ServiceID);
+	CServiceInfo *pService = GetItemByIDs(NetworkID, TransportStreamID, ServiceID, ScopeID);
 	if (pService == nullptr)
 		return nullptr;
 	return pService->GetEventByEventID(EventID);
 }
 
 
-const LibISDB::EventInfo *CServiceList::GetEventByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID, WORD EventID) const
+const LibISDB::EventInfo *CServiceList::GetEventByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID, WORD EventID, WORD ScopeID) const
 {
-	const CServiceInfo *pService = GetItemByIDs(NetworkID, TransportStreamID, ServiceID);
+	const CServiceInfo *pService = GetItemByIDs(NetworkID, TransportStreamID, ServiceID, ScopeID);
 	if (pService == nullptr)
 		return nullptr;
 	return pService->GetEventByEventID(EventID);
@@ -921,9 +922,11 @@ bool CProgramGuideBaseChannelProvider::GetGroupName(size_t Group, LPTSTR pszName
 	if (Group >= GetGroupCount() || pszName == nullptr || MaxName < 1)
 		return false;
 
+	const CLanguageManager &LangMgr = GetAppClass().LanguageManager;
+
 	if (HasAllChannelGroup()) {
 		if (Group == 0) {
-			StringCopy(pszName, TEXT("Todos los canales"), MaxName);
+			StringCopy(pszName, LangMgr.Translate(TEXT("Todos los canales")), MaxName);
 			return true;
 		}
 		Group--;
@@ -933,7 +936,7 @@ bool CProgramGuideBaseChannelProvider::GetGroupName(size_t Group, LPTSTR pszName
 	if (!IsStringEmpty(pszTuningSpaceName))
 		StringCopy(pszName, pszTuningSpaceName, MaxName);
 	else
-		StringFormat(pszName, MaxName, TEXT("Espacio de sintonización {}"), Group + 1);
+		StringVFormat(pszName, MaxName, LangMgr.Translate(TEXT("Espacio de sintonización {}")), Group + 1);
 
 	return true;
 }
@@ -1435,7 +1438,7 @@ bool CProgramGuide::RefreshService(uint16_t NetworkID, uint16_t TransportStreamI
 							SelectEvent(Select.ListIndex, EventIndex);
 					}
 					if (!m_CurEventItem.fSelected)
-						SelectEventByIDs(NetworkID, TransportStreamID, ServiceID, Select.EventID);
+						SelectEventByIDs(NetworkID, TransportStreamID, ServiceID, Select.EventID, ScopeID);
 				}
 			}
 
@@ -1527,7 +1530,9 @@ void CProgramGuide::CalcLayout()
 							for (int k = static_cast<int>(i) - 1; k >= 0; k--) {
 								ProgramGuide::CEventLayout *pPrevLayout = m_EventLayoutList[k];
 								const ProgramGuide::CServiceInfo *pPrevServiceInfo = pPrevLayout->GetServiceInfo();
-								if (pPrevServiceInfo->GetNetworkID() != pCommonEventInfo->NetworkID)
+								if (pPrevServiceInfo->GetNetworkID() != pCommonEventInfo->NetworkID
+										|| pPrevServiceInfo->GetTSID() != pCommonEventInfo->TransportStreamID
+										|| pPrevServiceInfo->GetScopeID() != pService->GetScopeID())
 									break;
 								if (pPrevServiceInfo->GetServiceID() == pCommonEventInfo->ServiceID) {
 									const int ItemIndex = pPrevLayout->FindItemByEventID(pCommonEventInfo->EventID);
@@ -1592,7 +1597,7 @@ void CProgramGuide::UpdateLayout()
 
 
 CProgramGuide::EventItemStatus CProgramGuide::GetEventItemStatus(
-	const ProgramGuide::CEventItem *pItem, EventItemStatus Mask) const
+	const ProgramGuide::CEventItem *pItem, EventItemStatus Mask, WORD ScopeID) const
 {
 	const LibISDB::EventInfo *pEventInfo = pItem->GetEventInfo();
 	const LibISDB::EventInfo *pOrigEventInfo = pEventInfo;
@@ -1603,7 +1608,7 @@ CProgramGuide::EventItemStatus CProgramGuide::GetEventItemStatus(
 
 	if (!!(Mask & EventItemStatus::Highlighted)) {
 		if (m_ProgramSearch.GetHighlightResult()
-				&& m_ProgramSearch.IsHitEvent(pEventInfo))
+				&& m_ProgramSearch.IsHitEvent(pEventInfo, ScopeID))
 			Status |= EventItemStatus::Highlighted;
 	}
 
@@ -1613,6 +1618,7 @@ CProgramGuide::EventItemStatus CProgramGuide::GetEventItemStatus(
 				&& pOrigEventInfo->NetworkID == m_CurrentChannel.NetworkID
 				&& pOrigEventInfo->TransportStreamID == m_CurrentChannel.TransportStreamID
 				&& pOrigEventInfo->ServiceID == m_CurrentChannel.ServiceID
+				&& ScopeID == m_CurrentChannel.ScopeID
 				&& pOrigEventInfo->EventID == m_CurrentEventID)
 			Status |= EventItemStatus::Current;
 	}
@@ -1662,7 +1668,7 @@ CProgramGuide::EventItemStatus CProgramGuide::GetEventItemStatus(
 
 void CProgramGuide::DrawEventBackground(
 	ProgramGuide::CEventItem *pItem, HDC hdc, const RECT &Rect,
-	Theme::CThemeDraw &ThemeDraw, CTextDraw &TextDraw, int LineHeight, int CurTimePos)
+	Theme::CThemeDraw &ThemeDraw, CTextDraw &TextDraw, int LineHeight, int CurTimePos, WORD ScopeID)
 {
 	const LibISDB::EventInfo *pEventInfo = pItem->GetEventInfo();
 	const LibISDB::EventInfo *pOrigEventInfo = pEventInfo;
@@ -1674,7 +1680,8 @@ void CProgramGuide::DrawEventBackground(
 			pItem,
 			EventItemStatus::Current |
 			EventItemStatus::Highlighted |
-			EventItemStatus::Filtered);
+			EventItemStatus::Filtered,
+			ScopeID);
 	const bool fCurrent = !!(ItemStatus & EventItemStatus::Current);
 	const bool fHighlighted = !!(ItemStatus & EventItemStatus::Highlighted);
 	const bool fFiltered = !!(ItemStatus & EventItemStatus::Filtered);
@@ -1870,14 +1877,15 @@ void CProgramGuide::DrawEventBackground(
 
 void CProgramGuide::DrawEventText(
 	ProgramGuide::CEventItem *pItem, HDC hdc, const RECT &Rect,
-	Theme::CThemeDraw &ThemeDraw, CTextDraw &TextDraw, int LineHeight)
+	Theme::CThemeDraw &ThemeDraw, CTextDraw &TextDraw, int LineHeight, WORD ScopeID)
 {
 	const EventItemStatus ItemStatus =
 		GetEventItemStatus(
 			pItem,
 			EventItemStatus::Current |
 			EventItemStatus::Highlighted |
-			EventItemStatus::Filtered);
+			EventItemStatus::Filtered,
+			ScopeID);
 	COLORREF TitleColor = m_EpgTheme.GetColor(CEpgTheme::COLOR_EVENTNAME);
 	COLORREF TextColor = m_EpgTheme.GetColor(CEpgTheme::COLOR_EVENTTEXT);
 
@@ -1953,10 +1961,12 @@ void CProgramGuide::DrawEventList(
 			if (pItem->GetItemColumns() > 1)
 				rcItem.right += (pItem->GetItemColumns() - 1) * m_ColumnWidth;
 
+			const WORD ScopeID = (pLayout->GetServiceInfo() != nullptr)
+				? pLayout->GetServiceInfo()->GetScopeID() : 0;
 			if (fBackground)
-				DrawEventBackground(pItem, hdc, rcItem, ThemeDraw, TextDraw, LineHeight, CurTimePos);
+				DrawEventBackground(pItem, hdc, rcItem, ThemeDraw, TextDraw, LineHeight, CurTimePos, ScopeID);
 			else
-				DrawEventText(pItem, hdc, rcItem, ThemeDraw, TextDraw, LineHeight);
+				DrawEventText(pItem, hdc, rcItem, ThemeDraw, TextDraw, LineHeight, ScopeID);
 		}
 	}
 
@@ -2906,13 +2916,18 @@ void CProgramGuide::SetCaption()
 	if (m_hwnd != nullptr && m_pFrame != nullptr) {
 		if (m_pEPGDatabase != nullptr) {
 			if (m_fEpgUpdating) {
+				const CLanguageManager &LangMgr = GetAppClass().LanguageManager;
 				TCHAR szText[256];
+				TCHAR szProgress[192];
 
-				StringFormat(
-					szText,
-					TITLE_TEXT TEXT(" - Obteniendo guía... [{}/{}] Restan aprox. {} min"),
+				StringVFormat(
+					szProgress,
+					LangMgr.Translate(TEXT(" - Obteniendo guía... [{}/{}] Restan aprox. {} min")),
 					m_EpgUpdateProgress.Pos + 1, m_EpgUpdateProgress.End,
 					(m_EpgUpdateProgress.RemainingTime + 59999) / 60000);
+				StringFormat(
+					szText, TEXT("{}{}"),
+					LangMgr.Translate(TITLE_TEXT), szProgress);
 				m_pFrame->SetCaption(szText);
 			} else {
 				DateInfo Info;
@@ -3620,9 +3635,9 @@ bool CProgramGuide::SetViewDay(int Day)
 
 
 // 指定された番組まで移動する
-bool CProgramGuide::JumpEvent(WORD NetworkID, WORD TSID, WORD ServiceID, WORD EventID)
+bool CProgramGuide::JumpEvent(WORD NetworkID, WORD TSID, WORD ServiceID, WORD EventID, WORD ScopeID)
 {
-	const int ServiceIndex = m_ServiceList.FindItemByIDs(NetworkID, TSID, ServiceID);
+	const int ServiceIndex = m_ServiceList.FindItemByIDs(NetworkID, TSID, ServiceID, ScopeID);
 	if (ServiceIndex < 0)
 		return false;
 	const ProgramGuide::CServiceInfo *pServiceInfo = m_ServiceList.GetItem(ServiceIndex);
@@ -3673,15 +3688,28 @@ bool CProgramGuide::JumpEvent(WORD NetworkID, WORD TSID, WORD ServiceID, WORD Ev
 		Pos.y = std::max(Size.cy - Page.cy, 0L);
 	SetScrollPos(Pos);
 
-	SelectEventByIDs(NetworkID, TSID, ServiceID, EventID);
+	SelectEventByIDs(NetworkID, TSID, ServiceID, EventID, ScopeID);
 
 	return true;
 }
 
 
-bool CProgramGuide::JumpEvent(const LibISDB::EventInfo &EventInfo)
+bool CProgramGuide::JumpEvent(const LibISDB::EventInfo &EventInfo, WORD ScopeID)
 {
-	return JumpEvent(EventInfo.NetworkID, EventInfo.TransportStreamID, EventInfo.ServiceID, EventInfo.EventID);
+	return JumpEvent(EventInfo.NetworkID, EventInfo.TransportStreamID, EventInfo.ServiceID, EventInfo.EventID, ScopeID);
+}
+
+
+void CProgramGuide::OnLanguageChanged()
+{
+	if (m_hwnd != nullptr) {
+		SetCaption();
+		if (m_pFrame != nullptr) {
+			m_pFrame->OnTimeRangeChanged();
+			m_pFrame->OnDateChanged();
+		}
+		Invalidate();
+	}
 }
 
 
@@ -4268,11 +4296,11 @@ bool CProgramGuide::SelectEventByPosition(int x, int y)
 }
 
 
-bool CProgramGuide::SelectEventByIDs(WORD NetworkID, WORD TSID, WORD ServiceID, WORD EventID)
+bool CProgramGuide::SelectEventByIDs(WORD NetworkID, WORD TSID, WORD ServiceID, WORD EventID, WORD ScopeID)
 {
 	int ListIndex, EventIndex;
 
-	if (!GetEventIndexByIDs(NetworkID, TSID, ServiceID, EventID, &ListIndex, &EventIndex))
+	if (!GetEventIndexByIDs(NetworkID, TSID, ServiceID, EventID, &ListIndex, &EventIndex, ScopeID))
 		return false;
 
 	return SelectEvent(ListIndex, EventIndex);
@@ -5426,7 +5454,10 @@ static int FindChannelFromChannelProvider(
 	const CProgramGuideChannelProvider *pChannelProvider,
 	const CChannelInfo &ChannelInfo)
 {
+	const CAppMain &App = GetAppClass();
+	const LibISDB::EPGDatabase::ServiceInfo TargetInfo = App.GetEPGServiceInfo(ChannelInfo);
 	const size_t GroupCount = pChannelProvider->GetGroupCount();
+	int FallbackGroup = -1;
 
 	for (size_t i = 0; i < GroupCount; i++) {
 		const size_t ChannelCount = pChannelProvider->GetChannelCount(i);
@@ -5434,27 +5465,33 @@ static int FindChannelFromChannelProvider(
 		for (size_t j = 0; j < ChannelCount; j++) {
 			const CChannelInfo *pChInfo = pChannelProvider->GetChannelInfo(i, j);
 
-			if (pChInfo->GetNetworkID() == ChannelInfo.GetNetworkID()
+			if (App.GetEPGServiceInfo(*pChInfo) == TargetInfo) {
+				return static_cast<int>(i);
+			}
+			if (FallbackGroup < 0
+					&& TargetInfo.ScopeID == 0
+					&& pChInfo->GetNetworkID() == ChannelInfo.GetNetworkID()
 					&& pChInfo->GetTransportStreamID() == ChannelInfo.GetTransportStreamID()
 					&& pChInfo->GetServiceID() == ChannelInfo.GetServiceID()) {
-				return static_cast<int>(i);
+				FallbackGroup = static_cast<int>(i);
 			}
 		}
 	}
 
-	return -1;
+	return FallbackGroup;
 }
 
 void CProgramGuide::CProgramSearchEventHandler::DoCommand(
 	int Command, const CSearchEventInfo *pEventInfo)
 {
+	const WORD ScopeID = GetAppClass().GetEPGServiceInfo(pEventInfo->GetChannelInfo()).ScopeID;
 	const ProgramGuide::CServiceInfo *pServiceInfo =
 		m_pProgramGuide->m_ServiceList.GetItemByIDs(
-			pEventInfo->NetworkID, pEventInfo->TransportStreamID, pEventInfo->ServiceID);
+			pEventInfo->NetworkID, pEventInfo->TransportStreamID, pEventInfo->ServiceID, ScopeID);
 
 	if (Command == CM_PROGRAMGUIDE_JUMPEVENT) {
 		if (pServiceInfo != nullptr) {
-			m_pProgramGuide->JumpEvent(*pEventInfo);
+			m_pProgramGuide->JumpEvent(*pEventInfo, ScopeID);
 		} else if (m_pProgramGuide->m_pChannelProviderManager != nullptr) {
 			if (m_pProgramGuide->m_pChannelProvider != nullptr) {
 				const int Group = FindChannelFromChannelProvider(
@@ -5462,7 +5499,7 @@ void CProgramGuide::CProgramSearchEventHandler::DoCommand(
 				if (Group >= 0) {
 					m_pProgramGuide->SetChannelProvider(
 						m_pProgramGuide->GetCurrentChannelProvider(), Group);
-					m_pProgramGuide->JumpEvent(*pEventInfo);
+					m_pProgramGuide->JumpEvent(*pEventInfo, ScopeID);
 					return;
 				}
 			}
@@ -5477,7 +5514,7 @@ void CProgramGuide::CProgramSearchEventHandler::DoCommand(
 						pChannelProvider, pEventInfo->GetChannelInfo());
 					if (Group >= 0) {
 						m_pProgramGuide->SetChannelProvider(static_cast<int>(i), Group);
-						m_pProgramGuide->JumpEvent(*pEventInfo);
+						m_pProgramGuide->JumpEvent(*pEventInfo, ScopeID);
 						return;
 					}
 				}
@@ -5855,7 +5892,7 @@ public:
 	}
 
 	LPCTSTR GetIDText() const override { return TEXT("Next"); }
-	LPCTSTR GetName() const override { return TEXT("Siguiente"); }
+	LPCTSTR GetName() const override { return GetAppClass().LanguageManager.Translate(TEXT("Siguiente")); }
 
 	void Draw(HDC hdc, const RECT &ItemRect, const RECT &DrawRect, DrawFlag Flags) override
 	{

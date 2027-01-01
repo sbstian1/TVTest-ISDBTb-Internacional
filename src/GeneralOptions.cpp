@@ -56,6 +56,8 @@ bool CGeneralOptions::Apply(DWORD Flags)
 
 	if ((Flags & UPDATE_LANGUAGE) != 0) {
 		App.LanguageManager.LoadLanguage(m_Language.c_str());
+		App.Epg.ProgramGuide.OnLanguageChanged();
+		App.Panel.UpdateContent();
 	}
 
 	return true;

@@ -119,6 +119,7 @@ namespace TVTest
 				CEpgDataStore *pEpgDataStore, const String &EpgDataPath,
 				CEpgDataLoader *pEdcbDataLoader, const String &EdcbDataFolder,
 				const String &XmltvSource,
+				std::vector<CChannelInfo> &&XmltvChannels,
 				CEpgFileLoadEventHandler *pEventHandler);
 			bool IsLoading();
 			bool IsEpgDataLoading();
@@ -143,6 +144,7 @@ namespace TVTest
 			CEpgDataLoader *m_pEdcbDataLoader = nullptr;
 			String m_EdcbDataFolder;
 			String m_XmltvSource;
+			std::vector<CChannelInfo> m_XmltvChannels;
 			CEpgFileLoadEventHandler *m_pEventHandler = nullptr;
 			HANDLE m_hThread = nullptr;
 			HANDLE m_hAbortEvent = nullptr;

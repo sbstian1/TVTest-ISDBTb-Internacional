@@ -114,7 +114,12 @@ INT_PTR CAboutDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam
 				_MSC_FULL_VER / 10000000, (_MSC_FULL_VER / 100000) % 100, _MSC_FULL_VER % 100000, _MSC_BUILD
 #endif
 				);
-			::GetWindowText(hwndInfo, szText + Length, static_cast<int>(lengthof(szText) - Length));
+			TCHAR szInfoRaw[256] = {};
+			::GetWindowText(hwndInfo, szInfoRaw, lengthof(szInfoRaw));
+			StringCopy(
+				szText + Length,
+				GetAppClass().LanguageManager.Translate(szInfoRaw),
+				lengthof(szText) - Length);
 			::SetWindowText(hwndInfo, szText);
 			RECT rcText = {0, 0, 0, 0};
 			::DrawText(hdc, szText, -1, &rcText, DT_CALCRECT | DT_NOPREFIX);

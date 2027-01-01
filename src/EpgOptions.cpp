@@ -220,12 +220,17 @@ bool CEpgOptions::LoadEpgFile(
 		pEdcbDataLoader = m_EpgDataLoader.get();
 	}
 
+	std::vector<CChannelInfo> XmltvChannels;
+	if (!XmltvSource.empty())
+		CXmltvLoader::CollectKnownChannels(&XmltvChannels);
+
 	auto Loader = std::make_shared<CEpgFileLoader>();
 	if (!Loader->StartLoading(
 				pEPGDatabase,
 				pEpgDataStore, EpgDataPath,
 				pEdcbDataLoader, EdcbDataFolder,
 				XmltvSource,
+				std::move(XmltvChannels),
 				pEventHandler)) {
 		return false;
 	}
@@ -705,6 +710,7 @@ bool CEpgOptions::CEpgFileLoader::StartLoading(
 	CEpgDataStore *pEpgDataStore, const String &EpgDataPath,
 	CEpgDataLoader *pEdcbDataLoader, const String &EdcbDataFolder,
 	const String &XmltvSource,
+	std::vector<CChannelInfo> &&XmltvChannels,
 	CEpgFileLoadEventHandler *pEventHandler)
 {
 	if (m_hThread != nullptr) {
@@ -726,6 +732,7 @@ bool CEpgOptions::CEpgFileLoader::StartLoading(
 	m_EdcbDataFolder = EdcbDataFolder;
 	m_pEdcbDataLoader = pEdcbDataLoader;
 	m_XmltvSource = XmltvSource;
+	m_XmltvChannels = std::move(XmltvChannels);
 	m_pEventHandler = pEventHandler;
 
 	m_hAbortEvent = ::CreateEvent(nullptr, TRUE, FALSE, nullptr);
@@ -845,7 +852,8 @@ void CEpgOptions::CEpgFileLoader::LoadMain()
 	if (!m_XmltvSource.empty() && m_pEPGDatabase != nullptr) {
 		GetAppClass().AddLog(TEXT("Cargando respaldo EPG XMLTV desde \"{}\"..."), m_XmltvSource);
 		CXmltvLoader::LoadResult Res;
-		if (CXmltvLoader::LoadAndMerge(m_XmltvSource.c_str(), m_pEPGDatabase, m_hAbortEvent, &Res)) {
+		if (CXmltvLoader::LoadAndMerge(
+					m_XmltvSource.c_str(), m_pEPGDatabase, m_hAbortEvent, &Res, &m_XmltvChannels)) {
 			GetAppClass().AddLog(
 				TEXT("Respaldo XMLTV cargado: {} canales coincidentes, {} eventos."),
 				Res.ChannelsMatched, Res.EventsAdded);

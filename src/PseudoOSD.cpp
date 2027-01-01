@@ -694,13 +694,20 @@ void CPseudoOSD::UpdateLayeredWindow()
 		}
 
 		Bitmap.Attach(CanvasImage.CreateBitmap());
+		if (!Bitmap.IsCreated()) {
+			::DeleteDC(hdcSrc);
+			::ReleaseDC(m_hwnd, hdc);
+			return;
+		}
 		hbmOld = DrawUtil::SelectObject(hdcSrc, Bitmap);
 	}
 
-	SIZE sz = {Width, Height};
-	POINT ptSrc = {0, 0};
-	BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
-	::UpdateLayeredWindow(m_hwnd, hdc, nullptr, &sz, hdcSrc, &ptSrc, 0, &blend, ULW_ALPHA);
+	if (m_hwnd != nullptr && ::IsWindow(m_hwnd)) {
+		SIZE sz = {Width, Height};
+		POINT ptSrc = {0, 0};
+		BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+		::UpdateLayeredWindow(m_hwnd, hdc, nullptr, &sz, hdcSrc, &ptSrc, 0, &blend, ULW_ALPHA);
+	}
 
 	::SelectObject(hdcSrc, hbmOld);
 	::DeleteDC(hdcSrc);

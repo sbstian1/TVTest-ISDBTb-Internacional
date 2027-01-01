@@ -353,7 +353,25 @@ namespace TVTest
 		bool Search(LPCTSTR pszKeyword);
 		bool SetHighlightResult(bool fHighlight);
 		bool GetHighlightResult() const { return m_fHighlightResult; }
-		bool IsHitEvent(const LibISDB::EventInfo *pEventInfo) const;
+		struct ResultMapKey
+		{
+			WORD NetworkID;
+			WORD TransportStreamID;
+			WORD ServiceID;
+			WORD ScopeID;
+			WORD EventID;
+
+			bool operator<(const ResultMapKey &rhs) const noexcept
+			{
+				if (NetworkID != rhs.NetworkID) return NetworkID < rhs.NetworkID;
+				if (TransportStreamID != rhs.TransportStreamID) return TransportStreamID < rhs.TransportStreamID;
+				if (ServiceID != rhs.ServiceID) return ServiceID < rhs.ServiceID;
+				if (ScopeID != rhs.ScopeID) return ScopeID < rhs.ScopeID;
+				return EventID < rhs.EventID;
+			}
+		};
+
+		bool IsHitEvent(const LibISDB::EventInfo *pEventInfo, WORD ScopeID = 0) const;
 		const CEventSearchOptions &GetOptions() const { return m_Options; }
 		CEventSearchOptions &GetOptions() { return m_Options; }
 		void SetResultListHeight(int Height);
@@ -368,7 +386,7 @@ namespace TVTest
 		CEventSearchSettings m_SearchSettings;
 		CEventSearcher m_Searcher;
 		CEventSearchSettingsDialog m_SearchSettingsDialog;
-		std::map<ULONGLONG, CSearchEventInfo*> m_ResultMap;
+		std::map<ResultMapKey, CSearchEventInfo*> m_ResultMap;
 		bool m_fHighlightResult = true;
 		int m_SortColumn = -1;
 		bool m_fSortDescending = false;

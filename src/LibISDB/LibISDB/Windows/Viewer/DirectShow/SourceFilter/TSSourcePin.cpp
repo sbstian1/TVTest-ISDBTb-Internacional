@@ -201,7 +201,8 @@ bool TSSourcePin::InputData(DataBuffer *pData)
 void TSSourcePin::Reset()
 {
 	m_SrcStream.Reset();
-	m_NewSegment.store(true, std::memory_order_release); m_PendingDiscontinuity = false;
+	m_NewSegment.store(true, std::memory_order_release);
+	m_PendingDiscontinuity.store(false, std::memory_order_release);
 }
 
 
@@ -311,7 +312,8 @@ void TSSourcePin::StreamingLoop()
 {
 	::CoInitialize(nullptr);
 
-	m_NewSegment.store(true, std::memory_order_release); m_PendingDiscontinuity = false;
+	m_NewSegment.store(true, std::memory_order_release);
+	m_PendingDiscontinuity.store(false, std::memory_order_release);
 
 	StreamingThread::StreamingLoop();
 
@@ -351,7 +353,7 @@ bool TSSourcePin::ProcessStream()
 		if (m_NewSegment.exchange(false, std::memory_order_acq_rel)) {
 			DeliverNewSegment(0, std::numeric_limits<REFERENCE_TIME>::max(), 1.0);
 			// サンプルを送れなかった場合も次のサンプルに引き継ぐ
-			m_PendingDiscontinuity = true;
+			m_PendingDiscontinuity.store(true, std::memory_order_release);
 		}
 
 		IMediaSample *pSample = nullptr;
@@ -376,9 +378,11 @@ bool TSSourcePin::ProcessStream()
 						}
 					}
 					pSample->SetActualDataLength(static_cast<long>(Size * TS_PACKET_SIZE));
-					pSample->SetDiscontinuity((m_PendingDiscontinuity || m_SrcStream.ConsumeDiscontinuity()) ? TRUE : FALSE);
+					const bool bStreamDiscontinuity = m_SrcStream.ConsumeDiscontinuity();
+					const bool bPendingDiscontinuity = m_PendingDiscontinuity.exchange(false, std::memory_order_acq_rel);
+					pSample->SetDiscontinuity((bPendingDiscontinuity || bStreamDiscontinuity) ? TRUE : FALSE);
 					Deliver(pSample);
-					m_PendingDiscontinuity = false;
+
 				}
 			}
 			// GetPointer() が失敗した場合も解放しないとアロケータのサンプルが尽きる

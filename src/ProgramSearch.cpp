@@ -1002,12 +1002,15 @@ constexpr int GENRE_LPARAM_LEVEL1(LPARAM lParam) { return static_cast<int>(lPara
 constexpr int GENRE_LPARAM_LEVEL2(LPARAM lParam) { return static_cast<SHORT>(static_cast<WORD>(lParam & 0xFFFF)); }
 
 
-static ULONGLONG GetResultMapKey(const LibISDB::EventInfo *pEventInfo)
+static CProgramSearchDialog::ResultMapKey GetResultMapKey(const LibISDB::EventInfo *pEventInfo, WORD ScopeID)
 {
-	return (static_cast<ULONGLONG>(pEventInfo->NetworkID) << 48)
-		| (static_cast<ULONGLONG>(pEventInfo->TransportStreamID) << 32)
-		| (static_cast<DWORD>(pEventInfo->ServiceID) << 16)
-		| pEventInfo->EventID;
+	return {
+		pEventInfo->NetworkID,
+		pEventInfo->TransportStreamID,
+		pEventInfo->ServiceID,
+		ScopeID,
+		pEventInfo->EventID
+	};
 }
 
 }
@@ -1409,7 +1412,9 @@ INT_PTR CEventSearchSettingsDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam,
 					pSettings->Name.c_str());
 			}
 
-			DlgComboBox_SetCueBanner(hDlg, IDC_EVENTSEARCH_SETTINGSLIST, TEXT("Nombre del perfil"));
+			DlgComboBox_SetCueBanner(
+				hDlg, IDC_EVENTSEARCH_SETTINGSLIST,
+				GetAppClass().LanguageManager.Translate(TEXT("Nombre del perfil")));
 		}
 
 		// 検索対象
@@ -1519,8 +1524,13 @@ INT_PTR CEventSearchSettingsDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam,
 				const HWND hwndComboBox = ::GetDlgItem(hDlg, IDC_EVENTSEARCH_SETTINGSLIST);
 				TCHAR szName[CEventSearchSettings::MAX_NAME_LENGTH];
 
+				const CLanguageManager &LangMgr = GetAppClass().LanguageManager;
 				if (::GetWindowText(hwndComboBox, szName, lengthof(szName)) < 1) {
-					::MessageBox(hDlg, TEXT("Por favor, ingrese un nombre."), TEXT("Guardar configuración"), MB_OK | MB_ICONEXCLAMATION);
+					::MessageBox(
+						hDlg,
+						LangMgr.Translate(TEXT("Por favor, ingrese un nombre.")),
+						LangMgr.Translate(TEXT("Guardar configuración")),
+						MB_OK | MB_ICONEXCLAMATION);
 					SetDlgItemFocus(hDlg, IDC_EVENTSEARCH_SETTINGSLIST);
 					return TRUE;
 				}
@@ -1542,10 +1552,13 @@ INT_PTR CEventSearchSettingsDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam,
 
 				TCHAR szText[lengthof(szName) + 64];
 				if (pSettings == nullptr)
-					StringFormat(szText, TEXT("Configuración \"{}\" guardada."), szName);
+					StringVFormat(szText, LangMgr.Translate(TEXT("Configuración \"{}\" guardada.")), szName);
 				else
-					StringFormat(szText, TEXT("Configuración \"{}\" sobrescrita."), szName);
-				::MessageBox(hDlg, szText, TEXT("Guardar configuración"), MB_OK | MB_ICONINFORMATION);
+					StringVFormat(szText, LangMgr.Translate(TEXT("Configuración \"{}\" sobrescrita.")), szName);
+				::MessageBox(
+					hDlg, szText,
+					LangMgr.Translate(TEXT("Guardar configuración")),
+					MB_OK | MB_ICONINFORMATION);
 			}
 			return TRUE;
 
@@ -1564,9 +1577,13 @@ INT_PTR CEventSearchSettingsDialog::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam,
 
 						ComboBox_DeleteString(hwndComboBox, Index);
 
+						const CLanguageManager &LangMgr = GetAppClass().LanguageManager;
 						TCHAR szText[lengthof(szName) + 64];
-						StringFormat(szText, TEXT("Configuración \"{}\" eliminada."), szName);
-						::MessageBox(hDlg, szText, TEXT("Eliminar configuración"), MB_OK | MB_ICONINFORMATION);
+						StringVFormat(szText, LangMgr.Translate(TEXT("Configuración \"{}\" eliminada.")), szName);
+						::MessageBox(
+							hDlg, szText,
+							LangMgr.Translate(TEXT("Eliminar configuración")),
+							MB_OK | MB_ICONINFORMATION);
 					}
 				}
 			}
@@ -1917,11 +1934,11 @@ bool CProgramSearchDialog::SetHighlightResult(bool fHighlight)
 }
 
 
-bool CProgramSearchDialog::IsHitEvent(const LibISDB::EventInfo *pEventInfo) const
+bool CProgramSearchDialog::IsHitEvent(const LibISDB::EventInfo *pEventInfo, WORD ScopeID) const
 {
 	if (pEventInfo == nullptr)
 		return false;
-	return m_ResultMap.find(GetResultMapKey(pEventInfo)) != m_ResultMap.end();
+	return m_ResultMap.find(GetResultMapKey(pEventInfo, ScopeID)) != m_ResultMap.end();
 }
 
 
@@ -2332,7 +2349,8 @@ bool CProgramSearchDialog::AddSearchResult(CSearchEventInfo *pEventInfo)
 	//lvi.pszText = szText;
 	ListView_SetItem(hwndList, &lvi);
 
-	m_ResultMap.emplace(GetResultMapKey(pEventInfo), pEventInfo);
+	const WORD ScopeID = GetAppClass().GetEPGServiceInfo(pEventInfo->GetChannelInfo()).ScopeID;
+	m_ResultMap.emplace(GetResultMapKey(pEventInfo, ScopeID), pEventInfo);
 
 	return true;
 }
@@ -2654,7 +2672,10 @@ void CProgramSearchDialog::OnSearch()
 
 		if (Settings.fRegExp) {
 			if (!m_Searcher.InitializeRegExp()) {
-				::MessageBox(m_hDlg, TEXT("No se puede utilizar la expresión regular."), nullptr, MB_OK | MB_ICONEXCLAMATION);
+				::MessageBox(
+					m_hDlg,
+					GetAppClass().LanguageManager.Translate(TEXT("No se puede utilizar la expresión regular.")),
+					nullptr, MB_OK | MB_ICONEXCLAMATION);
 				return;
 			}
 		}
@@ -2672,22 +2693,30 @@ void CProgramSearchDialog::OnSearch()
 		SortSearchResult();
 	::SetCursor(hcurOld);
 
-	TCHAR szStatus[CEventSearchSettings::MAX_KEYWORD_LENGTH + 64];
+	const CLanguageManager &LangMgr = GetAppClass().LanguageManager;
+	TCHAR szStatus[CEventSearchSettings::MAX_KEYWORD_LENGTH + 128];
+	TCHAR szPart[CEventSearchSettings::MAX_KEYWORD_LENGTH + 64];
 	CStaticStringFormatter StatusFormat(szStatus, lengthof(szStatus));
 	if (!m_SearchSettings.Keyword.empty()) {
 		if (m_SearchSettings.fGenre)
-			StatusFormat.Append(TEXT("De géneros seleccionados: "));
-		StatusFormat.AppendFormat(TEXT("Programas que coinciden con \"{}\""), m_SearchSettings.Keyword);
+			StatusFormat.Append(LangMgr.Translate(TEXT("De géneros seleccionados: ")));
+		StringVFormat(
+			szPart,
+			LangMgr.Translate(TEXT("Programas que coinciden con \"{}\"")),
+			m_SearchSettings.Keyword);
+		StatusFormat.Append(szPart);
 	} else {
 		if (m_SearchSettings.fGenre)
-			StatusFormat.Append(TEXT("Programas del género seleccionado"));
+			StatusFormat.Append(LangMgr.Translate(TEXT("Programas del género seleccionado")));
 		else
-			StatusFormat.Append(TEXT("Todos los programas"));
+			StatusFormat.Append(LangMgr.Translate(TEXT("Todos los programas")));
 	}
-	StatusFormat.AppendFormat(
-		TEXT(" {} resultados ({}.{:02} s)"),
+	StringVFormat(
+		szPart,
+		LangMgr.Translate(TEXT(" {} resultados ({}.{:02} s)")),
 		ListView_GetItemCount(::GetDlgItem(m_hDlg, IDC_PROGRAMSEARCH_RESULT)),
 		SearchTime / 1000, SearchTime / 10 % 100);
+	StatusFormat.Append(szPart);
 	::SetDlgItemText(m_hDlg, IDC_PROGRAMSEARCH_STATUS, StatusFormat.GetString());
 
 	m_pEventHandler->OnEndSearch();

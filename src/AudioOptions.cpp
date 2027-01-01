@@ -280,7 +280,7 @@ INT_PTR CAudioOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lPara
 	case WM_INITDIALOG:
 		{
 			int Sel = 0;
-			DlgComboBox_AddString(hDlg, IDC_OPTIONS_AUDIODEVICE, TEXT("Predeterminado"));
+			DlgComboBox_AddString(hDlg, IDC_OPTIONS_AUDIODEVICE, GetAppClass().LanguageManager.Translate(TEXT("Predeterminado")));
 			LibISDB::DirectShow::DeviceEnumerator DevEnum;
 			if (DevEnum.EnumDevice(CLSID_AudioRendererCategory)
 					&& DevEnum.GetFilterList(&m_AudioDeviceList)) {
@@ -349,8 +349,9 @@ INT_PTR CAudioOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lPara
 					break;
 				std::string Version;
 				LibISDB::ViewerFilter::GetAACDecoderVersion(Type, &Version);
-				WCHAR szVersionW[64];
-				::MultiByteToWideChar(CP_ACP, 0, Version.c_str(), -1, szVersionW, lengthof(szVersionW));
+				WCHAR szVersionW[64] = {};
+				::MultiByteToWideChar(CP_ACP, 0, Version.c_str(), -1, szVersionW, lengthof(szVersionW) - 1);
+				szVersionW[lengthof(szVersionW) - 1] = L'\0';
 				String Text;
 				StringFormat(&Text, TEXT("{} ({})"), pszDecoder, szVersionW);
 				DlgComboBox_AddString(hDlg, IDC_OPTIONS_AACDECODER, Text.c_str());

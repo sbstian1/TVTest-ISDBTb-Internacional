@@ -91,7 +91,7 @@ bool AACDecoder::Decode(const uint8_t *pData, size_t *pDataSize, ReturnArg<Decod
 			m_DecodeError = true;
 			return false;
 		}
-		if (Info->SampleCount > 0)
+		if (Info->SampleCount > 0 && !Info->Discontinuity)
 			m_DecodeError = false;
 		return true;
 	}

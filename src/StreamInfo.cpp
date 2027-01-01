@@ -22,6 +22,7 @@
 #include "TVTest.h"
 #include "AppMain.h"
 #include "StreamInfo.h"
+#include "EpgUtil.h"
 #include "DialogUtil.h"
 #include "LibISDB/LibISDB/TS/TSInformation.hpp"
 #include "resource.h"
@@ -624,11 +625,15 @@ void CStreamInfoPage::SetService()
 
 				for (size_t j = 0; j < NetworkInfo.SIParameterList.size(); j++) {
 					const LibISDB::AnalyzerFilter::SIParameterInfo &SIParameter = NetworkInfo.SIParameterList[j];
+					TCHAR szUpdateDate[32];
+					EpgUtil::FormatDate(
+						SIParameter.UpdateTime.Year, SIParameter.UpdateTime.Month, SIParameter.UpdateTime.Day,
+						-1, szUpdateDate, lengthof(szUpdateDate), true);
 					StringFormat(
 						szText,
-						TEXT("Versión {} / Fecha de act. {}/{:02}/{:02}"),
+						TEXT("Versión {} / Fecha de act. {}"),
 						SIParameter.ParameterVersion,
-						SIParameter.UpdateTime.Year, SIParameter.UpdateTime.Month, SIParameter.UpdateTime.Day);
+						szUpdateDate);
 					tvis.hParent = hSIParameterRoot;
 					HTREEITEM hSIParameterItem = TreeView_InsertItem(hwndTree, &tvis);
 

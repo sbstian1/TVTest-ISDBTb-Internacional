@@ -483,11 +483,35 @@ bool CXmltvLoader::IsHttpUrl(LPCTSTR pszSource)
 }
 
 
+void CXmltvLoader::CollectKnownChannels(std::vector<CChannelInfo> *pChannels)
+{
+	if (pChannels == nullptr)
+		return;
+	pChannels->clear();
+
+	CAppMain &App = GetAppClass();
+	if (const CChannelList *pCurList = App.ChannelManager.GetAllChannelList()) {
+		for (int i = 0; i < pCurList->NumChannels(); i++) {
+			if (const CChannelInfo *pCh = pCurList->GetChannelInfo(i))
+				pChannels->push_back(*pCh);
+		}
+	}
+	CChannelList AllServices;
+	if (App.DriverManager.GetAllServiceList(&AllServices)) {
+		for (int i = 0; i < AllServices.NumChannels(); i++) {
+			if (const CChannelInfo *pCh = AllServices.GetChannelInfo(i))
+				pChannels->push_back(*pCh);
+		}
+	}
+}
+
+
 bool CXmltvLoader::LoadAndMerge(
 	LPCTSTR pszSource,
 	LibISDB::EPGDatabase *pEPGDatabase,
 	HANDLE hAbortEvent,
-	LoadResult *pResult)
+	LoadResult *pResult,
+	const std::vector<CChannelInfo> *pChannelSnapshot)
 {
 	if (pResult != nullptr)
 		*pResult = LoadResult{};
@@ -510,15 +534,14 @@ bool CXmltvLoader::LoadAndMerge(
 
 	// Build lookup map of TVTest's known channels/services
 	std::map<std::wstring, std::vector<ServiceKeyTriple>> ChannelLookup;
-	CAppMain &App = GetAppClass();
-	if (const CChannelList *pCurList = App.ChannelManager.GetAllChannelList()) {
-		for (int i = 0; i < pCurList->NumChannels(); i++)
-			RegisterKnownChannel(*pCurList->GetChannelInfo(i), &ChannelLookup);
-	}
-	CChannelList AllServices;
-	if (App.DriverManager.GetAllServiceList(&AllServices)) {
-		for (int i = 0; i < AllServices.NumChannels(); i++)
-			RegisterKnownChannel(*AllServices.GetChannelInfo(i), &ChannelLookup);
+	if (pChannelSnapshot != nullptr) {
+		for (const CChannelInfo &Ch : *pChannelSnapshot)
+			RegisterKnownChannel(Ch, &ChannelLookup);
+	} else {
+		std::vector<CChannelInfo> LocalChannels;
+		CollectKnownChannels(&LocalChannels);
+		for (const CChannelInfo &Ch : LocalChannels)
+			RegisterKnownChannel(Ch, &ChannelLookup);
 	}
 	if (ChannelLookup.empty())
 		return false;
@@ -641,7 +664,7 @@ bool CXmltvLoader::LoadAndMerge(
 									Event.StartTime = StartTime;
 									Event.Duration = static_cast<uint32_t>(DiffSec);
 									Event.RunningStatus = 0;
-									Event.FreeCAMode = true;
+									Event.FreeCAMode = false;
 									Event.EventName = Title;
 									Event.EventText = EventText;
 									Event.Type = LibISDB::EventInfo::TypeFlag::Basic;

@@ -792,13 +792,18 @@ void BonDriverSourceFilter::StreamingMain()
 
 			Lock.Lock();
 			m_RequestQueue.pop_front();
-			// Skip paired downstream Reset if SetChannel failed so the current mux is not disrupted
+			// Skip paired PurgeStream and downstream Reset if SetChannel failed so the current mux is not disrupted
 			if (!m_RequestResult
 					&& (Request.Type == StreamingRequest::RequestType::SetChannel
-						|| Request.Type == StreamingRequest::RequestType::SetChannel2)
-					&& !m_RequestQueue.empty()
-					&& m_RequestQueue.front().Type == StreamingRequest::RequestType::Reset) {
-				m_RequestQueue.pop_front();
+						|| Request.Type == StreamingRequest::RequestType::SetChannel2)) {
+				if (!m_RequestQueue.empty()
+						&& m_RequestQueue.front().Type == StreamingRequest::RequestType::PurgeStream) {
+					m_RequestQueue.pop_front();
+				}
+				if (!m_RequestQueue.empty()
+						&& m_RequestQueue.front().Type == StreamingRequest::RequestType::Reset) {
+					m_RequestQueue.pop_front();
+				}
 			}
 			m_RequestProcessed.NotifyOne();
 

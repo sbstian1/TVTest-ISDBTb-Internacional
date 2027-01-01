@@ -1808,7 +1808,7 @@ void AudioDecoderFilter::ADPESHandler::OnPESPacket(const PESParser *pParser, con
 				&& (PrivData[6] == 0x31 || PrivData[6] == 0x32)) {
 			Item.HasADDesc = true;
 			Item.FadeByte = PrivData[7];
-			if (DescLen >= 8 || PrivData[8] != 0xFF)
+			if (DescLen >= 8 && PrivData[8] != 0xFF)
 				Item.PanByte = static_cast<int8_t>(PrivData[8]);
 			else
 				Item.PanByte = 0;
@@ -1832,6 +1832,7 @@ void AudioDecoderFilter::MixAudioDescription(int16_t *pMainPCM, size_t OutSample
 		m_ADOpenDecoderType = DecoderType::Invalid;
 		m_ADPCMFIFO.clear();
 		m_ADHasDescriptor = false;
+		m_ADCurFadeGain = 1.0f;
 		m_ADTargetFadeGain = 1.0f;
 		m_ADTargetPan = 0.0f;
 	}
@@ -1877,11 +1878,13 @@ void AudioDecoderFilter::MixAudioDescription(int16_t *pMainPCM, size_t OutSample
 
 				size_t Pos = 0;
 				const size_t TotalSize = Item.Payload.size();
-				for (int Loop = 0; Loop < 16 && Pos < TotalSize; Loop++) {
-					size_t Consume = TotalSize - Pos;
+				for (int Loop = 0; Loop < 16; Loop++) {
+					const size_t Remain = (Pos < TotalSize) ? (TotalSize - Pos) : 0;
+					size_t Consume = Remain;
+					const uint8_t *pIn = (Remain > 0) ? &Item.Payload[Pos] : nullptr;
 					AudioDecoder::DecodeFrameInfo FrameInfo;
-					if (!m_ADDecoder->Decode(&Item.Payload[Pos], &Consume, &FrameInfo)) {
-						if (Consume > 0 && Consume < TotalSize - Pos) {
+					if (!m_ADDecoder->Decode(pIn, &Consume, &FrameInfo)) {
+						if (Consume > 0 && Consume < Remain) {
 							Pos += Consume;
 							continue;
 						}
@@ -1908,10 +1911,18 @@ void AudioDecoderFilter::MixAudioDescription(int16_t *pMainPCM, size_t OutSample
 					} else if (InCh == 2) {
 						std::memcpy(ADStereoBuf.data(), pSrc, InSamples * 2 * sizeof(int16_t));
 					} else if (InCh >= 6) {
+						int ChannelMap[6];
+						if (!m_ADDecoder->GetChannelMap(6, ChannelMap)) {
+							for (int c = 0; c < 6; c++)
+								ChannelMap[c] = c;
+						}
+						const int IdxFL = ChannelMap[AudioDecoder::CHANNEL_6_FL];
+						const int IdxFR = ChannelMap[AudioDecoder::CHANNEL_6_FR];
+						const int IdxFC = ChannelMap[AudioDecoder::CHANNEL_6_FC];
 						for (size_t s = 0; s < InSamples; s++) {
-							const int32_t c = static_cast<int32_t>(pSrc[s * InCh + 2] * 0.707f);
-							ADStereoBuf[s * 2]     = ClampSample16(static_cast<int32_t>(pSrc[s * InCh]) + c);
-							ADStereoBuf[s * 2 + 1] = ClampSample16(static_cast<int32_t>(pSrc[s * InCh + 1]) + c);
+							const int32_t c = static_cast<int32_t>(pSrc[s * InCh + IdxFC] * 0.707f);
+							ADStereoBuf[s * 2]     = ClampSample16(static_cast<int32_t>(pSrc[s * InCh + IdxFL]) + c);
+							ADStereoBuf[s * 2 + 1] = ClampSample16(static_cast<int32_t>(pSrc[s * InCh + IdxFR]) + c);
 						}
 					} else {
 						continue;

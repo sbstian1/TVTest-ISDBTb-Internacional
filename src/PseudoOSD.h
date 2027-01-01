@@ -103,11 +103,11 @@ namespace TVTest
 			int Left, Top, Width, Height;
 		} m_Position = {0, 0, 0, 0};
 		CWindowTimerManager m_Timer;
-		int m_AnimationCount;
-		bool m_fLayeredWindow;
-		bool m_fPopupLayeredWindow;
-		HWND m_hwndParent;
-		POINT m_ParentPosition;
+		int m_AnimationCount = 0;
+		bool m_fLayeredWindow = false;
+		bool m_fPopupLayeredWindow = false;
+		HWND m_hwndParent = nullptr;
+		POINT m_ParentPosition = {0, 0};
 
 		void Draw(HDC hdc, const RECT &PaintRect) const;
 		void DrawImageEffect(HDC hdc, const RECT *pRect) const;

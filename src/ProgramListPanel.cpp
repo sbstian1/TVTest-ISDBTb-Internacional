@@ -244,7 +244,7 @@ bool CProgramListPanel::Create(HWND hwndParent, DWORD Style, DWORD ExStyle, int 
 {
 	return CreateBasicWindow(
 		hwndParent, Style, ExStyle, ID,
-		m_pszClassName, TEXT("Guía"), m_hinst);
+		m_pszClassName, GetAppClass().LanguageManager.Translate(TEXT("Guía")), m_hinst);
 }
 
 
@@ -1286,7 +1286,9 @@ void CProgramListPanel::Draw(HDC hdc, const RECT *prcPaint)
 		DrawUtil::SelectObject(hdc, m_Font);
 		::SetTextColor(hdc, m_Theme.EventTextStyle.Fore.Fill.GetSolidColor());
 		Style::Subtract(&rc, m_Style.TitlePadding);
-		DrawText.Draw(TEXT("Obteniendo guía de programas..."), rc, LineHeight);
+		DrawText.Draw(
+			GetAppClass().LanguageManager.Translate(TEXT("Obteniendo guía de programas...")),
+			rc, LineHeight);
 	} else {
 		const HRGN hrgn = ::CreateRectRgnIndirect(&rc);
 		::SelectClipRgn(hdc, hrgn);

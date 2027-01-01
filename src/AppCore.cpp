@@ -461,6 +461,7 @@ bool CAppCore::SetChannel(int Space, int Channel, int ServiceID/* = -1*/, bool f
 			m_App.ChannelManager.SetCurrentChannel(OldSpace, OldChannel);
 			return false;
 		}
+		m_App.UpdateCurrentEPGScope(pChInfo, false);
 	}
 
 	return true;

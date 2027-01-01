@@ -966,6 +966,9 @@ int CAppMain::Main(HINSTANCE hInstance, LPCTSTR pszCmdLine, int nCmdShow)
 	CoreEngine.SetStreamTypePlayable(LibISDB::STREAM_TYPE_AAC, true);
 	CoreEngine.SetStreamTypePlayable(LibISDB::STREAM_TYPE_MPEG4_AUDIO, true);
 	CoreEngine.SetStreamTypePlayable(LibISDB::STREAM_TYPE_AC3, true);
+#ifdef LIBISDB_HAS_FFMPEG
+	CoreEngine.SetStreamTypePlayable(LibISDB::STREAM_TYPE_DOLBY_DIGITAL_PLUS, true);
+#endif
 
 	if (CmdLineOptions.m_f1Seg || PlaybackOptions.Is1SegModeOnStartup())
 		Core.Set1SegMode(true, false);
@@ -1654,12 +1657,14 @@ LibISDB::EPGDatabase::ServiceInfo CAppMain::GetEPGServiceInfo(const CChannelInfo
 
 void CAppMain::UpdateEPGScopedTransportStreams()
 {
-	std::unordered_map<uint32_t, uint16_t> FirstScopeByTS;
 	std::unordered_set<uint32_t> CollidingTS;
 
 	auto ScanList = [&](const CChannelList *pList) {
 		if (pList == nullptr)
 			return;
+		// Detect (NID, TSID) collisions per channel list / driver so two different BonDrivers
+		// with different space/channel numbering for the same mux do not falsely collide.
+		std::unordered_map<uint32_t, uint16_t> FirstScopeByTS;
 		const int NumChannels = pList->NumChannels();
 		for (int i = 0; i < NumChannels; i++) {
 			const CChannelInfo *pCh = pList->GetChannelInfo(i);

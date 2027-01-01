@@ -515,6 +515,26 @@ void EPGDatabase::SetScopedTransportStreams(const std::unordered_set<uint32_t> &
 	BlockLock Lock(m_Lock);
 
 	m_ScopedTransportStreams = TSKeys;
+
+	// Reconcile entries whose transport stream transitioned from scoped -> unscoped
+	// so previously collected EPG data remains accessible under ScopeID == 0.
+	std::vector<ServiceInfo> ToMigrate;
+	for (const auto &Entry : m_ServiceMap) {
+		if (Entry.first.ScopeID != 0
+				&& !m_ScopedTransportStreams.contains(
+					MakeTransportStreamKey(Entry.first.NetworkID, Entry.first.TransportStreamID))) {
+			ToMigrate.push_back(Entry.first);
+		}
+	}
+	for (const ServiceInfo &OldKey : ToMigrate) {
+		auto itOld = m_ServiceMap.find(OldKey);
+		if (itOld == m_ServiceMap.end())
+			continue;
+		ServiceEventMap MovedMap = std::move(itOld->second);
+		m_ServiceMap.erase(itOld);
+		const ServiceInfo NewKey(OldKey.NetworkID, OldKey.TransportStreamID, OldKey.ServiceID, 0);
+		MergeEventMap(NewKey, MovedMap, MergeFlag::None);
+	}
 }
 
 
@@ -1080,16 +1100,22 @@ bool EPGDatabase::MergeEventMap(
 	}
 
 	auto itService = m_ServiceMap.find(Info);
-	if (itService == m_ServiceMap.end()) {
-		// 新規サービスの追加
-		m_ServiceMap.emplace(Info, std::move(Map));
-		m_IsUpdated = true;
-		return true;
+	const bool IsNewService = (itService == m_ServiceMap.end());
+	if (IsNewService) {
+		if (!!(Flags & MergeFlag::DiscardOldEvents)
+				&& !(Flags & MergeFlag::DiscardEndedEvents)
+				&& !(Flags & MergeFlag::Database)) {
+			// 新規サービスの追加 (フィルタ・フラグ加工不要)
+			m_ServiceMap.emplace(Info, std::move(Map));
+			m_IsUpdated = true;
+			return true;
+		}
+		itService = m_ServiceMap.emplace(Info, ServiceEventMap{}).first;
 	}
 
 	ServiceEventMap &Service = itService->second;
 
-	if (!!(Flags & MergeFlag::DiscardOldEvents)) {
+	if (!IsNewService && !!(Flags & MergeFlag::DiscardOldEvents)) {
 		// 古い番組情報を破棄する場合
 		Service = std::move(Map);
 		m_IsUpdated = true;
@@ -1172,6 +1198,8 @@ bool EPGDatabase::MergeEventMap(
 
 		if (!!(Flags & MergeFlag::SetServiceUpdated))
 			Service.IsUpdated = true;
+	} else if (IsNewService && Service.EventMap.empty() && Service.EventExtendedMap.empty()) {
+		m_ServiceMap.erase(itService);
 	}
 
 	return true;

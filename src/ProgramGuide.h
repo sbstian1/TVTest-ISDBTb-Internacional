@@ -118,8 +118,8 @@ namespace TVTest
 			CServiceInfo *GetItemByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID, WORD ScopeID = 0);
 			const CServiceInfo *GetItemByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID, WORD ScopeID = 0) const;
 			int FindItemByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID, WORD ScopeID = 0) const;
-			LibISDB::EventInfo *GetEventByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID, WORD EventID);
-			const LibISDB::EventInfo *GetEventByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID, WORD EventID) const;
+			LibISDB::EventInfo *GetEventByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID, WORD EventID, WORD ScopeID = 0);
+			const LibISDB::EventInfo *GetEventByIDs(WORD NetworkID, WORD TransportStreamID, WORD ServiceID, WORD EventID, WORD ScopeID = 0) const;
 			void Add(CServiceInfo *pInfo);
 			bool Insert(size_t Index, CServiceInfo *pInfo);
 			void Clear();
@@ -395,9 +395,10 @@ namespace TVTest
 		bool ScrollToCurrentTime();
 		bool SetViewDay(int Day);
 		int GetViewDay() const { return m_Day; }
-		bool JumpEvent(WORD NetworkID, WORD TSID, WORD ServiceID, WORD EventID);
-		bool JumpEvent(const LibISDB::EventInfo &EventInfo);
+		bool JumpEvent(WORD NetworkID, WORD TSID, WORD ServiceID, WORD EventID, WORD ScopeID = 0);
+		bool JumpEvent(const LibISDB::EventInfo &EventInfo, WORD ScopeID = 0);
 		bool ScrollToCurrentService();
+		void OnLanguageChanged();
 
 		int GetLinesPerHour() const { return m_LinesPerHour; }
 		int GetItemWidth() const { return m_ItemLogicalWidth; }
@@ -695,13 +696,13 @@ namespace TVTest
 			Common      = 0x0008U,
 			TVTEST_ENUM_FLAGS_TRAILER
 		};
-		EventItemStatus GetEventItemStatus(const ProgramGuide::CEventItem *pItem, EventItemStatus Mask) const;
+		EventItemStatus GetEventItemStatus(const ProgramGuide::CEventItem *pItem, EventItemStatus Mask, WORD ScopeID = 0) const;
 		void DrawEventBackground(
 			ProgramGuide::CEventItem *pItem, HDC hdc, const RECT &Rect,
-			Theme::CThemeDraw &ThemeDraw, CTextDraw &TextDraw, int LineHeight, int CurTimePos);
+			Theme::CThemeDraw &ThemeDraw, CTextDraw &TextDraw, int LineHeight, int CurTimePos, WORD ScopeID = 0);
 		void DrawEventText(
 			ProgramGuide::CEventItem *pItem, HDC hdc, const RECT &Rect,
-			Theme::CThemeDraw &ThemeDraw, CTextDraw &TextDraw, int LineHeight);
+			Theme::CThemeDraw &ThemeDraw, CTextDraw &TextDraw, int LineHeight, WORD ScopeID = 0);
 		void DrawEventList(
 			ProgramGuide::CEventLayout *pLayout,
 			HDC hdc, const RECT &ColumnRect, const RECT &PaintRect,
@@ -749,7 +750,7 @@ namespace TVTest
 			int *pListIndex, int *pEventIndex, WORD ScopeID = 0) const;
 		bool SelectEvent(int ListIndex, int EventIndex);
 		bool SelectEventByPosition(int x, int y);
-		bool SelectEventByIDs(WORD NetworkID, WORD TSID, WORD ServiceID, WORD EventID);
+		bool SelectEventByIDs(WORD NetworkID, WORD TSID, WORD ServiceID, WORD EventID, WORD ScopeID = 0);
 		void OnCommand(int id);
 		void ShowPopupMenu(int x, int y);
 		void AppendToolMenu(HMENU hmenu) const;

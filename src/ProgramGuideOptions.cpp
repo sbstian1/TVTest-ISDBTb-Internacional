@@ -579,8 +579,9 @@ INT_PTR CProgramGuideOptions::DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARA
 			DlgUpDown_SetRange(hDlg, IDC_PROGRAMGUIDEOPTIONS_WHEELSCROLLLINES_UD, 0, 100);
 
 			int Sel = m_ProgramLDoubleClickCommand.empty() ? 0 : -1;
-			DlgComboBox_AddString(hDlg, IDC_PROGRAMGUIDEOPTIONS_PROGRAMLDOUBLECLICK, TEXT("No hacer nada"));
-			DlgComboBox_AddString(hDlg, IDC_PROGRAMGUIDEOPTIONS_PROGRAMLDOUBLECLICK, TEXT("Ejecutar iEPG asociado"));
+			const CLanguageManager &LangMgr = GetAppClass().LanguageManager;
+			DlgComboBox_AddString(hDlg, IDC_PROGRAMGUIDEOPTIONS_PROGRAMLDOUBLECLICK, LangMgr.Translate(TEXT("No hacer nada")));
+			DlgComboBox_AddString(hDlg, IDC_PROGRAMGUIDEOPTIONS_PROGRAMLDOUBLECLICK, LangMgr.Translate(TEXT("Ejecutar iEPG asociado")));
 			if (Sel < 0 && m_ProgramLDoubleClickCommand.compare(IEPG_ASSOCIATE_COMMAND) == 0)
 				Sel = 1;
 			m_CommandList.clear();

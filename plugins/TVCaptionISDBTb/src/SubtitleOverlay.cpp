@@ -24,8 +24,18 @@ bool RegionOsdWindow::RegisterWindowClass(HINSTANCE hinst) {
     return RegisterClassW(&wc) != 0;
 }
 
+void RegionOsdWindow::UnregisterWindowClass(HINSTANCE hinst) {
+    if (hinst) {
+        UnregisterClassW(kOsdWindowClassName, hinst);
+    }
+}
+
 bool RegionOsdWindow::Create(HWND hwndContainer, HINSTANCE hinst) {
     HWND hwndOwner = hwndContainer ? GetAncestor(hwndContainer, GA_ROOT) : nullptr;
+    if (hwnd_ && !IsWindow(hwnd_)) {
+        hwnd_ = nullptr;
+        visible_ = false;
+    }
     if (hwnd_) {
         if (hwnd_container_ == hwndContainer && GetWindow(hwnd_, GW_OWNER) == hwndOwner) {
             return true;
@@ -53,8 +63,11 @@ bool RegionOsdWindow::Create(HWND hwndContainer, HINSTANCE hinst) {
 
 void RegionOsdWindow::Destroy() {
     if (hwnd_) {
-        DestroyWindow(hwnd_);
+        HWND h = hwnd_;
         hwnd_ = nullptr;
+        if (IsWindow(h)) {
+            DestroyWindow(h);
+        }
     }
     visible_ = false;
 }
@@ -141,6 +154,20 @@ void RegionOsdWindow::Hide() {
 }
 
 LRESULT CALLBACK RegionOsdWindow::WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
+    if (uMsg == WM_NCCREATE) {
+        auto* pCS = reinterpret_cast<CREATESTRUCTW*>(lParam);
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(pCS->lpCreateParams));
+        return TRUE;
+    }
+    if (uMsg == WM_NCDESTROY) {
+        auto* pThis = reinterpret_cast<RegionOsdWindow*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+        if (pThis && pThis->hwnd_ == hwnd) {
+            pThis->hwnd_ = nullptr;
+            pThis->visible_ = false;
+        }
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+        return DefWindowProcW(hwnd, uMsg, wParam, lParam);
+    }
     switch (uMsg) {
     case WM_MOUSEACTIVATE:
         return MA_NOACTIVATE;
@@ -161,12 +188,26 @@ void SubtitleOverlayManager::Initialize(HINSTANCE hinst) {
     RegionOsdWindow::RegisterWindowClass(hinst);
 }
 
+void SubtitleOverlayManager::Finalize() {
+    ClearAll();
+    pool_[0].clear();
+    pool_[1].clear();
+    hwnd_container_ = nullptr;
+    hwnd_root_ = nullptr;
+    if (hinst_) {
+        RegionOsdWindow::UnregisterWindowClass(hinst_);
+        hinst_ = nullptr;
+    }
+}
+
 void SubtitleOverlayManager::SetContainerWindow(HWND hwndContainer) {
-    if (hwnd_container_ != hwndContainer) {
+    HWND hwndRoot = hwndContainer ? GetAncestor(hwndContainer, GA_ROOT) : nullptr;
+    if (hwnd_container_ != hwndContainer || hwnd_root_ != hwndRoot) {
         ClearAll();
         pool_[0].clear();
         pool_[1].clear();
         hwnd_container_ = hwndContainer;
+        hwnd_root_ = hwndRoot;
     }
 }
 

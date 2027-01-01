@@ -794,12 +794,13 @@ bool AACDecoder_FFmpeg::DecodeStream(const uint8_t *pData, size_t *pDataSize, Re
 
 	// Append incoming bytes to our framing buffer (bounded to avoid runaway memory on garbage)
 	constexpr size_t kMaxStreamBuffer = 65536;
-	if (pData != nullptr && *pDataSize > 0) {
+	const size_t InSize = (pData != nullptr) ? *pDataSize : 0;
+	if (pData != nullptr && InSize > 0) {
 		if (m_StreamBuffer.size() > kMaxStreamBuffer) {
 			m_StreamBuffer.clear();
 			m_DecodeError = true;
 		}
-		m_StreamBuffer.insert(m_StreamBuffer.end(), pData, pData + *pDataSize);
+		m_StreamBuffer.insert(m_StreamBuffer.end(), pData, pData + InSize);
 	} else {
 		*pDataSize = 0;
 	}
@@ -810,6 +811,11 @@ bool AACDecoder_FFmpeg::DecodeStream(const uint8_t *pData, size_t *pDataSize, Re
 		bool HasADTS = false;
 		bool HasLOAS = false;
 		DetectAACTransportFormat(m_StreamBuffer.data(), m_StreamBuffer.size(), &HasADTS, &HasLOAS);
+		if (!HasADTS && !HasLOAS && pData != nullptr && InSize >= 7) {
+			// Also inspect the PES-aligned incoming packet so 1-frame-per-PES streams are detected
+			// even if residual bytes from a partial initial PES shifted offset i > 0 in m_StreamBuffer.
+			DetectAACTransportFormat(pData, InSize, &HasADTS, &HasLOAS);
+		}
 		if (m_ActiveCodecID == static_cast<int>(AV_CODEC_ID_AAC_LATM) && HasADTS && !HasLOAS) {
 			LIBISDB_TRACE(LIBISDB_STR("AACDecoder_FFmpeg::DecodeStream Auto-switching LOAS -> ADTS\n"));
 			std::vector<uint8_t> Saved = std::move(m_StreamBuffer);
